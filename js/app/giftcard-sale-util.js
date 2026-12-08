@@ -64,6 +64,20 @@ export function giftCardFromSale(ticketId, s, i, todayStr) {
   };
 }
 
+// Gift-card lifecycle status — ONE classifier shared by the Gift Cards table render AND its sort
+// comparator (they used to drift: the render had a 4th `overdrawn` state + a ±0.005 epsilon the sort
+// lacked). `rank` is the Status-sort order (active→partial→redeemed→overdrawn). A $0/unused card is
+// 'active' (nothing was spent); the epsilon absorbs sub-cent float noise so a fully-used card never
+// reads as 'partial' or 'overdrawn'.
+export function gcStatus(amount, used) {
+  const amt = +amount || 0, u = +used || 0;
+  const bal = amt - u;
+  if (bal < -0.005) return { key: 'overdrawn', label: 'Overdrawn', rank: 3 };
+  if (u > 0 && bal <= 0.005) return { key: 'redeemed', label: 'Redeemed', rank: 2 };
+  if (u > 0) return { key: 'partial', label: 'Partial', rank: 1 };
+  return { key: 'active', label: 'Active', rank: 0 };
+}
+
 // Split a sale's cards into those safe to VOID (unredeemed) vs those that must be KEPT (already
 // redeemed — their value is spent, deleting them would lose the ledger + strand other tickets).
 // `usedOf(card)` returns the total redeemed on that card.

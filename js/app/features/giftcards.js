@@ -1,11 +1,11 @@
 // ── Gift cards + backup/restore utilities ───────────────────────────────────
 import { getState } from '../store.js';
 import { dispatch } from '../sync.js';
-import { showToast, todayStr, newEntryId } from '../utils.js';
+import { showToast, todayStr, newEntryId, money } from '../utils.js';
 import { APP_NAME, APP_VERSION } from '../config.js';
 import { customerDirectory, ensureCustomerInStore } from './square-customers.js';
 import { getActiveUser } from '../session.js';
-import { giftSaleAction, giftCardFromSale, partitionGiftReverse, resolveGiftDiscount } from '../giftcard-sale-util.js';
+import { giftSaleAction, giftCardFromSale, partitionGiftReverse, resolveGiftDiscount, gcStatus } from '../giftcard-sale-util.js';
 
 const giftCards = () => getState().giftcards;
 
@@ -271,22 +271,38 @@ export function setGcSort(field) {
 }
 export function toggleGcHideZero() {
   _gcHideZero = !_gcHideZero;
-  const btn = document.getElementById('gc-hide-zero-btn'); if (btn) btn.textContent = _gcHideZero ? 'Show $0' : 'Hide $0';
+  const btn = document.getElementById('gc-hide-zero-btn');
+  if (btn) { btn.classList.toggle('on', _gcHideZero); btn.setAttribute('aria-pressed', _gcHideZero ? 'true' : 'false'); }
   renderGiftCards();
 }
 
+// Reflect the active sort column + direction in the table-header carets, and keep the
+// Sort dropdown in sync. Inactive sortable headers keep a dim ↕ (sortability cue on touch);
+// the active one brightens to ▲/▼.
+function _gcUpdateSortCarets() {
+  document.querySelectorAll('#panel-giftcards .mt-caret').forEach(c => {
+    const active = c.getAttribute('data-caret') === _gcSortField;
+    c.textContent = active ? (_gcSortDir === 'asc' ? '▲' : '▼') : '↕';
+    c.classList.toggle('mt-caret--active', active);
+  });
+  const sel = document.getElementById('gc-sort-select'); if (sel && sel.value !== _gcSortField) sel.value = _gcSortField;
+}
+
+// Escape user-entered free text (from/to/notes/serial) before it goes into innerHTML.
+const _gcEsc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
 export function renderGiftCards() {
-  const list = document.getElementById('gc-list'), empty = document.getElementById('gc-empty');
-  if (!list) return;
+  const tbody = document.getElementById('gc-tbody'), empty = document.getElementById('gc-empty'), wrap = document.getElementById('gc-tablewrap');
+  if (!tbody) return;
   const q = (document.getElementById('gc-search')?.value || '').toLowerCase();
   let filtered = giftCards().filter(g => !q || (g.serial||'').toLowerCase().includes(q) || (g.from||'').toLowerCase().includes(q) || (g.to||'').toLowerCase().includes(q) || (g.phone||'').includes(q) || (g.notes||'').toLowerCase().includes(q));
-  if (_gcHideZero) filtered = filtered.filter(g => ((g.amount||0) - gcTotalUsed(g)) > 0);
+  if (_gcHideZero) filtered = filtered.filter(g => ((g.amount||0) - gcTotalUsed(g)) > 0.005);
   filtered = [...filtered].sort((a,b) => {
     let av, bv;
     if (_gcSortField === 'amount') { av = a.amount||0; bv = b.amount||0; }
     else if (_gcSortField === 'balance') { av = (a.amount||0)-gcTotalUsed(a); bv = (b.amount||0)-gcTotalUsed(b); }
     else if (_gcSortField === 'serial') { av = a.serial||''; bv = b.serial||''; }
-    else if (_gcSortField === 'status') { const order = { Active:0, Partial:1, Redeemed:2 }; const getS = g => { const u = gcTotalUsed(g); const bal = (g.amount||0)-u; return bal<=0&&u>0?'Redeemed':u>0?'Partial':'Active'; }; av = order[getS(a)]??3; bv = order[getS(b)]??3; }
+    else if (_gcSortField === 'status') { av = gcStatus(a.amount||0, gcTotalUsed(a)).rank; bv = gcStatus(b.amount||0, gcTotalUsed(b)).rank; }
     else { av = a.datePurchased||''; bv = b.datePurchased||''; }
     if (av < bv) return _gcSortDir === 'asc' ? -1 : 1;
     if (av > bv) return _gcSortDir === 'asc' ? 1 : -1;
@@ -296,29 +312,32 @@ export function renderGiftCards() {
   const totalValue = giftCards().reduce((s,g)=>s+(g.amount||0),0);
   const totalUsed = giftCards().reduce((s,g)=>s+gcTotalUsed(g),0);
   const set = (id,v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-  set('gc-total-sold', giftCards().length); set('gc-total-value', '$'+totalValue.toFixed(2)); set('gc-total-used', '$'+totalUsed.toFixed(2)); set('gc-total-balance', '$'+(totalValue-totalUsed).toFixed(2));
+  set('gc-total-sold', giftCards().length); set('gc-total-value', money(totalValue)); set('gc-total-used', money(totalUsed)); set('gc-total-balance', money(totalValue-totalUsed));
 
-  if (filtered.length === 0) { list.innerHTML = ''; empty?.classList.remove('hidden'); document.getElementById('gc-headers')?.classList.add('hidden'); return; }
-  empty?.classList.add('hidden'); document.getElementById('gc-headers')?.classList.remove('hidden');
+  _gcUpdateSortCarets();
+
+  if (filtered.length === 0) { tbody.innerHTML = ''; wrap?.classList.add('hidden'); empty?.classList.remove('hidden'); return; }
+  wrap?.classList.remove('hidden'); empty?.classList.add('hidden');
   const formatDate = d => d ? new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : null;
-  list.innerHTML = filtered.map(g => {
+  const dash = '<span class="gc-dim">—</span>';
+  tbody.innerHTML = filtered.map(g => {
     const used = gcTotalUsed(g);
     const balance = (g.amount||0) - used;
-    const isOverdrawn = balance < -0.005;   // redeemed for more than its value — surface it, don't hide
-    const isRedeemed = !isOverdrawn && balance <= 0.005 && used > 0;
-    const isPartial = used > 0 && balance > 0.005;
-    const sc = isOverdrawn ? { bg:'rgba(229,90,87,0.12)', border:'#c53030', label:'Overdrawn', lc:'#c53030' } : isRedeemed ? { bg:'rgba(200,230,197,0.2)', border:'#2a7a4f', label:'Redeemed', lc:'#2a7a4f' } : isPartial ? { bg:'rgba(255,224,178,0.2)', border:'#d4860a', label:'Partial', lc:'#a05000' } : { bg:'', border:'#c8d4d8', label:'Active', lc:'#1a5252' };
-    return `<div onclick="showEditGiftCard('${g.id}')" title="Edit gift card" class="rounded-xl border flex items-center gap-0 overflow-hidden cursor-pointer hover:shadow-md transition-shadow" style="background:${sc.bg};border-color:${sc.border}">
-      <div class="flex-shrink-0 flex items-center justify-center font-headline font-extrabold text-xl px-4 self-stretch" style="width:88px;background:${sc.border}22;border-right:1px solid ${sc.border}40;color:${sc.lc}">$${(g.amount||0).toFixed(0)}</div>
-      <div class="flex-shrink-0 flex items-center justify-center px-3" style="width:96px"><span class="text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap" style="background:${sc.border}20;color:${sc.lc}">${sc.label}</span></div>
-      <div class="flex-shrink-0 text-xs font-body font-semibold text-on-surface px-2" style="width:90px">${g.serial ? '#'+g.serial : '—'}</div>
-      <div class="flex-shrink-0 text-xs font-body text-on-surface-variant px-2" style="width:96px">${g.datePurchased ? formatDate(g.datePurchased) : '—'}</div>
-      <div class="flex-shrink-0 text-xs font-body px-2 truncate" style="width:110px">${g.from ? `<span class="text-on-surface">${g.from}</span>` : '<span class="text-outline-variant">—</span>'}</div>
-      <div class="flex-shrink-0 text-xs font-body px-2 truncate" style="width:110px">${g.to ? `<span class="text-on-surface">${g.to}</span>` : '<span class="text-outline-variant">—</span>'}</div>
-      <div class="flex-shrink-0 text-xs font-body text-on-surface-variant px-2" style="width:110px">${g.phone || '—'}</div>
-      <div class="flex-grow min-w-0 text-xs font-body text-on-surface-variant italic truncate px-2">${g.notes || ''}</div>
-      <div class="flex-shrink-0 text-right px-4 py-3" style="width:96px"><div class="text-[10px] text-on-surface-variant leading-none mb-0.5">Balance</div><div class="text-base font-headline font-extrabold leading-none" style="color:${isOverdrawn?'#c53030':balance>0?'#1a5252':'#aaa'}">$${balance.toFixed(2)}</div>${used>0?`<div class="text-[10px] text-on-surface-variant mt-0.5">$${used.toFixed(2)} used</div>`:''}</div>
-    </div>`;
+    const st = gcStatus(g.amount||0, used);   // {key,label,rank} — one classifier shared with the sort above
+    const balCls = st.key === 'overdrawn' ? 'gc-bal--neg' : balance > 0.005 ? 'gc-bal--pos' : 'gc-bal--zero';
+    // Notes column dropped per the owner's spec; the note survives as an at-a-glance icon (title for
+    // desktop) on the recipient, and in full in the edit modal + search. Nothing hidden.
+    const noteIco = g.notes ? `<span class="material-symbols-outlined gc-note-ico" title="${_gcEsc(g.notes)}">sticky_note_2</span>` : '';
+    return `<tr class="gc-row gc-row--${st.key}" onclick="showEditGiftCard('${g.id}')" title="Edit gift card">
+      <td><span class="gc-amount">${money(g.amount||0)}</span></td>
+      <td><span class="gc-badge gc-badge--${st.key}">${st.label}</span></td>
+      <td>${g.serial ? '#'+_gcEsc(g.serial) : dash}</td>
+      <td>${g.datePurchased ? formatDate(g.datePurchased) : dash}</td>
+      <td>${g.from ? _gcEsc(g.from) : dash}</td>
+      <td>${g.to ? _gcEsc(g.to)+noteIco : (g.notes ? dash+noteIco : dash)}</td>
+      <td>${g.phone ? _gcEsc(g.phone) : dash}</td>
+      <td class="num"><span class="gc-bal ${balCls}">${money(balance)}</span>${used>0?`<div class="gc-used">${money(used)} used</div>`:''}</td>
+    </tr>`;
   }).join('');
 }
 

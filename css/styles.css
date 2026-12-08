@@ -629,6 +629,137 @@
   .chip:hover { background: var(--surface-container-low, #eef1f3); }
   .chip.chip-on { border-color: var(--primary); color: var(--primary); background: rgba(26,82,82,.08); }
 
+  /* ═══════════════════════════════════════════════════════════════════════════
+     LIQUID GLASS + DEDICATED-COLUMN TABLE  (v6.28 — Gift Cards pilot)
+     Reusable building blocks for the app-wide visual direction. `.glass` frosts a
+     panel; `.mtable` is the new standard dedicated-column table; both are used
+     beyond Gift Cards as other screens adopt the look. Kept separate from the
+     dense payroll pivot `.data-table` (teal header / sticky row-labels) on purpose.
+     ═══════════════════════════════════════════════════════════════════════════ */
+
+  /* Frosted translucent panel. Needs something tinted behind it to read (the app
+     backdrop is near-white) — see `.gc-backdrop`. Opacity is kept high enough that
+     text on the glass still clears ~4.5:1. */
+  .glass {
+    background: rgba(255,255,255,.72);
+    -webkit-backdrop-filter: blur(18px) saturate(1.35);
+    backdrop-filter: blur(18px) saturate(1.35);
+    border: 1px solid rgba(255,255,255,.6);
+    box-shadow: 0 8px 24px rgba(16,24,40,.08), inset 0 1px 0 rgba(255,255,255,.75);
+  }
+  html[data-appearance="dark"] .glass {
+    background: rgba(26,34,40,.62);
+    border-color: rgba(255,255,255,.1);
+    box-shadow: 0 8px 24px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08);
+  }
+
+  /* Dedicated-column table. Wrap in `.mtable-wrap` (a `.glass` scroll box) so the
+     sticky header sticks WITHIN the table — the page's `.dash-head` is already
+     sticky, so a page-level sticky header would hide beneath it. */
+  .mtable-wrap { position: relative; z-index: 1; border-radius: 16px; overflow: auto; max-height: calc(100vh - 320px); min-height: 160px; }
+  .mtable { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; font-family: var(--font-body, 'Inter'); font-size: 13px; color: var(--on-surface, #1c1b1f); }
+  /* Sticky on TH (not THEAD — iOS Safari ignores sticky thead/tr). The header is a
+     near-opaque frosted bar with NO backdrop-filter of its own (a blur on a sticky
+     element smears on iOS and nested blurs don't stack). */
+  .mtable thead th {
+    position: sticky; top: 0; z-index: 2;
+    background: rgba(246,249,250,.94);
+    -webkit-backdrop-filter: saturate(1.2); backdrop-filter: saturate(1.2);
+    color: var(--on-surface, #16302f); font-weight: 700; font-size: 11px;
+    text-transform: uppercase; letter-spacing: .06em;
+    text-align: left; white-space: nowrap; cursor: pointer; user-select: none;
+    padding: 11px 12px; border-bottom: 1.5px solid var(--outline-variant, #c2cacd);
+  }
+  html[data-appearance="dark"] .mtable thead th { background: rgba(22,29,34,.96); color: var(--on-surface, #f1f5f7); border-bottom-color: var(--outline-variant, #4a565c); }
+  .mtable thead th:hover { color: var(--primary, #1a5252); }
+  .mtable thead th.mt-static { cursor: default; }
+  .mtable thead th.mt-static:hover { color: inherit; }
+  .mtable thead th.num { text-align: right; }
+  /* Every sortable header shows a dim ↕ so sortability is discoverable by touch (no
+     hover/cursor cue on an iPad); the active column brightens to ▲/▼. Static headers
+     carry no caret span, so they stay visually distinct. */
+  .mtable .mt-caret { font-size: 10px; opacity: .3; margin-left: 4px; }
+  .mtable .mt-caret.mt-caret--active { opacity: .85; }
+  .mtable tbody td { padding: 12px; border-bottom: 1px solid var(--outline-variant, #dbe1e3); white-space: nowrap; vertical-align: middle; }
+  html[data-appearance="dark"] .mtable tbody td { border-bottom-color: rgba(255,255,255,.06); }
+  .mtable tbody tr:last-child td { border-bottom: none; }
+  .mtable .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mtable tbody tr { transition: background-color .12s ease; }
+  .mtable tbody tr:hover td { background: rgba(26,82,82,.05); }
+  html[data-appearance="dark"] .mtable tbody tr:hover td { background: rgba(143,212,211,.08); }
+
+  /* Gift-card row status — colour routed through classes (never inline hex) so both
+     light and dark read correctly. Active/partial rows stay clean; redeemed is muted
+     (the backwards green is gone); overdrawn is a surfaced warning. */
+  .gc-row { cursor: pointer; }
+  /* Muted text routes through --outline (a real themed gray ~#4a5258 light / #8c979d dark),
+     NOT --on-surface-variant — that token is near-black (#1a1a1a) in light mode, so it would
+     render "muted" rows at full body strength. --outline de-emphasizes in BOTH modes. */
+  .gc-row--redeemed td { background: rgba(120,130,135,.1); color: var(--outline, #5a6670); }
+  .gc-row--overdrawn td { background: rgba(197,48,48,.08); }
+  html[data-appearance="dark"] .gc-row--redeemed td { background: rgba(120,130,135,.14); }
+  html[data-appearance="dark"] .gc-row--overdrawn td { background: rgba(229,90,87,.14); }
+  .gc-amount { font-family: var(--font-headline, 'Manrope'); font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--on-surface, #16302f); }
+  .gc-row--redeemed .gc-amount { color: var(--outline, #6b7480); }
+  .gc-bal { font-family: var(--font-headline, 'Manrope'); font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .gc-bal--pos { color: var(--primary, #1a5252); }
+  .gc-bal--zero { color: var(--outline, #6b7480); }
+  .gc-bal--neg { color: #b02020; }
+  html[data-appearance="dark"] .gc-bal--pos { color: var(--primary-container, #8fd4d3); }
+  html[data-appearance="dark"] .gc-bal--neg { color: #f09595; }
+  .gc-used { font-size: 10px; color: var(--outline, #6b7480); margin-top: 2px; }
+  .gc-dim { color: var(--outline-variant, #9aa6ab); }
+  html[data-appearance="dark"] .gc-dim { color: #6b7680; }
+  .gc-note-ico { font-size: 15px !important; color: var(--secondary, #9a6a12); vertical-align: middle; margin-left: 5px; }
+  html[data-appearance="dark"] .gc-note-ico { color: #f5c870; }
+  /* KPI tile value accents — light hues kept (owner-approved green/amber); dark variants
+     added so they don't go dark-on-dark on the glass tiles. */
+  .gc-kpi-used { color: #2a7a4f; }
+  .gc-kpi-out  { color: #a05000; }
+  html[data-appearance="dark"] .gc-kpi-used { color: #5dcaa5; }
+  html[data-appearance="dark"] .gc-kpi-out  { color: #f5c870; }
+
+  /* Status badge (table + reused anywhere). */
+  .gc-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .gc-badge--active    { background: rgba(42,122,79,.14);  color: #1f7a4a; }
+  .gc-badge--partial   { background: rgba(212,134,10,.16); color: #9a5a00; }
+  .gc-badge--redeemed  { background: rgba(120,130,135,.18); color: #5a6670; }
+  .gc-badge--overdrawn { background: rgba(197,48,48,.14);  color: #b02020; }
+  html[data-appearance="dark"] .gc-badge--active    { background: rgba(93,202,165,.18); color: #7fe0bf; }
+  html[data-appearance="dark"] .gc-badge--partial   { background: rgba(245,200,112,.16); color: #f5c870; }
+  html[data-appearance="dark"] .gc-badge--redeemed  { background: rgba(160,170,175,.18); color: #c3ccd1; }
+  html[data-appearance="dark"] .gc-badge--overdrawn { background: rgba(240,149,149,.16); color: #f09595; }
+
+  /* Pill toggle — clear ON state (teal fill), distinct from the outlined `.chip`
+     family so a filter that is actively hiding rows is unmistakable. */
+  .pill-toggle {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 7px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+    border: 1.5px solid var(--outline-variant, #b9c2c7); background: transparent;
+    color: var(--on-surface-variant, #4a5055);
+    font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 600; line-height: 1.2;
+    transition: background-color .12s ease, color .12s ease, border-color .12s ease;
+  }
+  .pill-toggle:hover { background: var(--surface-container-low, #eef1f3); }
+  .pill-toggle.on { background: var(--primary, #1a5252); border-color: var(--primary, #1a5252); color: var(--on-primary, #fff); }
+  .pill-toggle .material-symbols-outlined { font-size: 16px; }
+
+  /* Scoped decorative backdrop so the glass has tinted shapes to blur over the
+     near-white app surface. `isolation:isolate` makes the panel its own stacking
+     context so the backdrop can sit at z-index:-1 (behind the panel's own content,
+     but contained — never behind the page) WITHOUT lifting every child, which would
+     clobber the sticky `.dash-head` (position:sticky; z-index:9). Clipped, no events. */
+  #panel-giftcards { position: relative; isolation: isolate; }
+  .gc-backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; border-radius: 18px; }
+  .gc-backdrop::before, .gc-backdrop::after {
+    content: ''; position: absolute; border-radius: 50%;
+    filter: blur(60px); opacity: .5;
+  }
+  .gc-backdrop::before { width: 420px; height: 420px; top: -80px; left: -60px; background: radial-gradient(circle, rgba(26,82,82,.22), transparent 70%); }
+  .gc-backdrop::after  { width: 480px; height: 480px; top: 40px; right: -80px; background: radial-gradient(circle, rgba(245,200,112,.24), transparent 70%); }
+  html[data-appearance="dark"] .gc-backdrop::before { background: radial-gradient(circle, rgba(143,212,211,.14), transparent 70%); }
+  html[data-appearance="dark"] .gc-backdrop::after  { background: radial-gradient(circle, rgba(245,200,112,.12), transparent 70%); }
+
   /* ── E5: drag-handle affordance (floor plan) — a subtle grip glyph on the
      draggable things in the live view: occupied seats, the Not-seated tray
      bubbles, and the tech avatars. Display-only; drags hit the parent. */

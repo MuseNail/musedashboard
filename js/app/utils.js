@@ -18,6 +18,19 @@ export function accountUnreadText(chatUnread, supportUnread) {
   return n <= 0 ? '' : n > 9 ? '9+' : String(n);
 }
 
+// ── Money formatter (single source of truth for displayed currency) ────────
+// Thousands commas + two decimals, and NEVER renders "-$0.00" (a sub-cent negative,
+// or float noise, floors to "$0.00" so a rounding artifact can't look like a deduction).
+// Garbage/empty coerces to $0.00. Pair with `font-variant-numeric: tabular-nums` in CSS
+// so columns of figures align. For a deduction, pass the negative (e.g. money(-discount)).
+const _usdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function money(n) {
+  let v = Number(n);
+  if (!Number.isFinite(v)) v = 0;
+  if (Math.round(v * 100) === 0) v = 0;   // kills "-$0.00" (and normalizes -0)
+  return _usdFmt.format(v);
+}
+
 // ── Ticket total (single source of truth) ────────
 // A ticket's true total = its parts: services + retail items + fees − discount.
 // Used at pay-time, in reports, and by the heal — so a stale cached `totalCost`

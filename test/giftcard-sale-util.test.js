@@ -1,7 +1,28 @@
 // Pure helpers for the unified gift-card sale path (js/app/giftcard-sale-util.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { giftSaleAction, giftCardFromSale, partitionGiftReverse, resolveGiftDiscount, giftLineNet, giftSalesNet, giftSalesDiscountTotal } from '../js/app/giftcard-sale-util.js';
+import { giftSaleAction, giftCardFromSale, partitionGiftReverse, resolveGiftDiscount, giftLineNet, giftSalesNet, giftSalesDiscountTotal, gcStatus } from '../js/app/giftcard-sale-util.js';
+
+// ── gcStatus (shared by the Gift Cards table render AND its sort) ───────────────
+test('gcStatus: classifies the four states with a stable sort rank', () => {
+  assert.deepEqual(gcStatus(100, 0),   { key: 'active',    label: 'Active',    rank: 0 });
+  assert.deepEqual(gcStatus(100, 40),  { key: 'partial',   label: 'Partial',   rank: 1 });
+  assert.deepEqual(gcStatus(100, 100), { key: 'redeemed',  label: 'Redeemed',  rank: 2 });
+  assert.deepEqual(gcStatus(100, 150), { key: 'overdrawn', label: 'Overdrawn', rank: 3 });
+});
+test('gcStatus: epsilon — a sub-cent remainder reads as fully redeemed, not partial/overdrawn', () => {
+  assert.equal(gcStatus(100, 99.997).key, 'redeemed');    // bal +0.003 within epsilon
+  assert.equal(gcStatus(100, 100.004).key, 'redeemed');   // bal -0.004 within epsilon
+  assert.equal(gcStatus(100, 100.01).key, 'overdrawn');   // bal -0.01 beyond epsilon
+  assert.equal(gcStatus(100, 0.01).key, 'partial');       // a real penny used
+});
+test('gcStatus: a $0 card with no use is active (not redeemed — nothing was spent)', () => {
+  assert.equal(gcStatus(0, 0).key, 'active');
+});
+test('gcStatus: coerces garbage amounts/used to 0', () => {
+  assert.equal(gcStatus(undefined, undefined).key, 'active');
+  assert.equal(gcStatus('100', '100').key, 'redeemed');
+});
 
 // ── giftSaleAction ───────────────────────────────────────────
 test('giftSaleAction: edit always wins; new+none = record; new+payment = pay', () => {

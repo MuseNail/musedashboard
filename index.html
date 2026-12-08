@@ -1494,6 +1494,7 @@ tailwind.config = {
       </div>
 
       <div id="panel-giftcards" class="dash-panel">
+        <div class="gc-backdrop" aria-hidden="true"></div>
         <div class="dash-head flex items-center justify-between">
           <div>
             <h2 class="text-xl font-headline font-bold text-on-surface">Gift Cards</h2>
@@ -1507,34 +1508,34 @@ tailwind.config = {
           </div>
         </div>
 
-        <!-- Summary bar -->
+        <!-- Summary bar (glass KPI tiles) -->
         <div class="grid grid-cols-4 gap-3 mb-5">
-          <div class="bg-surface-container-lowest rounded-xl p-4 border border-surface-container-high text-center">
+          <div class="glass rounded-2xl p-4 text-center">
             <div class="text-2xl font-headline font-extrabold text-primary" id="gc-total-sold">0</div>
             <div class="text-[10px] font-body uppercase tracking-widest text-on-surface-variant mt-1">Cards Sold</div>
           </div>
-          <div class="bg-surface-container-lowest rounded-xl p-4 border border-surface-container-high text-center">
+          <div class="glass rounded-2xl p-4 text-center">
             <div class="text-2xl font-headline font-extrabold text-on-surface" id="gc-total-value">$0.00</div>
             <div class="text-[10px] font-body uppercase tracking-widest text-on-surface-variant mt-1">Total Value</div>
           </div>
-          <div class="rounded-xl p-4 border text-center" style="background:rgba(200,230,197,0.2);border-color:rgba(42,122,79,0.3)">
-            <div class="text-2xl font-headline font-extrabold" style="color:#2a7a4f" id="gc-total-used">$0.00</div>
+          <div class="glass rounded-2xl p-4 text-center">
+            <div class="text-2xl font-headline font-extrabold gc-kpi-used" id="gc-total-used">$0.00</div>
             <div class="text-[10px] font-body uppercase tracking-widest text-on-surface-variant mt-1">Amount Used</div>
           </div>
-          <div class="rounded-xl p-4 border text-center" style="background:rgba(255,224,178,0.3);border-color:rgba(212,134,10,0.4)">
-            <div class="text-2xl font-headline font-extrabold" style="color:#a05000" id="gc-total-balance">$0.00</div>
+          <div class="glass rounded-2xl p-4 text-center">
+            <div class="text-2xl font-headline font-extrabold gc-kpi-out" id="gc-total-balance">$0.00</div>
             <div class="text-[10px] font-body uppercase tracking-widest text-on-surface-variant mt-1">Outstanding Balance</div>
           </div>
         </div>
 
-        <!-- Search + sort controls -->
-        <div class="mb-3 flex items-center gap-2 flex-wrap">
+        <!-- Search + sort controls (glass toolbar) -->
+        <div class="glass rounded-2xl p-2.5 mb-3 flex items-center gap-2 flex-wrap">
           <input type="text" id="gc-search" placeholder="Search by serial #, name, phone, notes…"
             oninput="renderGiftCards()"
-            class="flex-1 min-w-48 border-2 border-surface-container-high bg-transparent rounded-xl px-4 py-2 text-sm font-body focus:border-primary outline-none">
-          <button id="gc-hide-zero-btn" onclick="toggleGcHideZero()"
-            class="chip">Hide $0</button>
-          <select onchange="setGcSort(this.value); this.blur()"
+            class="flex-1 min-w-48 border border-surface-container-high bg-surface-container-lowest rounded-xl px-4 py-2 text-sm font-body focus:border-primary outline-none">
+          <button id="gc-hide-zero-btn" onclick="toggleGcHideZero()" aria-pressed="false"
+            class="pill-toggle"><span class="material-symbols-outlined">visibility_off</span> Hide $0</button>
+          <select id="gc-sort-select" onchange="setGcSort(this.value); this.blur()"
             class="px-3 py-2 rounded-xl bg-surface-container border border-surface-container-high text-xs font-body text-on-surface focus:outline-none">
             <option value="datePurchased">Sort: Date</option>
             <option value="amount">Sort: Amount</option>
@@ -1544,20 +1545,24 @@ tailwind.config = {
           </select>
         </div>
 
-        <!-- Column headers -->
-        <div id="gc-headers" class="hidden flex items-center gap-0 px-0 mb-1 text-[10px] font-body font-semibold text-outline uppercase tracking-widest">
-          <div style="width:88px" class="px-4">Amount</div>
-          <div style="width:96px" class="px-3">Status</div>
-          <div style="width:90px" class="px-2">Serial</div>
-          <div style="width:96px" class="px-2">Date</div>
-          <div style="width:110px" class="px-2">From</div>
-          <div style="width:110px" class="px-2">To</div>
-          <div style="width:110px" class="px-2">Phone</div>
-          <div class="flex-grow px-2">Notes</div>
-          <div style="width:96px" class="px-4 text-right">Balance</div>
+        <!-- Dedicated-column table -->
+        <div id="gc-tablewrap" class="mtable-wrap glass">
+          <table class="mtable">
+            <thead>
+              <tr>
+                <th onclick="setGcSort('amount')" data-k="amount">Original<span class="mt-caret" data-caret="amount"></span></th>
+                <th onclick="setGcSort('status')" data-k="status">Status<span class="mt-caret" data-caret="status"></span></th>
+                <th onclick="setGcSort('serial')" data-k="serial">Serial<span class="mt-caret" data-caret="serial"></span></th>
+                <th onclick="setGcSort('datePurchased')" data-k="datePurchased">Date<span class="mt-caret" data-caret="datePurchased"></span></th>
+                <th class="mt-static">From</th>
+                <th class="mt-static">To</th>
+                <th class="mt-static">Phone</th>
+                <th class="num" onclick="setGcSort('balance')" data-k="balance">Balance<span class="mt-caret" data-caret="balance"></span></th>
+              </tr>
+            </thead>
+            <tbody id="gc-tbody"></tbody>
+          </table>
         </div>
-        <!-- Card list -->
-        <div id="gc-list" class="space-y-1.5"></div>
         <div id="gc-empty" class="hidden text-sm font-body text-on-surface-variant text-center py-12 bg-surface-container-lowest rounded-xl border border-surface-container-high">
           <span class="material-symbols-outlined text-4xl block mb-2 opacity-40">card_giftcard</span>
           No gift cards yet. Click <strong>New Gift Card</strong> to add one.
