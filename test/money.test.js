@@ -4,7 +4,17 @@
 import './setup-globals.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { money } from '../js/app/utils.js';
+import { money, moneyWhole } from '../js/app/utils.js';
+
+test('moneyWhole: thousands commas, no cents, never "-$0"', () => {
+  assert.equal(moneyWhole(100), '$100');
+  assert.equal(moneyWhole(1500), '$1,500');
+  assert.equal(moneyWhole(1000000), '$1,000,000');
+  assert.equal(moneyWhole(0), '$0');
+  assert.equal(moneyWhole(-0.0), '$0');
+  assert.equal(moneyWhole(null), '$0');
+  assert.equal(moneyWhole('61'), '$61');
+});
 
 test('money: basic positive formatting with thousands commas', () => {
   assert.equal(money(0), '$0.00');

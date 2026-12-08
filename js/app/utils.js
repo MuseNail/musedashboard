@@ -30,6 +30,14 @@ export function money(n) {
   if (Math.round(v * 100) === 0) v = 0;   // kills "-$0.00" (and normalizes -0)
   return _usdFmt.format(v);
 }
+// Whole-dollar variant (thousands commas, no cents) — e.g. a gift card's face value "$1,500".
+const _usdWholeFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+export function moneyWhole(n) {
+  let v = Number(n);
+  if (!Number.isFinite(v)) v = 0;
+  if (Math.round(v) === 0) v = 0;   // normalize -0 → never "-$0"
+  return _usdWholeFmt.format(v);
+}
 
 // ── Ticket total (single source of truth) ────────
 // A ticket's true total = its parts: services + retail items + fees − discount.

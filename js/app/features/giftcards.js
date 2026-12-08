@@ -1,7 +1,7 @@
 // ── Gift cards + backup/restore utilities ───────────────────────────────────
 import { getState } from '../store.js';
 import { dispatch } from '../sync.js';
-import { showToast, todayStr, newEntryId, money } from '../utils.js';
+import { showToast, todayStr, newEntryId, money, moneyWhole } from '../utils.js';
 import { APP_NAME, APP_VERSION } from '../config.js';
 import { customerDirectory, ensureCustomerInStore } from './square-customers.js';
 import { getActiveUser } from '../session.js';
@@ -329,7 +329,7 @@ export function renderGiftCards() {
     // desktop) on the recipient, and in full in the edit modal + search. Nothing hidden.
     const noteIco = g.notes ? `<span class="material-symbols-outlined gc-note-ico" title="${_gcEsc(g.notes)}">sticky_note_2</span>` : '';
     return `<tr class="gc-row gc-row--${st.key}" onclick="showEditGiftCard('${g.id}')" title="Edit gift card">
-      <td><span class="gc-amount">${money(g.amount||0)}</span></td>
+      <td><span class="gc-amount">${moneyWhole(g.amount||0)}</span></td>
       <td><span class="gc-badge gc-badge--${st.key}">${st.label}</span></td>
       <td>${g.serial ? '#'+_gcEsc(g.serial) : dash}</td>
       <td>${g.datePurchased ? formatDate(g.datePurchased) : dash}</td>
