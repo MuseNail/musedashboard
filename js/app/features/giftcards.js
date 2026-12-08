@@ -272,7 +272,7 @@ export function setGcSort(field) {
 export function toggleGcHideZero() {
   _gcHideZero = !_gcHideZero;
   const btn = document.getElementById('gc-hide-zero-btn');
-  if (btn) { btn.classList.toggle('on', _gcHideZero); btn.setAttribute('aria-pressed', _gcHideZero ? 'true' : 'false'); }
+  if (btn) btn.setAttribute('aria-checked', _gcHideZero ? 'true' : 'false');   // role="switch"
   renderGiftCards();
 }
 

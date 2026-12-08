@@ -2345,12 +2345,15 @@ export function txnToday() { setReportRange('today'); }
 function _paidByHtml(r) {
   if (r.status === 'refund' || !r.tenders) return '';
   const t = r.tenders;
-  const chip = (label, amt, bg, fg) => `<span class="text-[10px] font-body font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style="background:${bg};color:${fg}">${label} $${amt.toFixed(2)}</span>`;
+  // Per-tender pills keep their distinct colours for at-a-glance scanning (like the status
+  // badges). Only Card follows the active palette (--brand) so it's never stale brand-teal;
+  // Cash/Gift/Zelle stay fixed semantic hues that read on every light palette.
+  const chip = (label, amt, bg, fg) => `<span class="text-[10px] font-body font-bold px-2 py-0.5 rounded-full whitespace-nowrap tabular-nums" style="background:${bg};color:${fg}">${label} $${amt.toFixed(2)}</span>`;
   const chips = [];
-  if (t.card  > 0) chips.push(chip('Card',  t.card,  'rgba(26,82,82,0.10)',  '#1a5252'));
-  if (t.cash  > 0) chips.push(chip('Cash',  t.cash,  'rgba(42,122,79,0.12)', '#2a7a4f'));
-  if (t.gift  > 0) chips.push(chip('Gift',  t.gift,  'rgba(212,134,10,0.16)','#a05000'));
-  if (t.zelle > 0) chips.push(chip('Zelle', t.zelle, 'rgba(91,63,176,0.12)', '#5b3fb0'));
+  if (t.card  > 0) chips.push(chip('Card',  t.card,  'var(--brand-tint,rgba(26,82,82,0.10))', 'var(--brand-text,#1a5252)'));
+  if (t.cash  > 0) chips.push(chip('Cash',  t.cash,  'rgba(42,122,79,0.12)',  '#2a7a4f'));
+  if (t.gift  > 0) chips.push(chip('Gift',  t.gift,  'rgba(212,134,10,0.16)', '#a05000'));
+  if (t.zelle > 0) chips.push(chip('Zelle', t.zelle, 'rgba(91,63,176,0.12)',  '#5b3fb0'));
   if (!chips.length) return '';
   const split = chips.length > 1 ? '<span class="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-wide">split</span>' : '';
   return `<div class="flex items-center gap-1.5 flex-wrap mt-1"><span class="text-[10px] font-body text-on-surface-variant uppercase tracking-wide">Paid</span>${chips.join('')}${split}</div>`;

@@ -27,7 +27,8 @@ import * as giftcards from './features/giftcards.js';
 import * as settings from './features/settings.js';
 import * as calendar from './features/calendar.js';
 import * as floorplan from './features/floorplan.js';
-import * as appearance from './features/appearance.js';
+import * as theme from './features/theme.js';
+import { applyGlassTheme, savedThemeId } from './features/theme.js';
 import * as servicetime from './features/servicetime.js';
 import * as chat from './features/chat.js';
 import * as apptReminders from './features/appt-reminders.js';
@@ -53,10 +54,15 @@ import * as rebook from './features/rebook.js';
 import { syncBannerModel, syncBannerIcon } from './features/sync-banner.js';
 
 // Expose every module's exports for inline onclick= handlers + cross-module glue.
-[utils, auth, photos, catalog, sqCust, sqCat, sqPos, staff, checkin, statusMod, queue, turns, reports, giftcards, settings, calendar, floorplan, appearance, servicetime, chat, apptReminders, recovery, audit, cashdrawer, sms, timeclock, fdSchedule, helcim, quicksale, search, boSync, guide, receipt, diagnostics, waiver, pricemenuEditor, support, bubblePrefs, notifications, rebook]
+[utils, auth, photos, catalog, sqCust, sqCat, sqPos, staff, checkin, statusMod, queue, turns, reports, giftcards, settings, calendar, floorplan, theme, servicetime, chat, apptReminders, recovery, audit, cashdrawer, sms, timeclock, fdSchedule, helcim, quicksale, search, boSync, guide, receipt, diagnostics, waiver, pricemenuEditor, support, bubblePrefs, notifications, rebook]
   .forEach(ns => Object.assign(window, ns));
 window.dispatch     = sync.dispatch;
 window.calEventsFor = calendar.getCalEvents;
+
+// Liquid-Glass theme (v6.29): apply the saved palette synchronously at module eval,
+// before any await, so a non-default theme paints with the first frame (no flash of the
+// Warm-Travertine defaults baked into :root). Guarded so a theme error never blocks boot.
+try { applyGlassTheme(savedThemeId()); } catch (e) { try { reporter.reportError?.(e); } catch {} }
 window.reportError  = reporter.reportError;   // so any module/inline code can log a silent failure
 window.breadcrumb   = reporter.breadcrumb;
 
@@ -143,6 +149,12 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.29', items: [
+    { icon: 'palette', t: 'A fresh look for the Sales screen — and color themes you can choose', d: 'The Sales screen (Transactions + Gift Cards) has a new “liquid glass” look: soft frosted panels and buttons over a warm background, with the work area centered instead of stretched edge-to-edge on a wide screen. Nothing moved or changed what it does — it’s the same buttons in the same places, just easier on the eyes. You can also pick the whole app’s color palette yourself: go to Settings → Business → “Color Palette & Glass” and choose from five looks (Warm Travertine is the new default). Your choice is remembered on that device. Your status colors — amber Waiting, green In Service, and so on — are untouched. This is the first screen in a gradual refresh; the other tabs keep their current look until we get to them.' },
+  ] },
+  { v: 'v6.28', items: [
+    { icon: 'card_giftcard', t: 'Clearer Gift Cards page', d: 'The Gift Cards page is easier to read: the original value and the current balance each sit in their own column (with the amount used shown right under the balance), instead of being crammed together — and dollar amounts show proper commas (e.g. $1,500) with no more stray “-$0.00.” There’s also a new “Hide $0” switch at the top to tuck away fully-used cards so only active balances show.' },
+  ] },
   { v: 'v6.27', items: [
     { icon: 'sticky_note_2', t: 'Fixed: notes typed in Assign & Price now save', d: 'A bug from v6.24 meant that when the front desk typed a customer note (allergies, preferences) or a “note for this visit” directly in the Assign & Price window, the text looked accepted but was quietly dropped when the window closed. Those notes now save correctly again. (Notes added at check-in or from Edit Customer were never affected.) If you entered any Assign & Price notes over the last few days and they went missing, you’ll need to re-enter them.' },
   ] },
@@ -1104,7 +1116,7 @@ async function boot() {
   setupBackHandler();                 // OS back returns to the previous screen, never reloads the PWA
   await sync.start();                 // hydrate from the cache (async — IndexedDB) BEFORE the first render/decisions
   store.subscribe(onStateChange);
-  appearance.applyUserTheme();        // default light palette until a user logs in
+  applyGlassTheme(savedThemeId());    // re-assert the saved Liquid-Glass palette after hydrate
 
   utils.startClock();
   utils.updateDeskDate();

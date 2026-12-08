@@ -12,7 +12,7 @@
 
 <!-- PWA -->
 <link rel="manifest" href="/musedashboard/manifest.json">
-<meta name="theme-color" content="#1a5252">
+<meta name="theme-color" content="#4a3228">
 <!-- iOS PWA — Safari ignores the manifest for most of these -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -28,8 +28,9 @@ tailwind.config = {
   theme: {
     extend: {
       colors: {
-        // CSS-variable tokens (themeable per-login in Settings → Appearance). The
-        // hex fallback = the original light palette, so the default look is unchanged.
+        // CSS-variable tokens — driven by the Liquid-Glass palette in css/styles.css :root
+        // (pick a palette in Settings → Business → Color Palette & Glass, v6.29). The hex
+        // fallback = the original teal light palette, so this page renders if :root lacks a token.
         primary: "var(--primary, #1a5252)",
         "primary-dim": "var(--primary-dim, #0f3d3d)",
         "primary-container": "var(--primary-container, #8fd4d3)",
@@ -216,13 +217,13 @@ tailwind.config = {
         <span class="material-symbols-outlined" style="font-size:18px">calendar_month</span> <span>Calendar</span>
       </button>
       <button class="dash-tab" id="nav-money" onclick="showDashGroup('money')">
-        <span class="material-symbols-outlined" style="font-size:18px">receipt_long</span> <span>Sales</span>
+        <span class="material-symbols-outlined" style="font-size:18px">point_of_sale</span> <span>Sales</span>
       </button>
       <button class="dash-tab" id="nav-reportsgrp" onclick="showDashGroup('reportsgrp')">
         <span class="material-symbols-outlined" style="font-size:18px">bar_chart</span> <span>Reports</span>
       </button>
       <button class="dash-tab" id="nav-settings" onclick="showDashPanel('settings')">
-        <span class="material-symbols-outlined" style="font-size:18px">tune</span> <span>Settings</span>
+        <span class="material-symbols-outlined" style="font-size:18px">settings</span> <span>Settings</span>
       </button>
     </nav>
     <!-- Right side: sync pills + actions — locked right -->
@@ -243,7 +244,7 @@ tailwind.config = {
       <div id="notif-bell-wrap" style="position:relative">
         <button onclick="toggleNotifPanel()" id="notif-bell-btn" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-haspopup="true" class="relative flex items-center justify-center w-11 h-11 rounded-full hover:bg-surface-container transition-colors">
           <span class="material-symbols-outlined text-on-surface-variant" style="font-size:22px">notifications</span>
-          <span id="notif-bell-badge" aria-live="polite" class="hidden absolute flex items-center justify-center font-bold text-white" style="top:3px;right:3px;min-width:17px;height:17px;padding:0 4px;border-radius:9999px;background:#1a5252;font-size:10px;line-height:1">0</span>
+          <span id="notif-bell-badge" aria-live="polite" class="hidden absolute flex items-center justify-center font-bold text-white" style="top:3px;right:3px;min-width:17px;height:17px;padding:0 4px;border-radius:9999px;background:var(--brand);font-size:10px;line-height:1">0</span>
         </button>
         <div id="notif-panel" role="region" aria-label="Notifications">
           <div class="notif-head">
@@ -640,6 +641,7 @@ tailwind.config = {
 
       <!-- ── TRANSACTIONS PANEL ── -->
       <div class="dash-panel" id="panel-transactions">
+        <div class="sales-wrap">
         <div class="dash-head flex items-start justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-2 flex-wrap">
             <button onclick="shiftReportRange(-1)" title="Previous period" class="w-9 h-9 flex items-center justify-center rounded-xl border border-surface-container-high bg-surface hover:bg-surface-container transition-colors text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:18px">chevron_left</span></button>
@@ -688,6 +690,7 @@ tailwind.config = {
             <span class="material-symbols-outlined text-4xl block mb-3 opacity-40">receipt_long</span>
             No transactions yet
           </div>
+        </div>
         </div>
       </div>
 
@@ -1091,9 +1094,9 @@ tailwind.config = {
           <div id="settings-rebook-section" class="hidden px-5 py-4"></div>
         </div>
 
-        <!-- Leaf: Appearance -->
+        <!-- Leaf: Color palette & glass surface (theme picker) -->
         <div class="bg-surface-container-lowest rounded-xl border border-surface-container-high mb-3 overflow-hidden">
-          <div id="settings-appearance-section" class="hidden px-5 py-4"></div>
+          <div id="settings-theme-section" class="hidden px-5 py-4"></div>
         </div>
 
         <!-- Leaf: Square -->
@@ -1494,7 +1497,7 @@ tailwind.config = {
       </div>
 
       <div id="panel-giftcards" class="dash-panel">
-        <div class="gc-backdrop" aria-hidden="true"></div>
+        <div class="sales-wrap">
         <div class="dash-head flex items-center justify-between">
           <div>
             <h2 class="text-xl font-headline font-bold text-on-surface">Gift Cards</h2>
@@ -1511,7 +1514,7 @@ tailwind.config = {
         <!-- Summary bar (glass KPI tiles) -->
         <div class="grid grid-cols-4 gap-3 mb-5">
           <div class="glass rounded-2xl p-4 text-center">
-            <div class="text-2xl font-headline font-extrabold text-primary" id="gc-total-sold">0</div>
+            <div class="text-2xl font-headline font-extrabold text-on-surface" id="gc-total-sold">0</div>
             <div class="text-[10px] font-body uppercase tracking-widest text-on-surface-variant mt-1">Cards Sold</div>
           </div>
           <div class="glass rounded-2xl p-4 text-center">
@@ -1533,8 +1536,8 @@ tailwind.config = {
           <input type="text" id="gc-search" placeholder="Search by serial #, name, phone, notes…"
             oninput="renderGiftCards()"
             class="flex-1 min-w-48 border border-surface-container-high bg-surface-container-lowest rounded-xl px-4 py-2 text-sm font-body focus:border-primary outline-none">
-          <button id="gc-hide-zero-btn" onclick="toggleGcHideZero()" aria-pressed="false"
-            class="pill-toggle"><span class="material-symbols-outlined">visibility_off</span> Hide $0</button>
+          <button id="gc-hide-zero-btn" onclick="toggleGcHideZero()" role="switch" aria-checked="false"
+            class="switch" aria-label="Hide $0 balances">Hide $0 <span class="switch-track" aria-hidden="true"></span></button>
           <select id="gc-sort-select" onchange="setGcSort(this.value); this.blur()"
             class="px-3 py-2 rounded-xl bg-surface-container border border-surface-container-high text-xs font-body text-on-surface focus:outline-none">
             <option value="datePurchased">Sort: Date</option>
@@ -1567,6 +1570,7 @@ tailwind.config = {
           <span class="material-symbols-outlined text-4xl block mb-2 opacity-40">card_giftcard</span>
           No gift cards yet. Click <strong>New Gift Card</strong> to add one.
         </div>
+        </div>
       </div>
 
     </div>
@@ -1578,7 +1582,7 @@ tailwind.config = {
      ADD / EDIT GIFT CARD MODAL
 ═══════════════════════════════════════════════ -->
 <div id="gc-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-on-surface/40">
-  <div class="bg-surface-container-lowest rounded-2xl p-6 w-full max-w-lg shadow-2xl fade-up mx-4 max-h-[90vh] overflow-y-auto">
+  <div class="glass-modal rounded-2xl p-6 w-full max-w-lg shadow-2xl fade-up mx-4 max-h-[90vh] overflow-y-auto">
     <div class="flex items-center justify-between mb-5">
       <h2 class="text-xl font-headline font-bold text-on-surface" id="gc-modal-title">New Gift Card</h2>
       <button onclick="closeGcModal()" class="text-on-surface-variant hover:text-on-surface"><span class="material-symbols-outlined">close</span></button>

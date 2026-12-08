@@ -5,14 +5,33 @@
      Only the chrome is themed — semantic status colors (waiting/in-service/
      complete) stay fixed in JS since they carry meaning. */
   :root {
-    --primary: #1a5252; --primary-dim: #0f3d3d; --primary-container: #8fd4d3;
-    --on-primary: #ffffff; --on-primary-container: #0a2e2e;
+    /* Default palette = Warm Travertine. js/app/features/theme.js overrides ALL of
+       these inline on <html> for the picked palette; baked here so the first paint is
+       correct and no-JS / sibling pages (reports.html, staff.html) still render. */
+    --primary: #4a3228; --primary-dim: #38251d; --primary-container: #dbd3cd;
+    --on-primary: #ffffff; --on-primary-container: #281913;
     --secondary: #5c4010; --secondary-container: #f5c870; --on-secondary-container: #3a2800;
-    --surface: #ffffff; --surface-container-lowest: #ffffff; --surface-container-low: #dde2e5;
-    --surface-container: #d0d6da; --surface-container-high: #c2cacd; --surface-container-highest: #b4bec2;
-    --on-surface: #000000; --on-surface-variant: #1a1a1a;
-    --outline: #4a5258; --outline-variant: #7a858a;
-    --error: #8b1c1a; --error-container: #e85a57;
+    --surface: #fffbf6; --surface-container-lowest: #fffbf6; --surface-container-low: #f5eee6;
+    --surface-container: #eee5da; --surface-container-high: #e7ddcf; --surface-container-highest: #e2d7c7;
+    --on-surface: #1c1917; --on-surface-variant: #44403c;
+    --outline: #57534e; --outline-variant: #b3afaa;
+    --error: #b02020; --error-container: #e85a57;
+    /* Glass / brand layer (Warm Travertine defaults; themed inline by theme.js). */
+    --brand: #4a3228; --brand-text: #4a3228; --brand-hover: #38251d; --brand-active: #281913;
+    --brand-tint: rgba(74,50,40,0.10); --brand-tint-border: rgba(74,50,40,0.28);
+    --canvas: #ebe3d9;
+    --backdrop-image: radial-gradient(at 10% 8%, rgba(166,115,76,0.22) 0px, transparent 48%), radial-gradient(at 88% 12%, rgba(214,180,140,0.26) 0px, transparent 44%), radial-gradient(at 72% 86%, rgba(120,82,60,0.14) 0px, transparent 50%), radial-gradient(at 20% 82%, rgba(232,216,196,0.38) 0px, transparent 48%);
+    --backdrop-text: #1c1917; --backdrop-text-muted: #57534e;
+    --text-primary: #1c1917; --text-secondary: #44403c; --text-muted: #57534e;
+    --divider: rgba(28,25,23,0.08);
+    --glass-nav-bg: rgba(255,252,247,0.78); --glass-nav-border: rgba(255,255,255,0.90);
+    --glass-panel-bg: rgba(255,251,246,0.75); --glass-panel-border: rgba(255,255,255,0.88);
+    --glass-panel-shadow: 0 8px 28px -6px rgba(41,27,18,0.08), 0 1px 2px rgba(41,27,18,0.04), inset 0 1px 0 rgba(255,255,255,0.95);
+    --glass-card-bg: rgba(255,252,248,0.68); --glass-card-border: rgba(255,255,255,0.84);
+    --glass-tray-bg: rgba(41,27,18,0.06); --glass-tray-border: rgba(255,255,255,0.55); --glass-tray-active-bg: rgba(255,253,250,0.95);
+    --glass-btn-sec-bg: rgba(255,252,247,0.78); --glass-btn-sec-hover: rgba(255,253,250,0.95); --glass-btn-sec-border: rgba(255,255,255,0.92);
+    --glass-modal-bg: rgba(255,252,248,0.88); --glass-modal-border: rgba(255,255,255,0.96);
+    --sticky-col-bg: rgba(255,251,246,0.86); --input-bg: rgba(255,253,250,0.90); --input-border: rgba(41,27,18,0.16);
   }
   /* Dark base: recolor only the surface/text/outline family; the accent (--primary*)
      is layered on top per-login. */
@@ -88,9 +107,9 @@
   .badge-refund { background: rgba(139,28,26,0.12); color: #8b1c1a; }
 
   /* Dashboard top nav tabs */
-  .dash-tab { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:10px; cursor:pointer; font-family:'Inter',sans-serif; font-size:13px; font-weight:600; color:#1a1a1a; transition:background 0.15s; border:none; background:transparent; white-space:nowrap; }
-  .dash-tab:hover { background:#d0d6da; }
-  .dash-tab.active { background:#1a5252; color:#ffffff; }
+  .dash-tab { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:10px; cursor:pointer; font-family:'Inter',sans-serif; font-size:13px; font-weight:600; color:var(--on-surface-variant); transition:background 0.15s; border:none; background:transparent; white-space:nowrap; }
+  .dash-tab:hover { background:var(--glass-tray-bg); }
+  .dash-tab.active { background:var(--brand); color:#ffffff; }
   .dash-tab.active .material-symbols-outlined { color:#ffffff; }
 
   /* Sub-view switcher for grouped tabs (Floor / Sales / Reports). The pill renders INTO the
@@ -102,9 +121,9 @@
   #dash-subnav.hidden { display:none; }
   .subnav-slot { flex:1 1 auto; display:flex; justify-content:center; min-width:0; }
   .subnav-slot:empty { display:none; }   /* inactive slots must not absorb row space */
-  .subnav-seg { display:inline-flex; background:#e4e8ea; border-radius:12px; padding:3px; gap:2px; box-shadow:0 1px 3px rgba(0,0,0,0.07); }
-  .subnav-btn { display:inline-flex; align-items:center; gap:6px; border:none; background:transparent; font-family:'Inter',sans-serif; font-size:13px; font-weight:700; padding:7px 18px; border-radius:10px; cursor:pointer; color:#5b6166; transition:all 0.15s; white-space:nowrap; }
-  .subnav-btn.on { background:#ffffff; color:#1a5252; box-shadow:0 1px 4px rgba(0,0,0,0.14); }
+  .subnav-seg { display:inline-flex; background:var(--glass-tray-bg); border-radius:12px; padding:3px; gap:2px; box-shadow:0 1px 3px rgba(0,0,0,0.07); }
+  .subnav-btn { display:inline-flex; align-items:center; gap:6px; border:none; background:transparent; font-family:'Inter',sans-serif; font-size:13px; font-weight:700; padding:7px 18px; border-radius:10px; cursor:pointer; color:var(--on-surface-variant); transition:all 0.15s; white-space:nowrap; }
+  .subnav-btn.on { background:var(--glass-tray-active-bg); color:var(--brand-text); box-shadow:0 1px 4px rgba(0,0,0,0.14); }
   /* iPad-width: compact the pill to icons so busy toolbars don't wrap */
   @media (max-width: 1280px) {
     .subnav-btn .subnav-label { display:none; }
@@ -113,10 +132,10 @@
   }
 
   /* Report range buttons */
-  .rng-btn.active { background:#1a5252 !important; color:#ffffff !important; }
+  .rng-btn.active { background:var(--brand) !important; color:#ffffff !important; }
 
   /* Update-available badge (E2): gentle pulse so the ↻ is discoverable */
-  .update-pulse { color:#1a5252 !important; font-weight:700; animation:updatePulse 2s ease-in-out infinite; }
+  .update-pulse { color:var(--brand, #1a5252) !important; font-weight:700; animation:updatePulse 2s ease-in-out infinite; }
   @keyframes updatePulse { 0%,100% { opacity:1; } 50% { opacity:0.35; } }
 
   /* Safeguard #2: loud offline / unsynced banner (front desk + tech app). Shown by renderSyncBanner
@@ -579,11 +598,11 @@
      Primary = subtle teal gradient + soft shadow (skip nav tabs + round action
      buttons). Secondary outline picks up a faint tonal fill. UI only. */
   button.bg-primary:not(.dash-tab):not(.q-action-btn):not(.mswitch) {
-    background-image: linear-gradient(180deg, #237370, var(--primary));
-    box-shadow: 0 4px 12px -3px rgba(26,82,82,.45);
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.04) 52%, rgba(0,0,0,0.08));
+    box-shadow: 0 4px 14px -3px var(--brand-tint-border); border: 1px solid var(--brand-tint-border);
   }
-  button.bg-primary:not(.dash-tab):not(.q-action-btn):not(.mswitch):active { box-shadow: 0 2px 6px -2px rgba(26,82,82,.5); }
-  button.border-2.border-primary.text-primary { background-color: rgba(26,82,82,0.08); }
+  button.bg-primary:not(.dash-tab):not(.q-action-btn):not(.mswitch):active { box-shadow: 0 2px 6px -2px var(--brand-tint-border); }
+  button.border-2.border-primary.text-primary { background-color: var(--brand-tint); }
 
   /* ── D11: unified button system ───────────────────────────────────────────
      Three intents + a pill chip — ONE visual identity for every panel-toolbar
@@ -601,12 +620,12 @@
   .btn-ghost .material-symbols-outlined { font-size: 18px; }
   .btn-primary {
     background-color: var(--primary);
-    background-image: linear-gradient(180deg, #237370, var(--primary));
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.04) 52%, rgba(0,0,0,0.08));
     color: var(--on-primary);
-    box-shadow: 0 4px 12px -3px rgba(26,82,82,.45);
+    box-shadow: 0 4px 14px -3px var(--brand-tint-border);
   }
-  .btn-primary:hover { background-image: linear-gradient(180deg, var(--primary-dim), var(--primary-dim)); }
-  .btn-primary:active { box-shadow: 0 2px 6px -2px rgba(26,82,82,.5); }
+  .btn-primary:hover { background-color: var(--primary-dim); }
+  .btn-primary:active { box-shadow: 0 2px 6px -2px var(--brand-tint-border); }
   .btn-secondary {
     border-color: var(--surface-container-high, #c2cacd);
     background-color: var(--surface-container-lowest, #ffffff);
@@ -627,7 +646,7 @@
   }
   .chip .material-symbols-outlined { font-size: 15px; }
   .chip:hover { background: var(--surface-container-low, #eef1f3); }
-  .chip.chip-on { border-color: var(--primary); color: var(--primary); background: rgba(26,82,82,.08); }
+  .chip.chip-on { border-color: var(--brand); color: var(--brand-text); background: var(--brand-tint); }
 
   /* ═══════════════════════════════════════════════════════════════════════════
      LIQUID GLASS + DEDICATED-COLUMN TABLE  (v6.28 — Gift Cards pilot)
@@ -637,15 +656,15 @@
      dense payroll pivot `.data-table` (teal header / sticky row-labels) on purpose.
      ═══════════════════════════════════════════════════════════════════════════ */
 
-  /* Frosted translucent panel. Needs something tinted behind it to read (the app
-     backdrop is near-white) — see `.gc-backdrop`. Opacity is kept high enough that
+  /* Frosted translucent panel. Needs something tinted behind it to read — the
+     #screen-desk ambient backdrop provides that. Opacity is kept high enough that
      text on the glass still clears ~4.5:1. */
   .glass {
-    background: rgba(255,255,255,.72);
+    background: var(--glass-panel-bg, rgba(255,255,255,.72));
     -webkit-backdrop-filter: blur(18px) saturate(1.35);
     backdrop-filter: blur(18px) saturate(1.35);
-    border: 1px solid rgba(255,255,255,.6);
-    box-shadow: 0 8px 24px rgba(16,24,40,.08), inset 0 1px 0 rgba(255,255,255,.75);
+    border: 1px solid var(--glass-panel-border, rgba(255,255,255,.6));
+    box-shadow: var(--glass-panel-shadow, 0 8px 24px rgba(16,24,40,.08), inset 0 1px 0 rgba(255,255,255,.75));
   }
   html[data-appearance="dark"] .glass {
     background: rgba(26,34,40,.62);
@@ -661,17 +680,19 @@
   /* Sticky on TH (not THEAD — iOS Safari ignores sticky thead/tr). The header is a
      near-opaque frosted bar with NO backdrop-filter of its own (a blur on a sticky
      element smears on iOS and nested blurs don't stack). */
+  /* Fully OPAQUE sticky header — it sits ABOVE the table with no blur of its own, so
+     rows scrolling underneath never bleed through and the labels stay crisp. */
   .mtable thead th {
     position: sticky; top: 0; z-index: 2;
-    background: rgba(246,249,250,.94);
-    -webkit-backdrop-filter: saturate(1.2); backdrop-filter: saturate(1.2);
+    background: var(--surface, #fffbf6);
     color: var(--on-surface, #16302f); font-weight: 700; font-size: 11px;
     text-transform: uppercase; letter-spacing: .06em;
     text-align: left; white-space: nowrap; cursor: pointer; user-select: none;
-    padding: 11px 12px; border-bottom: 1.5px solid var(--outline-variant, #c2cacd);
+    padding: 11px 12px; border-bottom: 1.5px solid var(--divider, #c2cacd);
+    box-shadow: 0 1px 0 var(--divider, rgba(0,0,0,.08));
   }
   html[data-appearance="dark"] .mtable thead th { background: rgba(22,29,34,.96); color: var(--on-surface, #f1f5f7); border-bottom-color: var(--outline-variant, #4a565c); }
-  .mtable thead th:hover { color: var(--primary, #1a5252); }
+  .mtable thead th:hover { color: var(--brand-text, #1a5252); }
   .mtable thead th.mt-static { cursor: default; }
   .mtable thead th.mt-static:hover { color: inherit; }
   .mtable thead th.num { text-align: right; }
@@ -685,7 +706,7 @@
   .mtable tbody tr:last-child td { border-bottom: none; }
   .mtable .num { text-align: right; font-variant-numeric: tabular-nums; }
   .mtable tbody tr { transition: background-color .12s ease; }
-  .mtable tbody tr:hover td { background: rgba(26,82,82,.05); }
+  .mtable tbody tr:hover td { background: var(--glass-tray-bg, rgba(26,82,82,.05)); }
   html[data-appearance="dark"] .mtable tbody tr:hover td { background: rgba(143,212,211,.08); }
 
   /* Gift-card row status — colour routed through classes (never inline hex) so both
@@ -712,12 +733,10 @@
   html[data-appearance="dark"] .gc-dim { color: #6b7680; }
   .gc-note-ico { font-size: 15px !important; color: var(--secondary, #9a6a12); vertical-align: middle; margin-left: 5px; }
   html[data-appearance="dark"] .gc-note-ico { color: #f5c870; }
-  /* KPI tile value accents — light hues kept (owner-approved green/amber); dark variants
-     added so they don't go dark-on-dark on the glass tiles. */
-  .gc-kpi-used { color: #2a7a4f; }
-  .gc-kpi-out  { color: #a05000; }
-  html[data-appearance="dark"] .gc-kpi-used { color: #5dcaa5; }
-  html[data-appearance="dark"] .gc-kpi-out  { color: #f5c870; }
+  /* KPI tile values read plain (dark) like the rest of the figures — matches the
+     columnar look; emphasis comes from size/weight, not hue. */
+  .gc-kpi-used { color: var(--on-surface, #1c1917); }
+  .gc-kpi-out  { color: var(--on-surface, #1c1917); }
 
   /* Status badge (table + reused anywhere). */
   .gc-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
@@ -730,35 +749,68 @@
   html[data-appearance="dark"] .gc-badge--redeemed  { background: rgba(160,170,175,.18); color: #c3ccd1; }
   html[data-appearance="dark"] .gc-badge--overdrawn { background: rgba(240,149,149,.16); color: #f09595; }
 
-  /* Pill toggle — clear ON state (teal fill), distinct from the outlined `.chip`
-     family so a filter that is actively hiding rows is unmistakable. */
-  .pill-toggle {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 7px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap;
-    border: 1.5px solid var(--outline-variant, #b9c2c7); background: transparent;
-    color: var(--on-surface-variant, #4a5055);
-    font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 600; line-height: 1.2;
-    transition: background-color .12s ease, color .12s ease, border-color .12s ease;
-  }
-  .pill-toggle:hover { background: var(--surface-container-low, #eef1f3); }
-  .pill-toggle.on { background: var(--primary, #1a5252); border-color: var(--primary, #1a5252); color: var(--on-primary, #fff); }
-  .pill-toggle .material-symbols-outlined { font-size: 16px; }
+  /* The per-panel gift-cards backdrop was retired — the global #screen-desk ambient now
+     provides the tinted shapes the glass frosts over (see the .gc-backdrop <div> removed
+     from index.html). position:relative is harmless and kept for any positioned child. */
+  #panel-giftcards { position: relative; }
 
-  /* Scoped decorative backdrop so the glass has tinted shapes to blur over the
-     near-white app surface. `isolation:isolate` makes the panel its own stacking
-     context so the backdrop can sit at z-index:-1 (behind the panel's own content,
-     but contained — never behind the page) WITHOUT lifting every child, which would
-     clobber the sticky `.dash-head` (position:sticky; z-index:9). Clipped, no events. */
-  #panel-giftcards { position: relative; isolation: isolate; }
-  .gc-backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; border-radius: 18px; }
-  .gc-backdrop::before, .gc-backdrop::after {
-    content: ''; position: absolute; border-radius: 50%;
-    filter: blur(60px); opacity: .5;
+  /* ═══ Liquid-Glass chrome (v6.29) — ambient backdrop, glass nav/modal, iOS
+     switch, focus rings, centered Sales width, theme picker. ════════════════ */
+
+  /* Ambient backdrop — scoped to the desk screen ONLY (never body) so it cannot leak
+     into reports.html / staff.html. A fixed pseudo-element avoids the iOS Safari
+     background-attachment:fixed jank, and only paints while the desk screen is shown. */
+  #screen-desk { background-color: var(--canvas, #ebe3d9); }
+  #screen-desk::before {
+    content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-color: var(--canvas, #ebe3d9); background-image: var(--backdrop-image, none);
   }
-  .gc-backdrop::before { width: 420px; height: 420px; top: -80px; left: -60px; background: radial-gradient(circle, rgba(26,82,82,.22), transparent 70%); }
-  .gc-backdrop::after  { width: 480px; height: 480px; top: 40px; right: -80px; background: radial-gradient(circle, rgba(245,200,112,.24), transparent 70%); }
-  html[data-appearance="dark"] .gc-backdrop::before { background: radial-gradient(circle, rgba(143,212,211,.14), transparent 70%); }
-  html[data-appearance="dark"] .gc-backdrop::after  { background: radial-gradient(circle, rgba(245,200,112,.12), transparent 70%); }
+
+  /* Glass top nav — the #id beats the header's Tailwind bg-/border- utilities. */
+  #dash-header {
+    background: var(--glass-nav-bg, rgba(255,252,247,0.78));
+    -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+    border-bottom: 1px solid var(--glass-nav-border, rgba(255,255,255,0.9));
+  }
+
+  /* Centered, max-width Sales work area (desktop). Inside #panel-transactions it MUST
+     stay a flex participant or the inner-scroll chain (#txn-scroll flex:1) collapses. */
+  .sales-wrap { width: 100%; max-width: 1120px; margin-inline: auto; }
+  #panel-transactions .sales-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+
+  /* Glass modal surface (opt-in class on Sales modals). */
+  .glass-modal {
+    background: var(--glass-modal-bg, rgba(255,252,248,0.9));
+    -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
+    border: 1px solid var(--glass-modal-border, rgba(255,255,255,0.96));
+    box-shadow: 0 24px 60px -12px rgba(15,23,42,0.28), inset 0 1px 0 rgba(255,255,255,0.35);
+  }
+
+  /* iOS-style toggle switch (replaces the hide-$0 pill). Button carries role=switch. */
+  .switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; border: none; background: transparent; padding: 4px 2px; font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); white-space: nowrap; }
+  .switch-track { position: relative; width: 38px; height: 22px; border-radius: 999px; background: var(--glass-tray-bg, rgba(0,0,0,.1)); border: 1px solid var(--outline-variant, #b3afaa); transition: background .16s ease, border-color .16s ease; flex-shrink: 0; }
+  .switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .16s ease; }
+  .switch[aria-checked="true"] .switch-track { background: var(--brand); border-color: var(--brand); }
+  .switch[aria-checked="true"] .switch-track::after { transform: translateX(16px); }
+
+  /* Visible focus ring on every glass / interactive control (WCAG 2.4.7). */
+  .dash-tab:focus-visible, .subnav-btn:focus-visible, .switch:focus-visible,
+  .btn-primary:focus-visible, .btn-secondary:focus-visible, .btn-ghost:focus-visible,
+  .chip:focus-visible, .theme-card:focus-visible {
+    outline: 2px solid var(--brand-text, #4a3228); outline-offset: 2px;
+  }
+
+  /* Theme picker grid (Settings → Business & Branding). */
+  .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .theme-card { position: relative; display: flex; flex-direction: column; text-align: left; padding: 0; border-radius: 14px; overflow: hidden; cursor: pointer; border: 2px solid var(--outline-variant, #d8d8d8); background: var(--surface-container-lowest, #fff); transition: border-color .15s ease, transform .1s ease; }
+  .theme-card:hover { transform: translateY(-1px); }
+  .theme-card.on { border-color: var(--brand, #4a3228); }
+  .theme-swatch { display: block; height: 56px; position: relative; }
+  .theme-chip { position: absolute; left: 10px; bottom: -14px; width: 42px; height: 28px; border-radius: 8px; border: 2px solid var(--surface-container-lowest, #fff); box-shadow: 0 2px 6px rgba(0,0,0,.14); }
+  .theme-meta { display: flex; flex-direction: column; gap: 2px; padding: 20px 12px 12px; }
+  .theme-name { font-family: 'Manrope', sans-serif; font-weight: 700; font-size: 13px; color: var(--on-surface); }
+  .theme-rel { font-size: 11px; color: var(--on-surface-variant); }
+  .theme-cur { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
 
   /* ── E5: drag-handle affordance (floor plan) — a subtle grip glyph on the
      draggable things in the live view: occupied seats, the Not-seated tray

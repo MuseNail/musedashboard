@@ -483,6 +483,7 @@ const SETTINGS_NAV = [
     { label:'Customer Directory', sub:'Browse synced customers', action:'showCustomerDir', icon:'contacts' },
   ]},
   { id:'business', title:'Business', desc:'Branding', items:[
+    { label:'Color Palette & Glass', sub:'Pick the app color theme & glass surface', content:'settings-theme-section', render:'renderThemeSettings', adminOnly:true, icon:'palette' },
     { label:'Business Logo', sub:'Header & report logo', content:'logo-section', icon:'image' },
     { label:'Price Menu', sub:'Edit the printed customer price menu', content:'settings-pricemenu-section', render:'renderPriceMenuEditor', adminOnly:true, icon:'receipt_long' },
     { label:'Receipt & Reviews', sub:'Re-routable review-QR link on printed receipts', content:'receipt-section', render:'renderReceiptSettings', adminOnly:true, icon:'reviews' },

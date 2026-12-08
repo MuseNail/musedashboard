@@ -30,7 +30,7 @@ export function updateLoggedInDisplay() {
 
   window.updateHistoricalButtonVisibility?.();
   window.updatePermissionGatedUI?.();
-  window.applyUserTheme?.();   // load the logged-in user's per-login theme
+  window.applyGlassTheme?.(window.savedThemeId?.());   // re-assert this device's saved color palette
   window.renderClockButton?.();   // show the time-clock button for a front-desk user
 }
 
@@ -38,7 +38,7 @@ export function updateLoggedInDisplay() {
 export function showPinModal() {
   pinBuffer = '';
   setActiveUser(null);
-  window.applyUserTheme?.();   // revert to the default palette on the login screen
+  window.applyGlassTheme?.(window.savedThemeId?.());   // keep this device's saved color palette on the login screen
   updatePinDots();
   document.getElementById('pin-error').classList.add('hidden');
   document.getElementById('pin-matched-user').textContent = '';

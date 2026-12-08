@@ -419,7 +419,7 @@ const FULL = `
 <p>Front-desk staff <strong>clock in / out</strong> from the account menu (tap your name). Punches feed the hourly payroll section. Clocking is <strong>locked to the front-desk station</strong> so it can't be done from just any device.</p>
 
 <h2>Settings</h2>
-<p>One place for: the <strong>Services, Items &amp; Fees</strong> catalog; <strong>staff &amp; schedules</strong>; <strong>stations</strong> (including per-station-type capacity); <strong>appearance</strong>; the <strong>payment processor</strong>; <strong>texting</strong>; <strong>integrations</strong> (including the Back Office daily-sales sync); <strong>photos/logo</strong>; and <strong>data tools</strong>.</p>
+<p>One place for: the <strong>Services, Items &amp; Fees</strong> catalog; <strong>staff &amp; schedules</strong>; <strong>stations</strong> (including per-station-type capacity); the <strong>color palette &amp; glass look</strong>; the <strong>payment processor</strong>; <strong>texting</strong>; <strong>integrations</strong> (including the Back Office daily-sales sync); <strong>photos/logo</strong>; and <strong>data tools</strong>.</p>
 
 <h2>Technician app</h2>
 <p>Technicians sign in on their own device to see their queue/turns. Front-desk users get a <strong>read-only schedule + hours</strong> view there.</p>
@@ -513,7 +513,7 @@ const QUICK = `
 <p>Front-desk staff clock in/out from their account menu (tap your name). Punches feed the hourly payroll section; clocking is locked to the front-desk station.</p>
 
 <h2>Settings</h2>
-<p>Services, items &amp; fees catalog; staff &amp; schedules; stations; appearance; payment processor; texting; integrations (including the Back Office daily-sales sync); photos/logo; and data tools.</p>
+<p>Services, items &amp; fees catalog; staff &amp; schedules; stations; color palette &amp; glass look; payment processor; texting; integrations (including the Back Office daily-sales sync); photos/logo; and data tools.</p>
 
 <h2>Technician app</h2>
 <p>Technicians sign in on their own device to see their queue/turns and (for front-desk users) a read-only schedule + hours view.</p>
