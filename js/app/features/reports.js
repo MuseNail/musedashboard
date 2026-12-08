@@ -3,7 +3,7 @@
 //   record.save (complete/historical/refund), record.delete (soft delete).
 import { getState } from '../store.js';
 import { dispatch } from '../sync.js';
-import { showToast, localDateStr, todayStr, partyLetterMap, ticketTotal, lineCharge, compedAmount, newEntryId, dateBtnLabel, xlsxBlob } from '../utils.js';
+import { showToast, localDateStr, todayStr, partyLetterMap, ticketTotal, lineCharge, compedAmount, newEntryId, dateBtnLabel, xlsxBlob, money } from '../utils.js';
 import { canDo, getActiveUser } from '../session.js';
 import { classifyTurn } from './turns.js';
 import { isPaidStatus } from './status.js';
@@ -222,7 +222,7 @@ export function renderCustomerHistory(phone, name, targetId = 'edit-cust-history
         feeLabel: f => cfg().fees.find(x => x.id === f.feeId)?.label || f.label || 'Fee',
         chargeOf: lineCharge,
       });
-      const money = n => '$' + (n || 0).toFixed(2);
+      const money = n => '$' + (n || 0).toFixed(2);   // local plain (no-comma) formatter for this receipt breakdown — distinct from the imported comma-formatting money()
       const row = (left, right) => `<div class="flex items-baseline justify-between gap-2"><span>${left}</span><span class="flex-shrink-0">${right}</span></div>`;
       bodyHtml = [
         ...bd.serviceLines.map(l => row(`${l.service || '—'}${l.tech ? ' · <span class="text-on-surface font-medium">' + l.tech + '</span>' : ''}`, l.charge == null ? '—' : (l.comped ? '$0 · comp' : money(l.charge)))),
@@ -619,15 +619,15 @@ export function runReport() {
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   const tix = n => n > 0 ? (n === 1 ? '1 ticket' : n + ' tickets') : '';
   set('rpt-paycnt-card', tix(cardCnt)); set('rpt-paycnt-cash', tix(cashCnt)); set('rpt-paycnt-gift', tix(giftCnt)); set('rpt-paycnt-zelle', tix(zelleCnt)); set('rpt-paycnt-other', tix(otherCnt));
-  set('rpt-total-guests', guestCount); set('rpt-avg-ticket', `$${avgTicket.toFixed(2)}`);
-  set('rpt-svc-total', `$${svcTotal.toFixed(2)}`); set('rpt-items-total', `$${itemsTotal.toFixed(2)}`); set('rpt-fees-total', `$${feesTotal.toFixed(2)}`);
-  set('rpt-discount-total', discountTotal > 0 ? `-$${discountTotal.toFixed(2)}` : '-$0.00');
-  set('rpt-comped-total', `$${compedTotal.toFixed(2)}`);
-  set('rpt-total-tips', `$${tipsTotal.toFixed(2)}`);
-  set('rpt-pay-card', `$${cardMix.toFixed(2)}`); set('rpt-pay-cash', `$${cashMix.toFixed(2)}`); set('rpt-pay-gift', `$${giftMix.toFixed(2)}`); set('rpt-pay-zelle', `$${zelleMix.toFixed(2)}`); set('rpt-pay-other', `$${otherMix.toFixed(2)}`);
+  set('rpt-total-guests', guestCount); set('rpt-avg-ticket', money(avgTicket));
+  set('rpt-svc-total', money(svcTotal)); set('rpt-items-total', money(itemsTotal)); set('rpt-fees-total', money(feesTotal));
+  set('rpt-discount-total', money(-discountTotal));   // deduction → negative; money() renders $0.00 (never -$0.00)
+  set('rpt-comped-total', money(compedTotal));
+  set('rpt-total-tips', money(tipsTotal));
+  set('rpt-pay-card', money(cardMix)); set('rpt-pay-cash', money(cashMix)); set('rpt-pay-gift', money(giftMix)); set('rpt-pay-zelle', money(zelleMix)); set('rpt-pay-other', money(otherMix));
   const refundsTotal = filtered.filter(r => r.status === 'refund').reduce((s,r)=>s+(r.totalCost||0),0);
   document.getElementById('rpt-refunds-row')?.classList.toggle('hidden', refundsTotal === 0);
-  if (refundsTotal !== 0) set('rpt-refunds-total', `-$${Math.abs(refundsTotal).toFixed(2)}`);
+  if (refundsTotal !== 0) set('rpt-refunds-total', money(-Math.abs(refundsTotal)));   // always shown as a deduction
 
   const fmt = d => d.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
   set('report-range-label', `Showing: ${fmt(from)}${reportRange.type !== 'today' ? ' – ' + fmt(to) : ''}`);
@@ -657,7 +657,7 @@ export function runReport() {
     return b[1].income - a[1].income;          // both off-rotation → by income
   });
   const totalComm = staffEntries.reduce((sum,[id,d])=>{ const t = staffById(id); return t?.commission != null ? sum + d.income*t.commission/100 : sum; }, 0);
-  set('rpt-shop-keeps', `$${(totalIncome-totalComm).toFixed(2)}`); set('rpt-total-commission', `$${totalComm.toFixed(2)}`);
+  set('rpt-shop-keeps', money(totalIncome-totalComm)); set('rpt-total-commission', money(totalComm));
 
   const staffBreakdown = document.getElementById('rpt-staff-breakdown');
   if (staffBreakdown) {
@@ -730,18 +730,18 @@ export function runReport() {
   // redemptions (those tickets are already in totalBilled but were paid from cards
   // sold earlier, so the redeemed portion isn't new cash this period).
   const grossIncome = totalIncome + gcSoldValue - gcSoldDiscount - gcRedeemed + tipsTotal;   // "Total Money Collected" — gift cash is net of its promo discount
-  set('rpt-gross-income', `$${grossIncome.toFixed(2)}`);
-  set('rpt-gc-sold', `$${gcSoldValue.toFixed(2)}`);
-  set('rpt-gc-redeemed', `$${gcRedeemed.toFixed(2)}`);
+  set('rpt-gross-income', money(grossIncome));
+  set('rpt-gc-sold', money(gcSoldValue));
+  set('rpt-gc-redeemed', money(gcRedeemed));
   const drawerEl = document.getElementById('rpt-drawer'); if (drawerEl) drawerEl.innerHTML = drawerReportHtml({ collapse: true });
   const gcBreakdown = document.getElementById('rpt-giftcards-breakdown');
   if (gcBreakdown) {
     const row = (label, value, sub, onclick) => `<div class="bg-surface-container-lowest rounded-xl px-5 py-3 border border-surface-container-high flex items-center justify-between${onclick?' cursor-pointer hover:bg-surface-container transition-colors':''}"${onclick?` onclick="${onclick}"`:''}><div><div class="font-headline font-semibold text-on-surface text-sm">${label}</div><div class="text-xs font-body text-on-surface-variant">${sub}</div></div><div class="flex items-center gap-3"><div class="font-headline font-bold text-on-surface">${value}</div>${onclick?'<span class="material-symbols-outlined text-on-surface-variant" style="font-size:18px">chevron_right</span>':''}</div></div>`;
     gcBreakdown.innerHTML =
-      row('Gift Cards Sold', `$${gcSoldValue.toFixed(2)}`, `${gcSold.length} card${gcSold.length!==1?'s':''} sold this period · tap for details`, "drillDownGiftcards('sold')") +
-      (gcSoldDiscount > 0 ? row('Gift discounts given', `−$${gcSoldDiscount.toFixed(2)}`, 'Promo discounts on gift-card sales this period') : '') +
-      row('Redeemed', `$${gcRedeemed.toFixed(2)}`, 'Used this period · tap for details', "drillDownGiftcards('redeemed')") +
-      row('Outstanding Balance', `$${gcOutstanding.toFixed(2)}`, 'Unredeemed value across all gift cards');
+      row('Gift Cards Sold', money(gcSoldValue), `${gcSold.length} card${gcSold.length!==1?'s':''} sold this period · tap for details`, "drillDownGiftcards('sold')") +
+      (gcSoldDiscount > 0 ? row('Gift discounts given', money(-gcSoldDiscount), 'Promo discounts on gift-card sales this period') : '') +
+      row('Redeemed', money(gcRedeemed), 'Used this period · tap for details', "drillDownGiftcards('redeemed')") +
+      row('Outstanding Balance', money(gcOutstanding), 'Unredeemed value across all gift cards');
   }
 
   renderDeltas({ totalIncome, grossIncome, guestCount, avgTicket, shopKeeps: totalIncome - totalComm, commission: totalComm, svcTotal, itemsTotal, feesTotal, discountTotal, compedTotal, gcSold: gcSoldValue, gcRedeemed, tipsTotal, cardMix, cashMix, giftMix, zelleMix, otherMix });
@@ -2363,7 +2363,7 @@ export function showTxnDetail(recordId) {
   const r = all.find(x => String(x.id) === String(recordId));
   if (!r) { showToast('Transaction not found.'); return; }
   const isRefund = r.status === 'refund', dt = new Date(r.checkinTime);
-  const money = n => '$' + Math.abs(n || 0).toFixed(2);
+  const money = n => '$' + Math.abs(n || 0).toFixed(2);   // local plain (no-comma, abs) formatter for this txn-detail view — distinct from the imported money()
   const line = (label, val, o = {}) => `<div class="flex justify-between items-baseline gap-3 py-1.5 ${o.border ? 'border-t border-surface-container-high mt-1 pt-2' : ''}"><span class="text-sm font-body ${o.strong ? 'font-headline font-bold text-on-surface' : 'text-on-surface-variant'} min-w-0">${_eTxn(label)}</span><span class="text-sm font-body whitespace-nowrap ${o.neg ? 'text-error' : o.strong ? 'font-headline font-bold text-on-surface' : 'text-on-surface'}">${o.neg ? '-' : ''}${money(val)}</span></div>`;
   const rows = [], drillRows = [];
   const add = (label, val, o) => { rows.push(line(label, val, o)); drillRows.push([label, (o?.neg ? '-' : '') + money(val)]); };
