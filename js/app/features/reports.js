@@ -2339,24 +2339,63 @@ export function staffPdfPrint80() {
 
 // ── Transactions list ─────────────────────────────
 export function txnToday() { setReportRange('today'); }
-// "Paid by" chips for a transaction card — shows every tender that contributed, so a split
-// (e.g. Card + Cash + Gift + Zelle) is obvious at a glance. Refunds and tender-less rows (older /
-// direct Mark-Paid / deep-link) render nothing here.
-function _paidByHtml(r) {
-  if (r.status === 'refund' || !r.tenders) return '';
-  const t = r.tenders;
-  // Per-tender pills keep their distinct colours for at-a-glance scanning (like the status
-  // badges). Only Card follows the active palette (--brand) so it's never stale brand-teal;
-  // Cash/Gift/Zelle stay fixed semantic hues that read on every light palette.
-  const chip = (label, amt, bg, fg) => `<span class="text-[10px] font-body font-bold px-2 py-0.5 rounded-full whitespace-nowrap tabular-nums" style="background:${bg};color:${fg}">${label} $${amt.toFixed(2)}</span>`;
-  const chips = [];
-  if (t.card  > 0) chips.push(chip('Card',  t.card,  'var(--brand-tint,rgba(26,82,82,0.10))', 'var(--brand-text,#1a5252)'));
-  if (t.cash  > 0) chips.push(chip('Cash',  t.cash,  'rgba(42,122,79,0.12)',  '#2a7a4f'));
-  if (t.gift  > 0) chips.push(chip('Gift',  t.gift,  'rgba(212,134,10,0.16)', '#a05000'));
-  if (t.zelle > 0) chips.push(chip('Zelle', t.zelle, 'rgba(91,63,176,0.12)',  '#5b3fb0'));
-  if (!chips.length) return '';
-  const split = chips.length > 1 ? '<span class="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-wide">split</span>' : '';
-  return `<div class="flex items-center gap-1.5 flex-wrap mt-1"><span class="text-[10px] font-body text-on-surface-variant uppercase tracking-wide">Paid</span>${chips.join('')}${split}</div>`;
+// Muted, palette-matched tender colours — fixed semantic hues (like the status badges) so they
+// read on every light palette. Each tender is a pale chip with a tinted border.
+const TENDER_STYLE = {
+  card:  { label: 'Card',  bg: 'rgba(218,228,245,0.85)', bd: 'rgba(52,84,152,0.28)',  fg: '#203d7a' },
+  cash:  { label: 'Cash',  bg: 'rgba(212,233,217,0.85)', bd: 'rgba(54,118,72,0.28)',  fg: '#1c542e' },
+  gift:  { label: 'Gift',  bg: 'rgba(246,232,204,0.88)', bd: 'rgba(146,92,24,0.30)',  fg: '#75460d' },
+  zelle: { label: 'Zelle', bg: 'rgba(232,221,246,0.85)', bd: 'rgba(102,58,156,0.28)', fg: '#512980' },
+};
+// Only the 4 bill tenders — never cashReceived/change (bookkeeping keys that would wrongly inflate a sum).
+function _tenderChips(tenders) {
+  if (!tenders) return [];
+  return ['card','cash','gift','zelle'].filter(k => (tenders[k]||0) > 0).map(k => { const s = TENDER_STYLE[k];
+    return `<span class="txn-tender tabular-nums" style="background:${s.bg};border:1px solid ${s.bd};color:${s.fg}">${s.label} $${(tenders[k]).toFixed(2)}</span>`; });
+}
+function _tenderSum(tenders) { return tenders ? ['card','cash','gift','zelle'].reduce((a,k)=>a+(tenders[k]||0),0) : 0; }
+// Payment cell: tender chips + any tip / discount / fee underneath. `rec` supplies tip/discount/fee
+// (the party PRIMARY for a party row); `tenders` is the effective tenders to display.
+function _paymentCell(rec, tenders) {
+  if (rec.status === 'refund') return '<span class="txn-dim">—</span>';
+  const chips = _tenderChips(tenders);
+  const extras = [];
+  if ((rec.tip||0) > 0) extras.push(`<span class="txn-x txn-x-tip">Tip $${rec.tip.toFixed(2)}</span>`);
+  if ((rec.discount||0) > 0) extras.push(`<span class="txn-x txn-x-disc">Discount −$${rec.discount.toFixed(2)}</span>`);
+  const feeAmt = (rec.fees||[]).reduce((s,f)=>s+(f.amount||0),0);
+  if (feeAmt > 0) extras.push(`<span class="txn-x txn-x-fee">Fee $${feeAmt.toFixed(2)}</span>`);
+  if (!chips.length && !extras.length) return '<span class="txn-dim">—</span>';
+  return `${chips.length?`<div class="txn-tenders">${chips.join('')}</div>`:''}${extras.length?`<div class="txn-extras">${extras.join('')}</div>`:''}`;
+}
+// A subtle "doesn't match" flag when tenders collected ≠ the bill + any gift-card sale on the ticket.
+// Only shown when tenders exist (mark-paid / legacy rows have none and must never flag).
+function _mismatchHtml(paidTotal, expected) {
+  if (!(paidTotal > 0)) return '';
+  const diff = Math.round((paidTotal - expected) * 100) / 100;
+  if (Math.abs(diff) < 0.01) return '';
+  return `<div class="txn-mismatch">${diff < 0 ? '−' : '+'}$${Math.abs(diff).toFixed(2)} mismatch</div>`;
+}
+// Per-guest service lines (service → tech @ station · $price); a comp shows "· Comp".
+function _svcLines(rec) {
+  const lines = (rec.assignments||[]).filter(a=>a.techId||a.cost||a.comped).map(a => {
+    const name = svc(a.serviceId)?.label || a.serviceId || '';
+    const tech = a.techId ? (staffById(a.techId)?.name || '—') : '—';
+    const tail = a.comped ? '· ' + _eTxn(a.compReason||'Comp') : (a.cost ? '· $' + a.cost.toFixed(2) : '');
+    return `<div class="txn-svc">${_eTxn(name)} → ${_eTxn(tech)}${a.station?' @ '+_eTxn(a.station):''} ${tail}</div>`;
+  });
+  if (lines.length) return lines.join('');
+  const labels = (rec.services||[]).map(sid => svc(sid)?.label||sid);
+  return labels.length ? `<div class="txn-svc">${_eTxn(labels.join(', '))}</div>` : '<span class="txn-dim">—</span>';
+}
+// Row action buttons; stopPropagation so a button click never opens the row's detail.
+function _txnActions(rec) {
+  const isRefund = rec.status === 'refund';
+  const btn = (fn, icon, label, cls) => `<button onclick="event.stopPropagation();${fn}('${rec.id}')" title="${label}" class="txn-act ${cls}"><span class="material-symbols-outlined" style="font-size:15px">${icon}</span><span class="txn-act-lbl">${label}</span></button>`;
+  const a = [];
+  if (!isRefund) { a.push(btn('printCustomerReceipt','print','Print','')); a.push(btn('reprintTerminalReceipt','receipt_long','Receipt','')); }
+  if (!isRefund && canDo('refund')) a.push(btn('initiateRefund','undo','Refund','txn-act-warn'));
+  if (canDo('deleteTransaction')) a.push(btn('initiateDeleteTransaction','delete','Delete','txn-act-danger'));
+  return a.join('');
 }
 
 // Read-only breakdown of a transaction (every service + its tech/cost, items, fees, discount,
@@ -2421,94 +2460,91 @@ export function renderTransactions() {
   let combined = buildCombinedRecords();
   if (dates) combined = combined.filter(r => { const d = new Date(r.checkinTime); return d >= dates.from && d <= dates.to; });
   combined = combined.filter(r => isPaidStatus(r.status) || r.status === 'refund').sort((a,b)=>new Date(b.checkinTime)-new Date(a.checkinTime));
-  // Day/range total bar (always shown): net = paid tickets minus refunds (refunds store a
-  // negative totalCost). Count is transactions as shown — a party counts once, not per guest.
-  const net = combined.reduce((s,r)=>s+(r.totalCost||0),0);
-  const refundsTotal = combined.filter(r => r.status === 'refund').reduce((s,r)=>s+Math.abs(r.totalCost||0),0);
-  const rfWrap = document.getElementById('txn-total-refunds-wrap'), rfEl = document.getElementById('txn-total-refunds');
-  if (rfWrap) rfWrap.classList.toggle('hidden', refundsTotal === 0);
-  if (rfEl && refundsTotal > 0) rfEl.textContent = `-$${refundsTotal.toFixed(2)}`;
-  const seenParties = new Set(); let txnCount = 0;
-  combined.forEach(r => { if (r.groupId && r.status !== 'refund') { if (!seenParties.has(r.groupId)) { seenParties.add(r.groupId); txnCount++; } } else txnCount++; });
+
+  // Summary bar — Net Total (billed) + Total Collected (grossIncome), from ONE shared source
+  // (salesSummaryTotals) so the Transactions and Reports tabs can never disagree.
+  const totals = salesSummaryTotals(dates);
   const rngEl = document.getElementById('txn-total-range'); if (rngEl) rngEl.textContent = rangeLabel();
+  const seenParties = new Set(); let txnCount = 0;   // party once, each refund once, solo once
+  combined.forEach(r => { if (r.groupId && r.status !== 'refund') { if (!seenParties.has(r.groupId)) { seenParties.add(r.groupId); txnCount++; } } else txnCount++; });
   const cntEl = document.getElementById('txn-total-count'); if (cntEl) cntEl.textContent = txnCount;
   const cntS = document.getElementById('txn-total-count-s'); if (cntS) cntS.style.display = txnCount === 1 ? 'none' : '';
-  const netEl = document.getElementById('txn-total-net'); if (netEl) netEl.textContent = (net < 0 ? '-$' : '$') + Math.abs(net).toFixed(2);
+  const netEl = document.getElementById('txn-total-net'); if (netEl) netEl.textContent = money(totals.net);
+  const colEl = document.getElementById('txn-total-collected'); if (colEl) colEl.textContent = money(totals.collected);
+  const bdEl = document.getElementById('txn-total-breakdown');
+  if (bdEl) {
+    const gcNet = totals.gcSoldValue - totals.gcSoldDiscount;
+    bdEl.textContent = `Billed ${money(totals.billed)}`
+      + (gcNet ? ` + Gift ${money(gcNet)}` : '')
+      + (totals.gcRedeemed ? ` − Redeemed ${money(totals.gcRedeemed)}` : '')
+      + (totals.tipsTotal ? ` + Tips ${money(totals.tipsTotal)}` : '');
+  }
+  const rfWrap = document.getElementById('txn-total-refunds-wrap'), rfEl = document.getElementById('txn-total-refunds');
+  if (rfWrap) rfWrap.classList.toggle('hidden', totals.refundsTotal === 0);
+  if (rfEl && totals.refundsTotal > 0) rfEl.textContent = '-' + money(totals.refundsTotal);
+
   if (combined.length === 0) { list.innerHTML = ''; empty?.classList.remove('hidden'); return; }
   empty?.classList.add('hidden');
-  const letters = partyLetterMap(combined);
-  const txnCard = (r) => {
-    const dt = new Date(r.checkinTime);
-    const timeStr = dt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}), dateStr = dt.toLocaleDateString('en-US',{month:'short',day:'numeric'});
-    const isRefund = r.status === 'refund';
-    const badgeClass = isRefund ? 'badge-refund' : ({ waiting:'badge-waiting', inservice:'badge-inservice', complete:'badge-complete', paid:'badge-done', done:'badge-done' }[r.status] || 'badge-done');
-    const serviceLabels = (r.services||[]).map(sid => svc(sid)?.label||sid).join(', ') || '—';
-    const assignRows = !isRefund && (r.assignments||[]).filter(a=>a.techId||a.cost||a.comped).map(a=>`<div class="text-[11px] font-body text-primary">${svc(a.serviceId)?.label||''} → ${staffById(a.techId)?.name||'—'}${a.station?' @ '+a.station:''} ${a.comped?'· '+(a.compReason||'Comp'):(a.cost?'· $'+a.cost.toFixed(2):'')}</div>`).join('');
-    const refundNote = isRefund && r.discountNote ? `<div class="text-[11px] font-body text-error mt-1">Reason: ${r.discountNote}</div>` : '';
-    const isPast = new Date(r.checkinTime) < new Date(new Date().setHours(0,0,0,0));
-    const editable = !isRefund && canDo('historicalEntry') && isPast;   // whole card opens the edit modal
-    const totalDisplay = isRefund ? `<div class="text-lg font-headline font-extrabold text-error">-$${Math.abs(r.totalCost||0).toFixed(2)}</div>` : `<div class="text-lg font-headline font-extrabold text-primary">$${(r.totalCost||0).toFixed(2)}</div>`;
-    return `<div onclick="showTxnDetail('${r.id}')" title="Tap for the full breakdown" class="bg-surface-container-lowest rounded-xl px-5 py-4 border ${isRefund?'border-error/30':'border-surface-container-high'} cursor-pointer hover:shadow-md transition-shadow">
-      <div class="flex items-start justify-between"><div class="flex-grow min-w-0">
-        <div class="flex items-center gap-2 flex-wrap mb-1"><span class="font-headline font-bold text-on-surface">${r.name}</span><span class="text-[11px] px-2 py-0.5 rounded-full font-body font-semibold ${badgeClass}">${isRefund?'refund':r.status}</span>${!isRefund&&r.isAppointment?'<span class="badge-appointment text-[11px] px-2 py-0.5 rounded-full font-body font-semibold">Appt</span>':''}</div>
-        <div class="text-xs font-body text-on-surface-variant mb-1">${serviceLabels}</div>${assignRows||''}${refundNote}
-        <div class="text-[11px] font-body text-outline mt-1">${dateStr} · ${timeStr}${r.phone?' · '+r.phone:''}</div>${_paidByHtml(r)}${r.tip ? `<div class="text-[11px] font-body text-primary font-semibold mt-0.5">Tip $${r.tip.toFixed(2)}</div>` : ''}</div>
-        <div class="ml-4 flex-shrink-0 flex items-center gap-2">
-          <div class="flex items-center gap-1">
-            ${!isRefund?`<button onclick="event.stopPropagation();printCustomerReceipt('${r.id}')" title="Print receipt on the roll" class="flex items-center gap-1 text-[11px] font-body text-outline hover:text-primary transition-colors px-2 py-1 rounded-lg hover:bg-primary/10"><span class="material-symbols-outlined" style="font-size:14px">print</span> Print</button>`:''}
-            ${!isRefund?`<button onclick="event.stopPropagation();reprintTerminalReceipt('${r.id}')" title="Reprint the card receipt on the terminal" class="flex items-center gap-1 text-[11px] font-body text-outline hover:text-primary transition-colors px-2 py-1 rounded-lg hover:bg-primary/10"><span class="material-symbols-outlined" style="font-size:14px">receipt_long</span> Receipt</button>`:''}
-            ${!isRefund&&canDo('refund')?`<button onclick="event.stopPropagation();initiateRefund('${r.id}')" class="flex items-center gap-1 text-[11px] font-body text-outline hover:text-secondary transition-colors px-2 py-1 rounded-lg hover:bg-secondary/10"><span class="material-symbols-outlined" style="font-size:14px">undo</span> Refund</button>`:''}
-            ${canDo('deleteTransaction')?`<button onclick="event.stopPropagation();initiateDeleteTransaction('${r.id}')" class="flex items-center gap-1 text-[11px] font-body text-outline hover:text-error transition-colors px-2 py-1 rounded-lg hover:bg-error/10"><span class="material-symbols-outlined" style="font-size:14px">delete</span> Delete</button>`:''}
-          </div>
-          ${totalDisplay}
-        </div></div></div>`;
+
+  const badges = (rec) => {
+    const isRefund = rec.status === 'refund';
+    return `<span class="txn-badge ${isRefund?'badge-refund':'badge-done'}">${isRefund?'Refund':'Paid'}</span>`
+      + (!isRefund && rec.isAppointment ? '<span class="txn-badge badge-appointment">Appt</span>' : '');
   };
-  // Bracket a party (paid records sharing a groupId) under a header with a combined total,
-  // so it's clear at a glance who was checked in / paid together. Solos render as-is.
+  const dateLine = (rec) => { const dt = new Date(rec.checkinTime);
+    return `${dt.toLocaleDateString('en-US',{month:'short',day:'numeric'})} · ${dt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}${rec.phone?' · '+_eTxn(rec.phone):''}`; };
+
+  // A solo (or single-member) transaction, or a party guest, as one clickable table row.
+  // For a party guest (`child`) the tenders live on the party PRIMARY and cover the whole party,
+  // so a per-guest mismatch would be meaningless — the party header carries the authoritative flag.
+  const soloRow = (rec, child=false) => {
+    const isRefund = rec.status === 'refund';
+    const expected = (rec.totalCost||0) + giftSalesNet(rec.giftcardSales||[]);
+    const mismatch = child ? '' : _mismatchHtml(_tenderSum(rec.tenders), expected);
+    const amt = isRefund ? '-' + money(Math.abs(rec.totalCost||0)) : money(rec.totalCost||0);
+    return `<tr class="txn-row${child?' txn-child txn-hidden':''}"${child?` data-party-child="${rec.groupId}"`:''} role="button" tabindex="0" onclick="showTxnDetail('${rec.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showTxnDetail('${rec.id}')}">
+      <td class="txn-guest-cell"><div class="txn-guest-line">${child?'<span class="txn-sub-dot">·</span>':''}<span class="txn-name">${_eTxn(rec.name||'—')}</span>${badges(rec)}</div><div class="txn-sub">${dateLine(rec)}</div>${isRefund&&rec.discountNote?`<div class="txn-sub txn-neg">Reason: ${_eTxn(rec.discountNote)}</div>`:''}</td>
+      <td>${isRefund?'<span class="txn-dim">—</span>':_svcLines(rec)}</td>
+      <td>${child?_paymentCell(rec, null):_paymentCell(rec, rec.tenders)}</td>
+      <td class="num ${isRefund?'txn-neg':''}"><span class="txn-amt">${amt}</span>${mismatch}</td>
+      <td class="txn-actions-cell" onclick="event.stopPropagation()">${_txnActions(rec)}</td>
+    </tr>`;
+  };
+
+  // A multi-guest party as ONE summary row that expands to each guest's own row (so every guest
+  // keeps their Refund/Delete). Combined total; payment + tip read from the PRIMARY member.
+  const partyRows = (b) => {
+    const members = b.members;
+    const primary = members.find(m=>/\(primary\)/i.test(m.groupLabel||'')) || members[0];
+    const total = members.reduce((s,m)=>s+(m.totalCost||0),0);
+    const partyGiftNet = members.reduce((s,m)=>s+giftSalesNet(m.giftcardSales||[]),0);
+    const paidTotal = _tenderSum(primary.tenders);
+    const svcByGuest = members.map(m => `<div class="txn-guest-grp"><div class="txn-guest-name">${_eTxn(m.name||'—')}</div>${_svcLines(m)}</div>`).join('');
+    return `<tr class="txn-row txn-party" data-party="${b.groupId}" role="button" tabindex="0" onclick="togglePartyRows('${b.groupId}', this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePartyRows('${b.groupId}', this)}">
+      <td class="txn-guest-cell"><div class="txn-guest-line"><span class="txn-name">${_eTxn(primary.name||'—')}</span><span class="txn-badge txn-badge-party">Party of ${members.length}</span><span class="txn-badge badge-done">Paid</span><span class="material-symbols-outlined txn-chevron">expand_more</span></div><div class="txn-sub">${dateLine(members[0])} · tap to expand</div></td>
+      <td>${svcByGuest}</td>
+      <td>${_paymentCell(primary, primary.tenders)}</td>
+      <td class="num"><span class="txn-amt">${money(total)}</span>${_mismatchHtml(paidTotal, total + partyGiftNet)}</td>
+      <td class="txn-actions-cell"><span class="txn-dim txn-expand-hint">${members.length} guests</span></td>
+    </tr>` + members.map(m => soloRow(m, true)).join('');
+  };
+
+  // Bracket parties (paid records sharing a groupId); refunds + solos render as single rows.
   const blocks = []; const partyIdx = {};
   combined.forEach(r => {
     if (r.groupId && r.status !== 'refund') {
-      if (partyIdx[r.groupId] == null) { partyIdx[r.groupId] = blocks.length; blocks.push({ type:'party', groupId:r.groupId, color:r.groupColor||'#1a5252', members:[] }); }
+      if (partyIdx[r.groupId] == null) { partyIdx[r.groupId] = blocks.length; blocks.push({ type:'party', groupId:r.groupId, members:[] }); }
       blocks[partyIdx[r.groupId]].members.push(r);
     } else blocks.push({ type:'solo', record:r });
   });
-  list.innerHTML = blocks.map(b => {
-    if (b.type === 'solo') return txnCard(b.record);
-    if (b.members.length === 1) return txnCard(b.members[0]);
-    // A party was charged together in Square, so show ONE transaction with the
-    // combined total (matching the Square report). Tap to expand the per-customer
-    // tickets, which keep their own Refund / Delete / Edit actions.
-    const total = b.members.reduce((s,m)=>s+(m.totalCost||0),0), c = b.color, letter = letters.get(b.groupId) || '•';
-    const primary = (b.members.find(m=>/\(primary\)/i.test(m.groupLabel||'')) || b.members[0]).name;
-    const dt = new Date(b.members[0].checkinTime);
-    const timeStr = dt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}), dateStr = dt.toLocaleDateString('en-US',{month:'short',day:'numeric'});
-    const svcSet = [...new Set(b.members.flatMap(m => (m.services||[]).map(sid => svc(sid)?.label||sid)))];
-    const svcSummary = svcSet.slice(0,5).join(', ') + (svcSet.length>5?'…':'');
-    return `<div style="border:1.5px solid ${c}66;background:${c}0d;border-radius:14px;overflow:hidden">
-      <div onclick="togglePartyTxn(this)" class="cursor-pointer px-5 py-4 flex items-start justify-between">
-        <div class="flex-grow min-w-0">
-          <div class="flex items-center gap-2 flex-wrap mb-1">
-            <span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;background:${c};color:#fff;font-size:11px;font-weight:800;flex-shrink:0">${letter}</span>
-            <span class="font-headline font-bold text-on-surface">${primary} · party of ${b.members.length}</span>
-            <span class="text-[11px] px-2 py-0.5 rounded-full font-body font-semibold badge-done">paid</span>
-            <span class="material-symbols-outlined party-chevron text-on-surface-variant" style="font-size:18px;transition:transform .15s">expand_more</span>
-          </div>
-          <div class="text-xs font-body text-on-surface-variant mb-1">${svcSummary || '—'}</div>
-          <div class="text-[11px] font-body text-outline">${dateStr} · ${timeStr} · tap to expand</div>
-        </div>
-        <div class="text-right ml-4 flex-shrink-0"><div class="text-lg font-headline font-extrabold" style="color:${c}">$${total.toFixed(2)}</div></div>
-      </div>
-      <div class="party-members hidden space-y-2 px-2 pb-2">${b.members.map(txnCard).join('')}</div>
-    </div>`;
-  }).join('');
+  list.innerHTML = blocks.map(b => b.type === 'solo' ? soloRow(b.record) : (b.members.length === 1 ? soloRow(b.members[0]) : partyRows(b))).join('');
 }
-// Expand/collapse a party transaction's per-customer tickets.
-export function togglePartyTxn(headerEl) {
-  const members = headerEl.parentElement.querySelector('.party-members');
-  const chev = headerEl.querySelector('.party-chevron');
-  if (!members) return;
-  members.classList.toggle('hidden');
-  if (chev) chev.style.transform = members.classList.contains('hidden') ? '' : 'rotate(180deg)';
+// Expand/collapse a party transaction's per-guest rows.
+export function togglePartyRows(groupId, headerEl) {
+  const rows = document.querySelectorAll(`tr.txn-child[data-party-child="${groupId}"]`);
+  rows.forEach(r => r.classList.toggle('txn-hidden'));
+  const open = rows.length && !rows[0].classList.contains('txn-hidden');
+  const chev = headerEl?.querySelector('.txn-chevron'); if (chev) chev.style.transform = open ? 'rotate(180deg)' : '';
 }
 export function updateHistoricalButtonVisibility() {
   // Restricted to the app manager + admin only (not configurable per-role) — historical

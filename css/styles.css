@@ -709,6 +709,61 @@
   .mtable tbody tr:hover td { background: var(--glass-tray-bg, rgba(26,82,82,.05)); }
   html[data-appearance="dark"] .mtable tbody tr:hover td { background: rgba(143,212,211,.08); }
 
+  /* ── Transactions table (Sales → Transactions) ─────────────────────────────
+     Reuses .mtable (sticky <th>, tabular nums). `.mtable-rich` relaxes the
+     single-line cell rule so the Guest / Services / Payment cells can stack. */
+  .mtable-rich tbody td { white-space: normal; vertical-align: top; }
+  .mtable-rich tbody td.num, .mtable-rich tbody td.txn-actions-cell { white-space: nowrap; }
+  .txn-actions-th { text-align: right; }
+  .txn-row { cursor: pointer; }
+  .txn-row:focus-visible { outline: 2px solid var(--primary, #1a5252); outline-offset: -2px; }
+  .txn-guest-cell { min-width: 188px; }
+  .txn-guest-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .txn-name { font-family: var(--font-headline, 'Inter'); font-weight: 700; color: var(--on-surface, #16302f); }
+  .txn-sub { font-size: 11px; color: var(--outline, #6b7577); margin-top: 2px; }
+  .txn-sub-dot { color: var(--outline, #9aa3a5); font-weight: 700; margin-right: 2px; }
+  .txn-neg { color: #c53030; }
+  html[data-appearance="dark"] .txn-neg { color: #ff8a80; }
+  .txn-dim { color: var(--outline, #9aa3a5); }
+  /* Status badges — colour comes from badge-done / badge-refund / badge-appointment. */
+  .txn-badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 8px; border-radius: 9999px; letter-spacing: .02em; }
+  .txn-badge-party { background: var(--brand-tint, rgba(26,82,82,0.12)); color: var(--brand-text, #1a5252); }
+  /* Services column */
+  .txn-svc { font-size: 12px; color: var(--on-surface, #243b3a); line-height: 1.5; }
+  .txn-guest-grp { margin-bottom: 6px; }
+  .txn-guest-grp:last-child { margin-bottom: 0; }
+  .txn-guest-name { font-size: 11px; font-weight: 700; color: var(--on-surface-variant, #4a5658); text-transform: uppercase; letter-spacing: .04em; }
+  /* Payment column — tender chips + tip / discount / fee */
+  .txn-tenders { display: flex; flex-wrap: wrap; gap: 4px; }
+  .txn-tender { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 9999px; white-space: nowrap; }
+  .txn-extras { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; }
+  .txn-x { font-size: 11px; font-weight: 600; }
+  .txn-x-tip { color: #1c542e; }
+  .txn-x-disc { color: #9a4a2f; }
+  .txn-x-fee { color: #75460d; }
+  html[data-appearance="dark"] .txn-x-tip { color: #9fdcb4; }
+  html[data-appearance="dark"] .txn-x-disc { color: #f0a58a; }
+  html[data-appearance="dark"] .txn-x-fee { color: #e8c488; }
+  /* Amount column */
+  .txn-amt { font-family: var(--font-headline, 'Inter'); font-weight: 800; font-size: 15px; color: var(--on-surface, #16302f); }
+  td.txn-neg .txn-amt { color: #c53030; }
+  html[data-appearance="dark"] td.txn-neg .txn-amt { color: #ff8a80; }
+  .txn-mismatch { font-size: 10px; font-weight: 700; color: #c53030; margin-top: 2px; }
+  html[data-appearance="dark"] .txn-mismatch { color: #ff8a80; }
+  /* Actions column */
+  .txn-actions-cell { text-align: right; }
+  .txn-act { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--outline, #6b7577); background: transparent; border: none; padding: 4px 7px; border-radius: 8px; cursor: pointer; transition: background-color .12s, color .12s; }
+  .txn-act:hover { background: var(--brand-tint, rgba(26,82,82,0.10)); color: var(--brand-text, #1a5252); }
+  .txn-act-warn:hover { background: rgba(146,92,24,0.12); color: #8a5a00; }
+  .txn-act-danger:hover { background: rgba(197,48,48,0.10); color: #c53030; }
+  .txn-chevron { font-size: 18px; color: var(--on-surface-variant, #6b7577); transition: transform .15s; margin-left: 2px; vertical-align: middle; }
+  .txn-expand-hint { font-size: 11px; }
+  /* Party guest sub-rows read as nested. */
+  .txn-child td { background: var(--glass-tray-bg, rgba(26,82,82,0.035)); }
+  html[data-appearance="dark"] .txn-child td { background: rgba(143,212,211,0.05); }
+  /* Tight widths: drop the action labels to icons so the table never crushes. */
+  @media (max-width: 1280px) { .txn-act-lbl { display: none; } }
+
   /* Gift-card row status — colour routed through classes (never inline hex) so both
      light and dark read correctly. Active/partial rows stay clean; redeemed is muted
      (the backwards green is gone); overdrawn is a surfaced warning. */
