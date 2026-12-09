@@ -267,8 +267,8 @@
     #turns-side-panel.turns-hide-active #turns-active-col { display: none !important; }
     /* Two ids so this outranks the ≤1024 `#panel-turns .flex-shrink-0[style*="width:380px"]{width:300px}` rule. */
     #panel-turns #turns-side-panel.turns-hide-active { width: 220px !important; }
-    /* v6.05 left .dash-head sticking at top:62px while the header is 48px on tablet — a 14px gap. Tuck it flush. */
-    .dash-head { top: 48px !important; }
+    /* Frame model (v6.30): the content area scrolls inside .app-frame, so sticky sub-headers pin at 0. */
+    .dash-head { top: 0 !important; }
   }
 
   /* ── Galaxy Tab S9 portrait + iPad 11" portrait (≤820px) ──
@@ -414,7 +414,7 @@
   /* Transactions (N5): fill the viewport below the nav and scroll the sale rows INSIDE #txn-scroll, so
      the controls row + the "Showing…" total bar stay pinned. The panel owns its height, so its dash-head
      is a normal (static) flex child rather than page-sticky. Offset = 62px nav + the main's p-4 (2rem). */
-  #panel-transactions.active { display: flex; flex-direction: column; height: calc(100vh - 62px - 2rem - var(--sync-banner-h, 0px)); }
+  #panel-transactions.active { display: flex; flex-direction: column; height: 100%; }
   #panel-transactions .dash-head { position: static; top: auto; }
   #txn-scroll { min-height: 0; }
 
@@ -822,18 +822,44 @@
   /* Ambient backdrop — scoped to the desk screen ONLY (never body) so it cannot leak
      into reports.html / staff.html. A fixed pseudo-element avoids the iOS Safari
      background-attachment:fixed jank, and only paints while the desk screen is shown. */
-  #screen-desk { background-color: var(--canvas, #ebe3d9); }
+  /* Inset backdrop shell: the desk screen becomes a fixed-height canvas with padding, so the
+     floating .app-frame sits inset and the ambient gradient shows around all four edges. */
+  #screen-desk { background-color: var(--canvas, #ebe3d9); height: 100dvh; min-height: 0; overflow: hidden; padding: 10px; }
   #screen-desk::before {
     content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
     background-color: var(--canvas, #ebe3d9); background-image: var(--backdrop-image, none);
   }
 
-  /* Glass top nav — the #id beats the header's Tailwind bg-/border- utilities. */
+  /* ── Floating glass frame (v6.30) ──────────────────────────────────────────
+     One rounded shell holds the whole dashboard. It's a flex column: the header is
+     the top row, the content area (.flex-grow) scrolls inside, clipped to the rounded
+     corners. Modals live OUTSIDE the frame (body-level) so they are never clipped. */
+  .app-frame {
+    flex: 1 1 auto; min-height: 0;
+    display: flex; flex-direction: column;
+    overflow: hidden; border-radius: 22px;
+    background: var(--glass-panel-bg, rgba(255,251,246,0.75));
+    border: 1px solid var(--glass-panel-border, rgba(255,255,255,0.88));
+    box-shadow: 0 20px 55px -14px rgba(41,27,18,0.26), 0 2px 6px rgba(41,27,18,0.06), inset 0 1px 0 rgba(255,255,255,0.6);
+  }
+  .app-frame > .flex-grow { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
+  /* Glass top nav — inside the frame it's the top row (not page-sticky); transparent over the
+     frame glass with a hairline divider, and NO own blur (the frame is the glass; nested blur janks on iOS). */
   #dash-header {
     background: var(--glass-nav-bg, rgba(255,252,247,0.78));
     -webkit-backdrop-filter: blur(13px) saturate(1.3); backdrop-filter: blur(13px) saturate(1.3);
     border-bottom: 1px solid var(--glass-nav-border, rgba(255,255,255,0.9));
   }
+  .app-frame #dash-header {
+    position: static; z-index: auto; flex-shrink: 0;
+    background: transparent; border-bottom: 1px solid var(--glass-panel-border, rgba(120,90,60,0.14));
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  /* Panel sticky sub-headers now pin to the top of the frame's scroll area (was 62px page-nav offset). */
+  .app-frame .dash-head { top: 0; }
+  /* Sales sub-header/toolbar: no flat surface box — it reads directly on the frame glass. */
+  #panel-transactions .dash-head, #panel-giftcards .dash-head { background: transparent; }
 
   /* Centered, max-width Sales work area (desktop). Inside #panel-transactions it MUST
      stay a flex participant or the inner-scroll chain (#txn-scroll flex:1) collapses. */

@@ -200,6 +200,10 @@ tailwind.config = {
      SCREEN 4: DASHBOARD
 ═══════════════════════════════════════════════ -->
 <div id="screen-desk" class="screen flex-col bg-surface min-h-screen">
+  <!-- Liquid-Glass floating frame (v6.30): the whole dashboard floats inside one rounded glass
+       shell on the ambient canvas; #screen-desk is the inset backdrop, .app-frame is the frame
+       (header fixed at top, the content area scrolls inside). Modals live OUTSIDE this frame. -->
+  <div class="app-frame">
 
   <!-- Loud offline / unsynced banner (safeguard #2) — filled by renderSyncBanner; .hidden when synced -->
   <div id="sync-banner" class="sync-banner hidden" role="status" aria-live="polite"></div>
@@ -1608,6 +1612,7 @@ tailwind.config = {
 
     </div>
   </div>
+  </div><!-- /.app-frame -->
 </div>
 
 
