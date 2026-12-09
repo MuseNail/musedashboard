@@ -881,14 +881,12 @@ function renderSyncBanner(state) {
 }
 function applySyncBanner(model) {
   const el = document.getElementById('sync-banner'); if (!el) return;
-  // Publish the banner's height so fixed-height panels (e.g. Transactions) can subtract it — the banner
-  // sits in normal flow above the sticky nav, so when it shows it pushes everything down.
-  const setH = px => document.documentElement.style.setProperty('--sync-banner-h', px);
-  if (model.kind === 'hidden') { el.className = 'sync-banner hidden'; el.innerHTML = ''; setH('0px'); return; }
+  // The banner is a flex child of .app-frame above the header, so showing it displaces the
+  // content area automatically — no height var needed (v6.30 floating frame).
+  if (model.kind === 'hidden') { el.className = 'sync-banner hidden'; el.innerHTML = ''; return; }
   el.className = `sync-banner sync-banner--${model.tone}${model.pulse ? ' sync-banner--pulse' : ''}`;
   el.innerHTML = `<span class="sync-banner__icon material-symbols-outlined" aria-hidden="true">${syncBannerIcon(model.kind)}</span><div class="sync-banner__text"><div class="sync-banner__title">${utils.escHtml(model.title)}</div><div class="sync-banner__sub">${utils.escHtml(model.sub)}</div></div>`;
   if (model.action) { const b = document.createElement('button'); b.className = 'sync-banner__btn'; b.textContent = model.actionLabel; b.onclick = () => syncBannerDo(model.action); el.appendChild(b); }
-  requestAnimationFrame(() => setH((el.offsetHeight || 0) + 'px'));
 }
 function syncBannerDo(action) {
   if (action === 'retry' || action === 'pin') { window.forceSyncNow?.(); return; }

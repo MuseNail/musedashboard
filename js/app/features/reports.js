@@ -2505,7 +2505,7 @@ export function renderTransactions() {
     return `<tr class="txn-row${child?' txn-child txn-hidden':''}"${child?` data-party-child="${rec.groupId}"`:''} role="button" tabindex="0" onclick="showTxnDetail('${rec.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showTxnDetail('${rec.id}')}">
       <td class="txn-guest-cell"><div class="txn-guest-line">${child?'<span class="txn-sub-dot">·</span>':''}<span class="txn-name">${_eTxn(rec.name||'—')}</span>${badges(rec)}</div><div class="txn-sub">${dateLine(rec)}</div>${isRefund&&rec.discountNote?`<div class="txn-sub txn-neg">Reason: ${_eTxn(rec.discountNote)}</div>`:''}</td>
       <td>${isRefund?'<span class="txn-dim">—</span>':_svcLines(rec)}</td>
-      <td>${child?_paymentCell(rec, null):_paymentCell(rec, rec.tenders)}</td>
+      <td>${child?'<span class="txn-dim">—</span>':_paymentCell(rec, rec.tenders)}</td>
       <td class="num ${isRefund?'txn-neg':''}"><span class="txn-amt">${amt}</span>${mismatch}</td>
       <td class="txn-actions-cell" onclick="event.stopPropagation()">${_txnActions(rec)}</td>
     </tr>`;
@@ -2546,21 +2546,23 @@ export function togglePartyRows(groupId, headerEl) {
   const open = rows.length && !rows[0].classList.contains('txn-hidden');
   const chev = headerEl?.querySelector('.txn-chevron'); if (chev) chev.style.transform = open ? 'rotate(180deg)' : '';
 }
-// Export ▾ dropdown (PDF / CSV) in the Sales toolbar — a lightweight menu that closes on outside click.
+// Export ▾ dropdown (PDF / CSV) in the Sales toolbar — a lightweight menu that closes on outside click or Escape.
 function _closeExportOnOutside(ev) { const m = document.getElementById('txn-export-menu'); if (m && !m.classList.contains('hidden') && !m.parentElement.contains(ev.target)) closeTxnExportMenu(); }
+function _closeExportOnEsc(ev) { if (ev.key === 'Escape') { closeTxnExportMenu(); document.getElementById('txn-export-btn')?.focus(); } }
 export function toggleTxnExportMenu(e) {
   e?.stopPropagation();
   const m = document.getElementById('txn-export-menu'); if (!m) return;
   const willShow = m.classList.contains('hidden');
   m.classList.toggle('hidden', !willShow);
   document.getElementById('txn-export-btn')?.setAttribute('aria-expanded', String(willShow));
-  if (willShow) setTimeout(() => document.addEventListener('click', _closeExportOnOutside), 0);
-  else document.removeEventListener('click', _closeExportOnOutside);
+  if (willShow) { setTimeout(() => document.addEventListener('click', _closeExportOnOutside), 0); document.addEventListener('keydown', _closeExportOnEsc); }
+  else { document.removeEventListener('click', _closeExportOnOutside); document.removeEventListener('keydown', _closeExportOnEsc); }
 }
 export function closeTxnExportMenu() {
   document.getElementById('txn-export-menu')?.classList.add('hidden');
   document.getElementById('txn-export-btn')?.setAttribute('aria-expanded', 'false');
   document.removeEventListener('click', _closeExportOnOutside);
+  document.removeEventListener('keydown', _closeExportOnEsc);
 }
 export function updateHistoricalButtonVisibility() {
   // Restricted to the app manager + admin only (not configurable per-role) — historical

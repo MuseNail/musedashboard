@@ -339,8 +339,9 @@ tailwind.config = {
        Reports|Payroll · Settings→Customers back-nav). Rendered by main.js renderDashSubnav(). -->
   <div id="dash-subnav" class="hidden"></div>
 
-  <!-- Main content (full width, no sidebar). The body scrolls (this grows with content);
-       no overflow here so panel .dash-head bars stick to the body viewport under the nav. -->
+  <!-- Main content (full width, no sidebar). Under the v6.30 floating frame this is the
+       scroll area: .app-frame > .flex-grow gets overflow-y:auto, so panel .dash-head bars
+       stick to the top of THIS scroller (top:0), not the page viewport. -->
   <div class="flex-grow no-scroll p-4">
 
       <!-- ── FLOOR PLAN PANEL ── -->

@@ -561,9 +561,10 @@ function applyTurnsApptStripVisibility() {
   if (!hide) renderTurnsApptStrip();
   // Keep the strip anchored under the header (no page scroll) by shrinking the
   // grid + side-panel scroll height to absorb the strip's height; only the grid
-  // scrolls. 186px is the header budget (was 210; the ~24px color legend moved to the account menu);
-  // +12 is the strip's bottom margin (mb-3).
-  if (panel) { const extra = (!hide && strip) ? strip.offsetHeight + 12 : 0; panel.style.setProperty('--turns-offset', (186 + extra) + 'px'); }
+  // scrolls. 206px is the header budget (166 header/toolbar + the 20px .app-frame
+  // top+bottom inset, v6.30 floating frame; was 186 before the frame + 210 before
+  // the color legend moved to the account menu); +12 is the strip's bottom margin (mb-3).
+  if (panel) { const extra = (!hide && strip) ? strip.offsetHeight + 12 : 0; panel.style.setProperty('--turns-offset', (206 + extra) + 'px'); }
 }
 
 // ── Active-list show/hide (iPad side panel, per device) ───────────────────────

@@ -675,7 +675,7 @@
   /* Dedicated-column table. Wrap in `.mtable-wrap` (a `.glass` scroll box) so the
      sticky header sticks WITHIN the table — the page's `.dash-head` is already
      sticky, so a page-level sticky header would hide beneath it. */
-  .mtable-wrap { position: relative; z-index: 1; border-radius: 16px; overflow: auto; max-height: calc(100vh - 320px); min-height: 160px; }
+  .mtable-wrap { position: relative; z-index: 1; border-radius: 16px; overflow: auto; max-height: calc(100vh - 340px); min-height: 160px; }
   .mtable { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; font-family: var(--font-body, 'Inter'); font-size: 13px; color: var(--on-surface, #1c1b1f); }
   /* Sticky on TH (not THEAD — iOS Safari ignores sticky thead/tr). The header is a
      near-opaque frosted bar with NO backdrop-filter of its own (a blur on a sticky
@@ -712,7 +712,7 @@
   /* ── Transactions table (Sales → Transactions) ─────────────────────────────
      Reuses .mtable (sticky <th>, tabular nums). `.mtable-rich` relaxes the
      single-line cell rule so the Guest / Services / Payment cells can stack. */
-  .mtable-rich tbody td { white-space: normal; vertical-align: top; }
+  .mtable-rich tbody td { white-space: normal; vertical-align: top; padding-top: 15px; padding-bottom: 15px; }
   .mtable-rich tbody td.num, .mtable-rich tbody td.txn-actions-cell { white-space: nowrap; }
   .txn-actions-th { text-align: right; }
   .txn-row { cursor: pointer; }
@@ -758,17 +758,22 @@
   .txn-act-danger:hover { background: rgba(197,48,48,0.10); color: #c53030; }
   .txn-chevron { font-size: 18px; color: var(--on-surface-variant, #6b7577); transition: transform .15s; margin-left: 2px; vertical-align: middle; }
   .txn-expand-hint { font-size: 11px; }
-  /* Party guest sub-rows read as nested. */
+  /* Party guest sub-rows read as nested, and collapse by default — togglePartyRows
+     toggles .txn-hidden to expand/collapse (without this rule the rows never hide). */
   .txn-child td { background: var(--glass-tray-bg, rgba(26,82,82,0.035)); }
   html[data-appearance="dark"] .txn-child td { background: rgba(143,212,211,0.05); }
+  .txn-hidden { display: none; }
   /* Tight widths: drop the action labels to icons so the table never crushes. */
   @media (max-width: 1280px) { .txn-act-lbl { display: none; } }
 
   /* Header "+ Check In" primary pill (brand-filled; label collapses to icon on tablet). */
+  .header-checkin-btn { transition: filter .15s, background-color .15s; }
   .header-checkin-btn:hover { filter: brightness(0.94); }
   @media (max-width: 1194px) {
     .header-checkin-lbl { display: none; }
     .header-checkin-btn { padding: 0 9px !important; }
+    /* Collapse the Transactions toolbar button labels to icons so the row never wraps. */
+    .toolbar-lbl { display: none; }
   }
 
   /* Gift-card row status — colour routed through classes (never inline hex) so both
