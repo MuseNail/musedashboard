@@ -193,6 +193,10 @@
      utility can leak these onto desktop (>1194px). The ≤1194 block reveals them.
      Spec: docs/superpowers/specs/2026-11-01-ipad-header-slim-plan.md */
   #user-menu .tablet-only { display: none; }   /* id+class outranks Tailwind .flex (cf. the .hidden note below) */
+  /* Account menu caps its height + scrolls so a tall menu never clips at the floating frame's
+     rounded bottom on a short window (overflow-y !important beats the element's inline overflow:hidden;
+     the ≤1194 tablet rule below sets its own tighter cap). */
+  #user-menu { max-height: calc(100dvh - 80px); overflow-y: auto !important; }
   /* Turns toolbar "⋯ More" overflow (v6.06) — hidden on desktop; the WRAPPER is the hidden element so
      it leaves no flex gap. Revealed only in the ≤1194 block. id-only display so Tailwind can't leak it. */
   #turns-more-wrap { display: none !important; }
