@@ -49,13 +49,14 @@ export function toggleMyClock() {
 
 // One header icon, three states (per logged-in user + this device):
 //   'clock'  — a front-desk user on the station device → tap toggles their punch
-//   'notice' — a front-desk user NOT on the station → tap explains why clock-in is off
-//   'warn'   — an admin where a station is saved but it isn't THIS device (the tell-tale of
-//              a changed station id) → tap offers Fix / Dismiss
+//   'notice' — a front-desk user NOT on the station → tap explains why clock-in is off (an admin
+//              also gets a button to the station setting — they can fix it themselves)
+//   'warn'   — an admin who is NOT a front-desk user, where a station is saved but it isn't THIS
+//              device (the tell-tale of a changed station id) → tap offers Fix / Dismiss
 // Before v4.50 the button simply vanished off the station, leaving FD staff with no clue why.
 let _clockState = 'hidden';
-// Notification bell: surface the clock ONLY when it's actionable ('warn' = admin, station changed).
-// The permanent 'notice' state (FD user off-station) is excluded — nothing to clear.
+// Notification bell: only 'warn' lights it. 'notice' never does — it is the normal, permanent state
+// of every device that isn't the station (see the false-alarm note in _fillClockPopover).
 export function clockNeedsAttention() { return clockStateNeedsAttention(_clockState); }
 export function onClockBtn() {
   if (_clockState === 'clock') { toggleMyClock(); return; }
@@ -135,6 +136,12 @@ export function toggleClockPopover() {
 function _fillClockPopover() {
   const p = document.getElementById('clock-popover'); if (!p) return;
   const stationSet = !!clockStationDeviceId();
+  const admin = getActiveUser()?.role === 'admin';
+  // This runs again on every settings sync while the pop-up is open. Leave identical contents alone:
+  // replacing a button mid-press would lose the tap.
+  const shows = _clockState + '|' + stationSet + '|' + admin;
+  if (p.dataset.shows === shows) return;
+  p.dataset.shows = shows;
   if (_clockState === 'warn') {
     p.innerHTML = `<div class="flex items-center gap-2 mb-1"><span class="material-symbols-outlined" style="font-size:18px;color:#f59e0b">warning</span><span class="font-headline font-bold text-sm text-on-surface">Time-clock station changed</span></div>
       <p class="text-xs font-body text-on-surface-variant">A station device is saved, but it isn’t this one — its ID likely changed (app reinstalled or storage cleared). Staff can’t clock in until a station is set.</p>
@@ -142,10 +149,21 @@ function _fillClockPopover() {
         <button onclick="openClockStationSetting()" class="px-3 py-2 rounded-lg bg-primary text-on-primary text-xs font-body font-semibold">Fix in Settings</button>
         <button onclick="dismissClockNudge()" class="px-3 py-2 rounded-lg border border-surface-container-high text-on-surface-variant text-xs font-body font-semibold">Dismiss</button></div>`;
   } else {
+    // The station setting is admin-only (Settings → Pay Period), so an admin gets the way in rather
+    // than "ask an admin". Still a quiet notice, not the bell alert: a station whose id was lost looks
+    // exactly like any other second device, so alarming every admin's own laptop would be wrong.
+    const why = stationSet
+      ? 'This device isn’t the salon’s time-clock station, so clock in/out is turned off here. '
+      : 'No time-clock station has been set yet. ';
+    const next = admin
+      ? (stationSet ? 'If it should be the station (for example, its ID changed after a reinstall), make it the station in Settings → Pay Period.'
+                    : 'Set one on the salon’s front-desk device in Settings → Pay Period.')
+      : (stationSet ? 'Ask an admin to make this device the station (Settings → Pay Period).'
+                    : 'Ask an admin to set one (Settings → Pay Period).');
     p.innerHTML = `<div class="flex items-center gap-2 mb-1"><span class="material-symbols-outlined" style="font-size:18px;color:#c08a00">schedule</span><span class="font-headline font-bold text-sm text-on-surface">${stationSet ? 'Clock-in unavailable here' : 'Clock-in not set up'}</span></div>
-      <p class="text-xs font-body text-on-surface-variant">${stationSet
-        ? 'This device isn’t the salon’s time-clock station, so clock in/out is turned off here. Ask an admin to make this device the station (Settings → Pay Period).'
-        : 'No time-clock station has been set yet. Ask an admin to set one (Settings → Pay Period).'}</p>`;
+      <p class="text-xs font-body text-on-surface-variant">${why}${next}</p>${admin ? `
+      <div class="flex gap-2 mt-3">
+        <button onclick="openClockStationSetting()" class="px-3 py-2 rounded-lg bg-primary text-on-primary text-xs font-body font-semibold">Open Settings</button></div>` : ''}`;
   }
 }
 export function openClockStationSetting() {
