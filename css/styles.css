@@ -838,9 +838,11 @@
     flex: 1 1 auto; min-height: 0;
     display: flex; flex-direction: column;
     overflow: hidden; border-radius: 22px;
-    background: var(--glass-panel-bg, rgba(255,251,246,0.75));
+    /* Interior is the WARM STONE canvas (Gemini's content backdrop); the header bar and the
+       summary/table/KPI panels float on it as lighter frosted surfaces — that tonal step is the depth. */
+    background: var(--canvas, #ebe3d9);
     border: 1px solid var(--glass-panel-border, rgba(255,255,255,0.88));
-    box-shadow: 0 20px 55px -14px rgba(41,27,18,0.26), 0 2px 6px rgba(41,27,18,0.06), inset 0 1px 0 rgba(255,255,255,0.6);
+    box-shadow: 0 20px 55px -14px rgba(41,27,18,0.26), 0 2px 6px rgba(41,27,18,0.06), inset 0 1px 0 rgba(255,255,255,0.55);
   }
   .app-frame > .flex-grow { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 
@@ -853,7 +855,8 @@
   }
   .app-frame #dash-header {
     position: static; z-index: auto; flex-shrink: 0;
-    background: transparent; border-bottom: 1px solid var(--glass-panel-border, rgba(120,90,60,0.14));
+    /* Lighter frosted bar than the warm content canvas below it (Gemini's top bar). */
+    background: var(--glass-nav-bg, rgba(255,252,247,0.82)); border-bottom: 1px solid var(--glass-panel-border, rgba(120,90,60,0.14));
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
   /* Panel sticky sub-headers now pin to the top of the frame's scroll area (was 62px page-nav offset). */
