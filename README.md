@@ -54,7 +54,7 @@ See `CLAUDE.md` for the full module map, write-path rules, and high-risk systems
 
 1. Edit client files → bump the **version trio together**: `js/app/config.js` (`APP_VERSION`) + `version.json` + `sw.js` (`CACHE_NAME`).
 2. Commit and push to `main` → GitHub Pages deploys (< 60s).
-3. Devices show a `↻` badge on next load/focus; tapping it clears the SW cache and reloads. A one-time **What's New** popup summarizes the update.
+3. Devices show a `↻` next to the version (on the account button) and an "Update available" prompt on next load/focus; "Update now" — also in the account menu and the bell — clears the SW cache and reloads. A one-time **What's New** popup summarizes the update.
 4. **Worker changes** deploy separately: `cd cloudflare && wrangler deploy` (owner-run).
 
 ---
