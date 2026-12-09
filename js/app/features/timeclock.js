@@ -203,6 +203,14 @@ export function setThisClockStation() {
   if (getActiveUser()?.role !== 'admin') { showToast('Only an admin can set the time-clock station.'); return; }
   const id = _myDeviceId();
   if (!id) { showToast('This device has no id yet — reload and try again.'); return; }
+  // Taking the station away from ANOTHER device stops clock-in there at once, and this button is
+  // reachable from any admin's own laptop — so ask first, and say who it affects right now.
+  const saved = clockStationDeviceId();
+  if (saved && saved !== id) {
+    const n = clockedInNow().filter(({ u }) => !fdPunchSuspect(fdPunches(u.id).slice(-1)[0])).length;   // a forgotten clock-out isn't someone here now
+    const who = n ? `\n\n${n === 1 ? '1 person is' : n + ' people are'} clocked in right now. After this they can clock out only on this device — or a manager can clock them out.` : '';
+    if (!confirm('Replace the time-clock station?\n\nAnother device is saved as the station right now. If you continue, staff can clock in and out ONLY on this device.\n\nOnly do this on the salon’s front-desk device (for example, after the app was reinstalled there).' + who)) return;
+  }
   dispatch('config.set', { key: 'timeclock_device_id', value: id });
   showToast('This device is now the time-clock station ✓');
   renderClockButton(); renderClockStationSetting();
