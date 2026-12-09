@@ -149,6 +149,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.33', items: [
+    { icon: 'verified_user', t: 'A safety question before the time-clock station is replaced', d: 'In Settings → Pay Period, “Make this device the station” now asks you to confirm when a different device is already saved as the station — because replacing it means staff can clock in and out only on the new device. It also tells you if anyone is clocked in right now. Setting a station for the first time works exactly as before, with no extra step.' },
+  ] },
   { v: 'v6.32', items: [
     { icon: 'schedule', t: 'Admins: a shortcut on the time-clock notice', d: 'If you’re signed in as an admin on a device that isn’t the time-clock station, the “Time clock” notice (in your name menu) used to tell you to “ask an admin.” It now gives you an “Open Settings” button that goes straight to Settings → Pay Period, where the station is set. Only make a device the station if it really is the salon’s front-desk device — doing so replaces the current station. Front-desk staff and managers see the same notice as before, and nothing about clocking in or out has changed.' },
   ] },
