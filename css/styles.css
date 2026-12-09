@@ -661,8 +661,8 @@
      text on the glass still clears ~4.5:1. */
   .glass {
     background: var(--glass-panel-bg, rgba(255,255,255,.72));
-    -webkit-backdrop-filter: blur(18px) saturate(1.35);
-    backdrop-filter: blur(18px) saturate(1.35);
+    -webkit-backdrop-filter: blur(12px) saturate(1.25);
+    backdrop-filter: blur(12px) saturate(1.25);
     border: 1px solid var(--glass-panel-border, rgba(255,255,255,.6));
     box-shadow: var(--glass-panel-shadow, 0 8px 24px rgba(16,24,40,.08), inset 0 1px 0 rgba(255,255,255,.75));
   }
@@ -764,6 +764,13 @@
   /* Tight widths: drop the action labels to icons so the table never crushes. */
   @media (max-width: 1280px) { .txn-act-lbl { display: none; } }
 
+  /* Header "+ Check In" primary pill (brand-filled; label collapses to icon on tablet). */
+  .header-checkin-btn:hover { filter: brightness(0.94); }
+  @media (max-width: 1194px) {
+    .header-checkin-lbl { display: none; }
+    .header-checkin-btn { padding: 0 9px !important; }
+  }
+
   /* Gift-card row status — colour routed through classes (never inline hex) so both
      light and dark read correctly. Active/partial rows stay clean; redeemed is muted
      (the backwards green is gone); overdrawn is a surfaced warning. */
@@ -824,7 +831,7 @@
   /* Glass top nav — the #id beats the header's Tailwind bg-/border- utilities. */
   #dash-header {
     background: var(--glass-nav-bg, rgba(255,252,247,0.78));
-    -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+    -webkit-backdrop-filter: blur(13px) saturate(1.3); backdrop-filter: blur(13px) saturate(1.3);
     border-bottom: 1px solid var(--glass-nav-border, rgba(255,255,255,0.9));
   }
 
@@ -836,7 +843,7 @@
   /* Glass modal surface (opt-in class on Sales modals). */
   .glass-modal {
     background: var(--glass-modal-bg, rgba(255,252,248,0.9));
-    -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
     border: 1px solid var(--glass-modal-border, rgba(255,255,255,0.96));
     box-shadow: 0 24px 60px -12px rgba(15,23,42,0.28), inset 0 1px 0 rgba(255,255,255,0.35);
   }

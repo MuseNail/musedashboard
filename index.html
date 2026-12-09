@@ -228,6 +228,9 @@ tailwind.config = {
     </nav>
     <!-- Right side: sync pills + actions — locked right -->
     <div class="flex items-center gap-1.5 flex-shrink-0">
+      <button onclick="headerCheckIn()" id="header-checkin-btn" title="Check in a walk-in" aria-label="Check in a walk-in" class="header-checkin-btn flex items-center gap-1.5 flex-shrink-0 rounded-full font-headline font-bold text-on-primary transition-colors" style="height:32px;padding:0 14px;background:var(--brand);font-size:13px">
+        <span class="material-symbols-outlined" style="font-size:18px">person_add</span><span class="header-checkin-lbl">Check In</span>
+      </button>
       <button onclick="openGlobalSearch()" title="Search customers, tickets, gift cards (anything)" aria-label="Search"
         class="flex items-center justify-center w-8 h-8 rounded-full hover:bg-surface-container transition-colors">
         <span class="material-symbols-outlined text-on-surface-variant" style="font-size:20px">search</span>
@@ -642,29 +645,43 @@ tailwind.config = {
       <!-- ── TRANSACTIONS PANEL ── -->
       <div class="dash-panel" id="panel-transactions">
         <div class="sales-wrap">
-        <div class="dash-head flex items-start justify-between gap-3 flex-wrap">
-          <div class="flex items-center gap-2 flex-wrap">
-            <button onclick="shiftReportRange(-1)" title="Previous period" class="w-9 h-9 flex items-center justify-center rounded-xl border border-surface-container-high bg-surface hover:bg-surface-container transition-colors text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:18px">chevron_left</span></button>
-            <button onclick="openDatePicker(event)" class="flex items-center gap-2 px-3 py-2 rounded-xl border border-surface-container-high bg-surface hover:bg-surface-container transition-colors">
-              <span class="material-symbols-outlined text-on-surface-variant" style="font-size:18px">calendar_today</span>
-              <span class="text-sm font-headline font-bold text-on-surface date-btn-label date-pick-val">Today</span>
-            </button>
-            <button onclick="shiftReportRange(1)" title="Next period" class="w-9 h-9 flex items-center justify-center rounded-xl border border-surface-container-high bg-surface hover:bg-surface-container transition-colors text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:18px">chevron_right</span></button>
-            <button onclick="openCashRegister()" title="Open the cash drawer / register" class="btn-primary"><span class="material-symbols-outlined" style="font-size:16px">point_of_sale</span> Cash Register</button>
-            <button id="add-historical-btn" onclick="showHistoricalEntryModal()" class="hidden btn-secondary"><span class="material-symbols-outlined" style="font-size:16px">add</span> Add Historical</button>
+        <div class="dash-head sales-head flex flex-col gap-2">
+          <!-- Row 1: Sales sub-header — title + [Transactions | Gift Cards] segmented control (left), Add Historical (right) -->
+          <div class="flex items-center justify-between gap-3 flex-wrap">
+            <div class="flex items-center gap-3 min-w-0">
+              <h2 class="font-headline font-extrabold text-on-surface text-lg flex-shrink-0 leading-none">Sales</h2>
+              <span class="subnav-slot" id="subnav-slot-transactions"></span>
+            </div>
+            <button id="add-historical-btn" onclick="showHistoricalEntryModal()" class="hidden btn-secondary flex-shrink-0"><span class="material-symbols-outlined" style="font-size:16px">add</span> Add Historical</button>
           </div>
-          <span class="subnav-slot" id="subnav-slot-transactions"></span>
-          <div class="flex items-center gap-2 flex-wrap justify-end">
-            <button onclick="openReconcile()" title="Find tickets whose recorded total doesn't match what was charged"
-              class="btn-secondary">
-              <span class="material-symbols-outlined" style="font-size:16px">rule</span> Reconcile
-            </button>
-            <button onclick="openProcessorReconcile()" title="Pull the actual card payments from your active processor for this date range and match them to your records"
-              class="btn-secondary">
-              <span class="material-symbols-outlined" style="font-size:16px">sync_alt</span> <span id="reconcile-proc-label">Reconcile w/ Square</span>
-            </button>
-            <button onclick="exportTransactionsPDF()" title="Export all tickets to PDF" class="btn-secondary"><span class="material-symbols-outlined" style="font-size:16px">picture_as_pdf</span> PDF</button>
-            <button onclick="exportTransactionsCSV()" title="Export all tickets to CSV" class="btn-secondary"><span class="material-symbols-outlined" style="font-size:16px">table_view</span> CSV</button>
+          <!-- Row 2: toolbar (one line) — date nav + Cash Register (left); Reconcile + Export▾ (right) -->
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap">
+              <button onclick="shiftReportRange(-1)" title="Previous period" class="w-9 h-9 flex items-center justify-center rounded-xl border border-surface-container-high bg-surface hover:bg-surface-container transition-colors text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:18px">chevron_left</span></button>
+              <button onclick="openDatePicker(event)" class="flex items-center gap-2 px-3 py-2 rounded-xl border border-surface-container-high bg-surface hover:bg-surface-container transition-colors">
+                <span class="material-symbols-outlined text-on-surface-variant" style="font-size:18px">calendar_today</span>
+                <span class="text-sm font-headline font-bold text-on-surface date-btn-label date-pick-val">Today</span>
+              </button>
+              <button onclick="shiftReportRange(1)" title="Next period" class="w-9 h-9 flex items-center justify-center rounded-xl border border-surface-container-high bg-surface hover:bg-surface-container transition-colors text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:18px">chevron_right</span></button>
+              <button onclick="openCashRegister()" title="Open the cash drawer / register" class="btn-primary"><span class="material-symbols-outlined" style="font-size:16px">point_of_sale</span> Cash Register</button>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap justify-end">
+              <button onclick="openReconcile()" title="Find tickets whose recorded total doesn't match what was charged" class="btn-secondary">
+                <span class="material-symbols-outlined" style="font-size:16px">rule</span> <span class="toolbar-lbl">Reconcile</span>
+              </button>
+              <button onclick="openProcessorReconcile()" title="Pull the actual card payments from your active processor for this date range and match them to your records" class="btn-secondary">
+                <span class="material-symbols-outlined" style="font-size:16px">sync_alt</span> <span id="reconcile-proc-label" class="toolbar-lbl">Reconcile w/ Square</span>
+              </button>
+              <div style="position:relative">
+                <button onclick="toggleTxnExportMenu(event)" title="Export all tickets" class="btn-secondary" aria-haspopup="true" aria-expanded="false" id="txn-export-btn">
+                  <span class="material-symbols-outlined" style="font-size:16px">download</span> <span class="toolbar-lbl">Export</span> <span class="material-symbols-outlined" style="font-size:16px">expand_more</span>
+                </button>
+                <div id="txn-export-menu" class="hidden" style="position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:150px;background:var(--surface);border:1px solid var(--surface-container-high);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);overflow:hidden;padding:4px 0">
+                  <button onclick="exportTransactionsPDF();closeTxnExportMenu()" class="flex w-full items-center gap-2 px-4 py-2 text-sm font-body text-on-surface hover:bg-surface-container transition-colors" style="border:none;background:transparent;cursor:pointer;text-align:left"><span class="material-symbols-outlined" style="font-size:16px">picture_as_pdf</span> PDF</button>
+                  <button onclick="exportTransactionsCSV();closeTxnExportMenu()" class="flex w-full items-center gap-2 px-4 py-2 text-sm font-body text-on-surface hover:bg-surface-container transition-colors" style="border:none;background:transparent;cursor:pointer;text-align:left"><span class="material-symbols-outlined" style="font-size:16px">table_view</span> CSV</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <div id="txn-total-bar" class="flex-shrink-0 mb-3 flex items-center justify-between gap-3 px-5 py-3 rounded-xl bg-primary/10 border border-primary/30">
@@ -1517,17 +1534,14 @@ tailwind.config = {
 
       <div id="panel-giftcards" class="dash-panel">
         <div class="sales-wrap">
-        <div class="dash-head flex items-center justify-between">
-          <div>
-            <h2 class="text-xl font-headline font-bold text-on-surface">Gift Cards</h2>
-            <p class="text-sm font-body text-on-surface-variant mt-0.5">Track gift cards sold and redeemed</p>
+        <div class="dash-head flex items-center justify-between gap-3 flex-wrap">
+          <div class="flex items-center gap-3 min-w-0">
+            <h2 class="font-headline font-extrabold text-on-surface text-lg flex-shrink-0 leading-none">Sales</h2>
+            <span class="subnav-slot" id="subnav-slot-giftcards"></span>
           </div>
-          <span class="subnav-slot" id="subnav-slot-giftcards"></span>
-          <div class="flex gap-2">
-            <button onclick="showAddGiftCard()" class="btn-primary">
-              <span class="material-symbols-outlined" style="font-size:16px">add</span> New Gift Card
-            </button>
-          </div>
+          <button onclick="showAddGiftCard()" class="btn-primary flex-shrink-0">
+            <span class="material-symbols-outlined" style="font-size:16px">add</span> New Gift Card
+          </button>
         </div>
 
         <!-- Summary bar (glass KPI tiles) -->

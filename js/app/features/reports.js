@@ -2546,6 +2546,22 @@ export function togglePartyRows(groupId, headerEl) {
   const open = rows.length && !rows[0].classList.contains('txn-hidden');
   const chev = headerEl?.querySelector('.txn-chevron'); if (chev) chev.style.transform = open ? 'rotate(180deg)' : '';
 }
+// Export ▾ dropdown (PDF / CSV) in the Sales toolbar — a lightweight menu that closes on outside click.
+function _closeExportOnOutside(ev) { const m = document.getElementById('txn-export-menu'); if (m && !m.classList.contains('hidden') && !m.parentElement.contains(ev.target)) closeTxnExportMenu(); }
+export function toggleTxnExportMenu(e) {
+  e?.stopPropagation();
+  const m = document.getElementById('txn-export-menu'); if (!m) return;
+  const willShow = m.classList.contains('hidden');
+  m.classList.toggle('hidden', !willShow);
+  document.getElementById('txn-export-btn')?.setAttribute('aria-expanded', String(willShow));
+  if (willShow) setTimeout(() => document.addEventListener('click', _closeExportOnOutside), 0);
+  else document.removeEventListener('click', _closeExportOnOutside);
+}
+export function closeTxnExportMenu() {
+  document.getElementById('txn-export-menu')?.classList.add('hidden');
+  document.getElementById('txn-export-btn')?.setAttribute('aria-expanded', 'false');
+  document.removeEventListener('click', _closeExportOnOutside);
+}
 export function updateHistoricalButtonVisibility() {
   // Restricted to the app manager + admin only (not configurable per-role) — historical
   // entry rewrites financial records, so it stays locked to the two trusted roles.

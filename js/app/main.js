@@ -654,9 +654,20 @@ const NAV_GROUPS = {
   admin:      { navId: 'nav-settings',   panels: [['settings','tune','Settings'], ['customers','contacts','Customers']] },
 };
 const groupOf = p => Object.keys(NAV_GROUPS).find(g => NAV_GROUPS[g].panels.some(t => t[0] === p));
-const lastGroupView = {};
+// Device-local (NOT synced): remembers the last sub-tab per group so a reload — and the header
+// "+ Check In" jump to the Floor group — lands on the sub-tab the user last had open.
+const lastGroupView = (() => { try { return JSON.parse(localStorage.getItem('muse_last_group_view') || '{}') || {}; } catch { return {}; } })();
 const canViewReportsGroup = () => session.canDo('viewReports');
 function showDashGroup(g) { showDashPanel(lastGroupView[g] || NAV_GROUPS[g].panels[0][0]); }
+// Header "+ Check In": jump to the Floor group (restoring its last sub-tab) and open the walk-in
+// New Entry flow. Respects the editor unsaved-guards (open New Entry only AFTER the nav completes,
+// since showDashPanel → closeAllModals would otherwise close the modal we just opened).
+function headerCheckIn() {
+  const go = () => { showDashGroup('floor'); window.showManualAdd?.(); };
+  if (window.pmEditorHasUnsaved?.() && window.pmGuardLeave) { window.pmGuardLeave(go); return; }
+  if (window.catalogHasUnsaved?.() && window.catalogGuardLeave) { window.catalogGuardLeave(go); return; }
+  go();
+}
 function syncNavForRole() {
   const btn = document.getElementById('nav-reportsgrp');
   if (btn) btn.style.display = canViewReportsGroup() ? '' : 'none';
@@ -689,7 +700,7 @@ function showDashPanel(panel) {
   document.getElementById(`panel-${panel}`)?.classList.add('active');
   const grp = groupOf(panel);
   document.getElementById(grp ? NAV_GROUPS[grp].navId : `nav-${panel}`)?.classList.add('active');
-  if (grp && grp !== 'admin') lastGroupView[grp] = panel;
+  if (grp && grp !== 'admin') { lastGroupView[grp] = panel; try { localStorage.setItem('muse_last_group_view', JSON.stringify(lastGroupView)); } catch {} }
   renderDashSubnav(panel === 'settings' ? null : grp, panel);
   syncNavForRole();
   // Re-render the panel being shown so it reflects the latest state. onStateChange only
@@ -724,7 +735,7 @@ function showStaffListView() {
   document.getElementById('staff-schedule-view')?.classList.add('hidden');
   const btn = document.getElementById('schedule-view-btn'); if (btn) { btn.style.background = ''; btn.style.color = ''; }
 }
-Object.assign(window, { goTo, showDashPanel, showDashGroup, toggleStaffScheduleView, showStaffListView });
+Object.assign(window, { goTo, showDashPanel, showDashGroup, headerCheckIn, toggleStaffScheduleView, showStaffListView });
 
 // ── iPad account-avatar unread badge ────────
 // On tablet (≤1194px) the chat + support buttons collapse into the account menu, so their
