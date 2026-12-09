@@ -2391,6 +2391,28 @@ export function showTxnDetail(recordId) {
     `<div class="text-[11px] font-body text-outline mb-2">${dt.toLocaleDateString()} · ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${r.phone ? ' · ' + _eTxn(r.phone) : ''} · ${isRefund ? 'Refund' : (r.status || 'paid')}${isRefund && r.discountNote ? ' · ' + _eTxn(r.discountNote) : ''}</div>${rows.join('')}${paid ? `<div class="mt-2 pt-2 border-t border-surface-container-high">${paid}</div>` : ''}${editBtn}`);
 }
 
+// Single source for the Sales → Transactions summary money, mirroring runReport's
+// definitions so the two tabs can never show contradictory numbers.
+//   net / billed = Σ totalCost (bill only, refund-netted; tips/gift sales/redemptions excluded).
+//   collected    = grossIncome = billed + gift-card cash (net of promo discount) − redemptions + tips.
+// GC figures come from the gift-card LEDGER scoped by datePurchased / redemption date (NOT the txn
+// rows), exactly as runReport computes them (reports.js runReport, gcSold/gcRedeemed block).
+export function salesSummaryTotals(dates) {
+  let combined = buildCombinedRecords().filter(r => r.status !== 'deleted');
+  if (dates) combined = combined.filter(r => { const d = new Date(r.checkinTime); return d >= dates.from && d <= dates.to; });
+  combined = combined.filter(r => isPaidStatus(r.status) || r.status === 'refund');
+  const net = combined.reduce((s,r)=>s+(r.totalCost||0),0);
+  const tipsTotal = combined.reduce((s,r)=>s+(r.tip||0),0);
+  const refundsTotal = combined.filter(r=>r.status==='refund').reduce((s,r)=>s+Math.abs(r.totalCost||0),0);
+  const inPeriod = ds => !dates || (ds && ds >= localDateStr(dates.from) && ds <= localDateStr(dates.to));
+  const gcSold = giftCards().filter(g => inPeriod(g.datePurchased));
+  const gcSoldValue = gcSold.reduce((s,g)=>s+(g.amount||0),0);
+  const gcSoldDiscount = gcSold.reduce((s,g)=>s+(g.saleDiscount||0),0);
+  const gcRedeemed = giftCards().reduce((s,g)=> s + gcRedemptions(g).reduce((a,r)=> a + (inPeriod(r.date) ? (r.amount||0) : 0), 0), 0);
+  const collected = net + gcSoldValue - gcSoldDiscount - gcRedeemed + tipsTotal;
+  return { net, billed: net, tipsTotal, refundsTotal, gcSoldValue, gcSoldDiscount, gcRedeemed, collected };
+}
+
 export function renderTransactions() {
   const list = document.getElementById('txn-list'), empty = document.getElementById('txn-empty');
   if (!list) return;
