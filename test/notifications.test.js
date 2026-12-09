@@ -2,7 +2,8 @@
 import './setup-globals.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNotifItems, clockStateNeedsAttention } from '../js/app/notif-util.js';
+import { readFileSync } from 'node:fs';
+import { buildNotifItems, clockStateNeedsAttention, clockPopoverPosition } from '../js/app/notif-util.js';
 import { tasksOverdueCount } from '../js/app/utils.js';
 
 // ── buildNotifItems: role-gating + severity order + badge color ──────────────
@@ -60,6 +61,42 @@ test('clockStateNeedsAttention: only warn is actionable (notice is a permanent, 
   assert.equal(clockStateNeedsAttention('clock'), false);
   assert.equal(clockStateNeedsAttention('hidden'), false);
   assert.equal(clockStateNeedsAttention(undefined), false);
+});
+
+// ── The bell's "Time-clock station changed" row → the time-clock pop-up ──────
+// The row used to do nothing: the pop-up was placed from #clock-btn, a row INSIDE the account menu,
+// which is closed when the tap comes from the bell — a hidden element measures as an all-zero box,
+// so the pop-up landed off-screen. And the same tap then reached the "tap outside closes it"
+// listener, which closed it again.
+const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+
+test('clockPopoverPosition: hangs 8px under a visible anchor, right edges aligned', () => {
+  // the account button on a 1440px-wide screen
+  assert.deepEqual(clockPopoverPosition(box(1168, 21, 116, 34), 1440), { top: 63, right: 156 });
+});
+
+test('clockPopoverPosition: a hidden or missing anchor never sends the pop-up off-screen', () => {
+  const hidden = box(0, 0, 0, 0);   // what getBoundingClientRect() returns for an element inside a closed menu
+  for (const anchor of [hidden, null, undefined]) {
+    const pos = clockPopoverPosition(anchor, 1440);
+    assert.ok(pos.right >= 8 && pos.right < 400, `right=${pos.right} must keep the 264px pop-up on a 1440px screen`);
+    assert.ok(pos.top > 0 && pos.top < 200, `top=${pos.top} must be near the header`);
+  }
+});
+
+test('clockPopoverPosition: keeps an 8px gutter when the anchor touches the right edge', () => {
+  assert.equal(clockPopoverPosition(box(700, 82, 120, 44), 820).right, 8);
+});
+
+test("the bell's time-clock row opens the pop-up (it never presses the clock button or toggles)", () => {
+  // Behaviour of the pop-up itself (placement, the opening tap, tap-outside) → test/clock-popover.test.js.
+  const notif = readFileSync(new URL('../js/app/features/notifications.js', import.meta.url), 'utf8').replace(/\/\/[^\n]*/g, '');
+  const start = notif.indexOf('export function openNotifTarget(');
+  assert.ok(start >= 0, 'openNotifTarget() not found in notifications.js');
+  const body = notif.slice(start, notif.indexOf('\n}', start));
+  const bellCase = (body.match(/case 'clock':([^\n]*)/) || [])[1] || '';
+  assert.match(bellCase, /showClockPopover\(\)/, "openNotifTarget('clock') must call showClockPopover()");
+  assert.doesNotMatch(bellCase, /onClockBtn|toggleClockPopover/);
 });
 
 // ── tasksOverdueCount: overdue + visible-to-me, not completed ────────────────

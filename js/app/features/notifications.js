@@ -8,7 +8,7 @@ import { tasksOverdueCount, showUpdatePopup, escHtml } from '../utils.js';
 import { failedOps } from '../sync.js';
 import { chatUnreadCount } from './chat.js';
 import { supportAdminUnreadCount, supportUnreadCount, supportAdminUnreadList, supportSalonUnreadList } from './support.js';
-import { clockNeedsAttention } from './timeclock.js';
+import { clockNeedsAttention, showClockPopover } from './timeclock.js';
 import { buildNotifItems } from '../notif-util.js';
 import { structuralChangeCount } from '../fd-schedule-util.js';
 
@@ -53,7 +53,7 @@ export function openNotifTarget(kind, id) {
         window.settingsOpenLeaf?.('fdusers-merged-section');
         if (document.getElementById('fdusers-schedule-view')?.classList.contains('hidden')) window.toggleFdScheduleView?.();   // show Schedule, not the user list
       }, 60); break;
-    case 'clock':  window.onClockBtn?.(); break;
+    case 'clock':  showClockPopover(); break;   // open (never toggle) the time-clock pop-up
     case 'update': showUpdatePopup?.(typeof window.updateAvailableVersion === 'function' ? window.updateAvailableVersion() : ''); break;
   }
 }

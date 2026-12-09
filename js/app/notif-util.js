@@ -1,11 +1,21 @@
 // ── Notification-bell pure helpers ───────────────────────────────────────────
 // No DOM / store / dispatch → unit-testable. Used by features/notifications.js (badge + panel)
-// and features/timeclock.js (clock gate). See test/notifications.test.js.
+// and features/timeclock.js (clock gate + pop-up placement). See test/notifications.test.js.
 
 // Only the actionable clock state belongs in the bell. 'notice' (a front-desk user signed in off
 // the station device) is permanent and non-clearable, so it must NOT light the bell — only 'warn'
 // (the admin station-changed condition they can actually resolve).
 export const clockStateNeedsAttention = (state) => state === 'warn';
+
+// Where the fixed time-clock pop-up goes: 8px under its anchor, right edges aligned (kept 8px off
+// the screen edge). anchorRect = the anchor's getBoundingClientRect(). A hidden element measures as
+// an all-zero box — placing from that put the pop-up off-screen — so a hidden/missing anchor falls
+// back to the corner under the header bubble instead.
+export function clockPopoverPosition(anchorRect, viewportWidth) {
+  const r = anchorRect;
+  if (!r || !(r.width > 0) || !(r.height > 0)) return { top: 76, right: 24 };
+  return { top: Math.round(r.bottom) + 8, right: Math.max(8, Math.round(viewportWidth - r.right)) };
+}
 
 // Severity order + per-source role gate. caps = { isAdmin, isManager } where isManager = the elevated
 // tier (admin OR manager). Drops zero-count sources, returns the ordered list + badge total + danger flag.

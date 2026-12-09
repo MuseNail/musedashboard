@@ -9,7 +9,7 @@ import { getState } from '../store.js';
 import { dispatch } from '../sync.js';
 import { getActiveUser, canDo } from '../session.js';
 import { showToast, escHtml } from '../utils.js';
-import { clockStateNeedsAttention } from '../notif-util.js';
+import { clockStateNeedsAttention, clockPopoverPosition } from '../notif-util.js';
 
 const cfg = () => getState().config;
 const _key = id => 'fd_clock_' + id;
@@ -110,14 +110,27 @@ function _hhmm(ms) { try { return new Date(ms).toLocaleTimeString([], { hour: 'n
 
 // ── Clock-icon popover (notice / admin nudge) ────────────────────────────────
 function _hideClockPopover() { document.getElementById('clock-popover')?.classList.add('hidden'); }
+// True only while the tap that opened the pop-up is still travelling up to the tap-outside listener
+// at the bottom of this section — otherwise that same tap would close what it just opened. It lasts
+// exactly until the current event finishes, so openers must be click handlers (all of them are).
+let _openingTap = false;
+// Show it under the account button — the header control that carries the clock dot. (Not under the
+// "Time clock" row: that row lives inside the account menu, which is closed when the bell opens this
+// and closes right after when the row itself does.)
+export function showClockPopover() {
+  const p = document.getElementById('clock-popover'); if (!p) return;
+  _fillClockPopover();
+  const pos = clockPopoverPosition(document.getElementById('logged-in-user-btn')?.getBoundingClientRect(), window.innerWidth);
+  p.style.top   = pos.top + 'px';
+  p.style.right = pos.right + 'px';
+  p.classList.remove('hidden');
+  _openingTap = true;
+  setTimeout(() => { _openingTap = false; }, 0);   // runs after the current tap has finished bubbling
+}
 export function toggleClockPopover() {
   const p = document.getElementById('clock-popover'); if (!p) return;
   if (!p.classList.contains('hidden')) { p.classList.add('hidden'); return; }
-  _fillClockPopover();
-  const r = document.getElementById('clock-btn')?.getBoundingClientRect();
-  p.style.top   = (r ? r.bottom + 8 : 52) + 'px';
-  p.style.right = (r ? Math.max(8, window.innerWidth - r.right) : 12) + 'px';
-  p.classList.remove('hidden');
+  showClockPopover();
 }
 function _fillClockPopover() {
   const p = document.getElementById('clock-popover'); if (!p) return;
@@ -146,16 +159,18 @@ export function openClockStationSetting() {
 export function dismissClockNudge() {
   try { localStorage.setItem('muse_clock_nudge_dismissed', clockStationDeviceId()); } catch {}
   _hideClockPopover(); renderClockButton();
+  window.refreshNotifBell?.();   // the bell lists this nudge — clear its row now, not on the next minute tick
 }
 function _nudgeDismissed() {
   const s = clockStationDeviceId(); if (!s) return false;
   try { return localStorage.getItem('muse_clock_nudge_dismissed') === s; } catch { return false; }
 }
-// Tap-outside closes the popover (but not a tap on the clock button or inside the popover).
+// Tap-outside closes the popover (but not a tap inside it, nor the tap that just opened it).
 document.addEventListener('click', (e) => {
   const p = document.getElementById('clock-popover');
   if (!p || p.classList.contains('hidden')) return;
-  if (p.contains(e.target) || document.getElementById('clock-btn')?.contains(e.target)) return;
+  if (_openingTap) return;
+  if (p.contains(e.target)) return;
   p.classList.add('hidden');
 });
 
