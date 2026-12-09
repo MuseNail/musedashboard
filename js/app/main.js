@@ -51,7 +51,7 @@ import * as support from './features/support.js';
 import * as bubblePrefs from './features/bubble-prefs.js';
 import * as notifications from './features/notifications.js';
 import * as rebook from './features/rebook.js';
-import { syncBannerModel, syncBannerIcon } from './features/sync-banner.js';
+import { syncBannerModel, syncBannerIcon, syncPillModel } from './features/sync-banner.js';
 
 // Expose every module's exports for inline onclick= handlers + cross-module glue.
 [utils, auth, photos, catalog, sqCust, sqCat, sqPos, staff, checkin, statusMod, queue, turns, reports, giftcards, settings, calendar, floorplan, theme, servicetime, chat, apptReminders, recovery, audit, cashdrawer, sms, timeclock, fdSchedule, helcim, quicksale, search, boSync, guide, receipt, diagnostics, waiver, pricemenuEditor, support, bubblePrefs, notifications, rebook]
@@ -696,10 +696,11 @@ function showDashPanel(panel) {
   ['queue','reports','transactions','payroll','turns','settings','giftcards','calendar','floorplan','customers'].forEach(p => {
     document.getElementById(`panel-${p}`)?.classList.remove('active');
   });
-  ['nav-floor','nav-calendar','nav-money','nav-reportsgrp','nav-settings'].forEach(id => document.getElementById(id)?.classList.remove('active'));
+  ['nav-floor','nav-calendar','nav-money','nav-reportsgrp','nav-settings'].forEach(id => { const t = document.getElementById(id); t?.classList.remove('active'); t?.removeAttribute('aria-current'); });
   document.getElementById(`panel-${panel}`)?.classList.add('active');
   const grp = groupOf(panel);
-  document.getElementById(grp ? NAV_GROUPS[grp].navId : `nav-${panel}`)?.classList.add('active');
+  const navTab = document.getElementById(grp ? NAV_GROUPS[grp].navId : `nav-${panel}`);
+  navTab?.classList.add('active'); navTab?.setAttribute('aria-current', 'page');
   if (grp && grp !== 'admin') { lastGroupView[grp] = panel; try { localStorage.setItem('muse_last_group_view', JSON.stringify(lastGroupView)); } catch {} }
   renderDashSubnav(panel === 'settings' ? null : grp, panel);
   syncNavForRole();
@@ -837,36 +838,21 @@ function checkSquarePending() {
 
 // ── Store subscription → re-render the active panel on (remote) changes ───────
 function updateSyncIndicator(state) {
-  const dot = document.getElementById('conn-dot'), text = document.getElementById('conn-text');
-  if (!dot) return;
-  const pill = dot.parentElement;
-  // "Sign in needed" is NOT the same as "Offline" — the server rejected this device for
-  // lack of a valid session (wrong/fallback code, expired, or removed user). Say so, and
-  // make the pill open the PIN screen, so nobody chases a network problem that isn't there.
-  // Checked BEFORE failed-ops: signing in is the prerequisite to recovering anything, so the
-  // label matches what a tap does (forceSyncNow opens the PIN screen when authNeeded).
-  if (state.authNeeded) {
-    dot.style.background = '#e8730a';   // amber — distinct from the red "Offline"
-    if (text) text.textContent = 'Sign in needed';
-    if (pill) pill.title = 'This device needs a sign-in — enter your front-desk PIN to reconnect. Tap to sign in.';
-    return;
-  }
-  // A server-rejected/dead-lettered write is the next most urgent state — surface it instead of a green "Synced".
-  const failed = (sync.failedOps?.() || []).length;
-  if (failed > 0) { dot.style.background = '#fa746f'; if (text) text.textContent = `${failed} failed`; if (pill) pill.title = 'A change failed to save — open Settings → Data Recovery'; return; }
-  const n = state.pendingCount || 0, queued = n === 1 ? '1 change queued' : `${n} changes queued`;
-  if (state.connected) {
-    dot.style.background = n > 0 ? '#f5c870' : '#2a7a4f';
-    if (text) text.textContent = n > 0 ? `Syncing · ${n}` : 'Live';
-    if (pill) pill.title = n > 0 ? `${queued} — sending now. Tap to force a sync.` : 'Connected — everything saved. Tap to force a sync.';
-  } else {
-    dot.style.background = '#fa746f';
-    if (text) text.textContent = n > 0 ? `Offline · ${queued}` : 'Offline';
-    if (pill) pill.title = n > 0 ? `${queued} — they'll send automatically when the connection returns. Tap to retry now.` : 'No connection — changes will queue and send when it returns. Tap to retry.';
-  }
+  const pill = document.getElementById('sync-pill');
+  if (!pill) return;
+  // All wording/priority lives in the pure syncPillModel (tested); the colours live in css, keyed
+  // off data-state — so the pill and the banner can't drift apart.
+  const m = syncPillModel({
+    connected: state.connected, pendingCount: state.pendingCount,
+    failedCount: (sync.failedOps?.() || []).length, authNeeded: state.authNeeded,
+  });
+  pill.dataset.state = m.state;
+  pill.title = m.title;
+  const ico = document.getElementById('conn-ico'); if (ico) ico.textContent = m.icon;
+  const text = document.getElementById('conn-text'); if (text) text.textContent = m.text;
 }
 // ── Loud offline / unsynced banner (safeguard #2) ────────────────────────────
-// A full-width bar under the header, shown when offline / syncing a backlog / a write failed / sign-in
+// A bar above the header, shown when offline / syncing a backlog / a write failed / sign-in
 // needed, so staff KNOW their work is saved and don't re-enter customers. Debounced so a write burst or
 // a brief wifi blip can't flicker it or jump the board (the small pill stays instant). Reads the same
 // state as updateSyncIndicator via the pure syncBannerModel.
@@ -881,8 +867,8 @@ function renderSyncBanner(state) {
 }
 function applySyncBanner(model) {
   const el = document.getElementById('sync-banner'); if (!el) return;
-  // The banner is a flex child of .app-frame above the header, so showing it displaces the
-  // content area automatically — no height var needed (v6.30 floating frame).
+  // The banner is a flex child of #screen-desk above the header bubble, so showing it displaces the
+  // header + content area automatically — no height var needed.
   if (model.kind === 'hidden') { el.className = 'sync-banner hidden'; el.innerHTML = ''; return; }
   el.className = `sync-banner sync-banner--${model.tone}${model.pulse ? ' sync-banner--pulse' : ''}`;
   el.innerHTML = `<span class="sync-banner__icon material-symbols-outlined" aria-hidden="true">${syncBannerIcon(model.kind)}</span><div class="sync-banner__text"><div class="sync-banner__title">${utils.escHtml(model.title)}</div><div class="sync-banner__sub">${utils.escHtml(model.sub)}</div></div>`;
@@ -937,22 +923,29 @@ function onStateChange(state, changed) {
 }
 
 // ── Version check (display + tap for a HARD reload; no auto-reload loop) ───────
-// The version badge is always a hard-reload button: on an installed iPad app a plain
-// reload can keep serving the cached version, so tapping it unregisters the service
-// worker + clears the cache and reloads to force the newest version. Data is untouched.
+// The version label sits inside the header's account button and never takes the tap itself: the
+// whole button opens the account menu (on a tablet the label IS most of that button, and the menu
+// is the only way to Clock out / Log out). When a newer version is live the label shows "vX ↻" and
+// pulses, the menu's first row becomes "Update to vX", the bell lists it, and a prompt pops once per
+// version. On an installed iPad app a plain reload can keep serving the cached version, so that
+// prompt unregisters the service worker + clears the cache and reloads. Data is untouched.
 let _autoPromptedVersion = null;   // newest version we've already auto-popped this session
 let _updateAvailableVersion = null;   // the newer version string when an update is live, else null
-window.updateAvailableVersion = () => _updateAvailableVersion;   // read by the notification bell
+window.updateAvailableVersion = () => _updateAvailableVersion;   // read by the notification bell + the account-menu row
+// The account menu's "Update to vX" row — shown only while a newer version is live.
+function setUpdateMenuRow(version) {
+  const row = document.getElementById('user-menu-update');
+  if (!row) return;
+  row.style.display = version ? 'flex' : 'none';
+  const divider = document.getElementById('user-menu-update-divider'); if (divider) divider.style.display = version ? 'block' : 'none';
+  const label = document.getElementById('user-menu-update-label'); if (label) label.textContent = version ? `Update to ${version}` : 'Update the app';
+}
 async function checkAppVersion() {
   const badge = document.getElementById('app-version-badge');
   if (!badge) return;
-  // Up to date → tapping the version shows the latest "What's new". When an update is available
-  // (below) it becomes a reload button instead.
   badge.textContent = APP_VERSION;
-  badge.title = 'What’s new in this version';
-  badge.style.cursor = 'pointer';
   badge.classList.remove('update-pulse');
-  badge.onclick = () => showWhatsNew();
+  setUpdateMenuRow(null);
   _updateAvailableVersion = null;
   try {
     const res = await fetch('/musedashboard/version.json?_=' + Date.now(), { cache: 'no-store' });
@@ -960,9 +953,8 @@ async function checkAppVersion() {
     const data = await res.json();
     if (data.version && data.version !== APP_VERSION) {
       badge.textContent = data.version + ' ↻';
-      badge.title = `Update ${data.version} available — tap to reload`;
-      badge.classList.add('update-pulse');   // E2: make the update glyph discoverable
-      badge.onclick = () => utils.showUpdatePopup(data.version);
+      badge.classList.add('update-pulse');   // E2: make the pending update discoverable
+      setUpdateMenuRow(data.version);
       _updateAvailableVersion = data.version;
       // The badge alone kept getting missed — pop a prominent prompt once per new version
       // (on boot and on every tab-resume until they update).
@@ -1113,7 +1105,7 @@ function _errToast() {
   const now = Date.now();
   if (now - _lastErrToast < 15000) return;   // don't spam if errors cascade
   _lastErrToast = now;
-  try { utils.showToast('Something went wrong. If the screen seems stuck, tap the version badge to reload.'); } catch (e) {}
+  try { utils.showToast('Something went wrong. If the screen seems stuck, close and reopen the app.'); } catch (e) {}
 }
 window.addEventListener('error', e => { try { console.warn('[error]', e?.error || e?.message); _errToast(); reporter.reportError('window.error', (e && (e.error || e.message)) || 'error'); } catch (x) {} });
 window.addEventListener('unhandledrejection', e => { try { console.warn('[unhandledrejection]', e?.reason); reporter.reportError('unhandledrejection', (e && e.reason) || 'rejection'); } catch (x) {} });

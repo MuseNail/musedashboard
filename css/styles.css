@@ -47,18 +47,19 @@
   /* White + soft cards: body + cards are now white (tokens above), so cards no longer sit on
      grey. A subtle shadow restores the card/header lift. Light mode only — shadows read as
      dirty smudges on dark surfaces, and dark keeps its own elevated greys. */
-  html:not([data-appearance="dark"]) header.bg-surface-container-lowest.border-surface-container-high {
-    box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 1px 3px rgba(0,0,0,.05);
-  }
   html:not([data-appearance="dark"]) .bg-surface-container-lowest.border-surface-container-high:not(header) {
     box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.05);
   }
 
-  /* Turns waiting/active columns fill down to the viewport bottom instead of stopping at
-     content height. The side panel is a sticky flex row; giving it a definite height (same
-     calc the left tech-grid already uses) lets its two columns stretch (align-items:stretch)
-     and their inner lists (flex:1) fill the space below each header. */
-  #turns-side-panel { height: calc(100vh - var(--turns-offset, 186px)); }
+  /* Turns: the panel owns its height, so the toolbar and the "Next up" strip stay put while the tech
+     grid and the Waiting/Active lists each scroll in their own box. Pure flex — no viewport-offset
+     maths (the old --turns-offset), so it stays right when the offline banner shows, the toolbar wraps
+     to a second row, or the strip is toggled. On a very short window the row keeps a 320px floor and
+     the shared scroller takes over. */
+  #panel-turns.active { display: flex; flex-direction: column; height: 100%; }
+  #turns-appts-strip { flex-shrink: 0; }
+  #turns-board-row { flex: 1 1 0; min-height: 320px; align-items: stretch; }
+  #turns-tech-grid { min-height: 0; }
 
   * { box-sizing: border-box; }
   body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -106,11 +107,16 @@
   .badge-appointment { background: #6f5fb0; color: #ffffff; }   /* violet — distinct from the teal In Service pill */
   .badge-refund { background: rgba(139,28,26,0.12); color: #8b1c1a; }
 
-  /* Dashboard top nav tabs */
-  .dash-tab { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:10px; cursor:pointer; font-family:'Inter',sans-serif; font-size:13px; font-weight:600; color:var(--on-surface-variant); transition:background 0.15s; border:none; background:transparent; white-space:nowrap; }
-  .dash-tab:hover { background:var(--glass-tray-bg); }
-  .dash-tab.active { background:var(--brand); color:#ffffff; }
+  /* Dashboard top nav tabs: 36px rounded buttons; the active tab is the brand "glass primary" pill
+     (gradient sheen, lighter rim, soft glow) — the same recipe as the header Check In button. */
+  .dash-tab { display:inline-flex; align-items:center; gap:6px; flex-shrink:0; height:36px; min-height:0; padding:0 14px; border-radius:12px; cursor:pointer; font-family:'Inter',sans-serif; font-size:14px; font-weight:500; color:var(--text-secondary, var(--on-surface-variant)); transition:background 0.15s, color 0.15s; border:1px solid transparent; background:transparent; white-space:nowrap; }
+  .dash-tab:hover { background:var(--glass-btn-sec-hover, rgba(255,253,250,0.95)); color:var(--text-primary, var(--on-surface)); }
+  .dash-tab.active { background-color:var(--brand); background-image:linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.04) 52%, rgba(0,0,0,0.08)); border-color:rgba(255,255,255,0.18); box-shadow:0 4px 14px -3px var(--brand-tint-border), inset 0 1px 0 rgba(255,255,255,0.34); color:#ffffff; font-weight:600; }
   .dash-tab.active .material-symbols-outlined { color:#ffffff; }
+  /* The nav scrolls sideways when tabs don't fit, and a scroll box clips vertically too — which
+     would shave the active tab's glow and every focus ring flat. Padding gives them room inside the
+     box; the equal negative margin keeps the header's layout exactly as it was. */
+  #dash-nav { padding-block: 16px; margin-block: -16px; }
 
   /* Sub-view switcher for grouped tabs (Floor / Sales / Reports). The pill renders INTO the
      active panel's first toolbar row via a .subnav-slot flex item — centered in the free middle
@@ -139,8 +145,8 @@
   @keyframes updatePulse { 0%,100% { opacity:1; } 50% { opacity:0.35; } }
 
   /* Safeguard #2: loud offline / unsynced banner (front desk + tech app). Shown by renderSyncBanner
-     when offline / syncing a backlog / a write failed / sign-in needed; .hidden when synced. Reuses the
-     app's status hex so it can't disagree with the header pill. */
+     when offline / syncing a backlog / a write failed / sign-in needed; .hidden when synced. The desk
+     header pill takes the same tone per state (#sync-pill[data-state]) so the two never disagree. */
   .sync-banner { display:flex; align-items:center; gap:10px; width:100%; padding:10px 16px; box-sizing:border-box; }
   .sync-banner.hidden { display:none; }   /* two classes → beats .sync-banner{display:flex} */
   .sync-banner--amber { background:#f5c870; color:#3a2800; }
@@ -193,10 +199,12 @@
      utility can leak these onto desktop (>1194px). The ≤1194 block reveals them.
      Spec: docs/superpowers/specs/2026-11-01-ipad-header-slim-plan.md */
   #user-menu .tablet-only { display: none; }   /* id+class outranks Tailwind .flex (cf. the .hidden note below) */
-  /* Account menu caps its height + scrolls so a tall menu never clips at the floating frame's
-     rounded bottom on a short window (overflow-y !important beats the element's inline overflow:hidden;
-     the ≤1194 tablet rule below sets its own tighter cap). */
-  #user-menu { max-height: calc(100dvh - 80px); overflow-y: auto !important; }
+  /* Account menu caps its height + scrolls so a tall menu never runs past the bottom of a short
+     window. --user-menu-top = where the menu starts, measured when it opens (auth.js), so the cap
+     stays right when the offline banner pushes the header down. overflow-y !important beats the
+     element's inline overflow:hidden. */
+  #user-menu { max-height: calc(100dvh - var(--user-menu-top, 80px) - 12px); overflow-y: auto !important; }
+  #user-menu-update { color: var(--brand-text, #4a3228); }
   /* Turns toolbar "⋯ More" overflow (v6.06) — hidden on desktop; the WRAPPER is the hidden element so
      it leaves no flex gap. Revealed only in the ≤1194 block. id-only display so Tailwind can't leak it. */
   #turns-more-wrap { display: none !important; }
@@ -205,7 +213,7 @@
   /* ── Notification bell panel (dropdown) ───────────────────────────
      Display driven by the .open class (id-only, so no Tailwind leak), like the Turns ⋯ More menu. */
   #notif-panel {
-    display: none; position: absolute; right: 0; top: 46px; z-index: 63;
+    display: none; position: absolute; right: 0; top: calc(100% + 8px); z-index: 63;
     width: 320px; max-width: 86vw; background: var(--surface);
     border: 1px solid var(--surface-container-high); border-radius: 16px;
     box-shadow: 0 8px 24px rgba(0,0,0,.16); overflow: hidden;
@@ -246,22 +254,18 @@
   @media (max-width: 1194px) {
     /* Nav tabs: icon only, no text */
     .dash-tab span:not(.material-symbols-outlined) { display: none !important; }
-    .dash-tab { padding: 8px 10px !important; gap: 0 !important; }
+    .dash-tab { padding: 0 11px !important; gap: 0 !important; }
     /* Shrink action icon buttons slightly */
     .dash-tab .material-symbols-outlined { font-size: 20px !important; }
     /* Logged-in user: hide name, keep avatar */
     #logged-in-name { display: none !important; }
-    /* Slim the header bar + logo */
-    #dash-header { height: 48px !important; }
-    #logo-desk { height: 40px !important; }
+    /* (Header bubble / control SIZES for tablet live next to their base rules — see "Floating glass HEADER".) */
     /* Collapse these off the bar → they live in the account menu instead */
     #chat-btn, #customer-screen-btn { display: none !important; }
     #user-menu .tablet-only { display: flex !important; }
-    /* Sync pill → just the dot, but keep a finger-sized tap target for tap-to-resync (44×40 in the 48px bar) */
-    #sync-pill { min-width: 44px !important; height: 40px !important; padding: 0 !important; background: transparent !important; justify-content: center !important; }
-    #conn-text { display: none !important; }
-    /* The menu gained rows — let it scroll on a short landscape / Stage Manager window */
-    #user-menu { max-height: calc(100dvh - 56px) !important; overflow-y: auto !important; }
+    /* Sync pill → just the dot, but keep a finger-sized tap target for tap-to-resync */
+    #sync-pill { min-width: 44px !important; padding: 0 !important; background: transparent !important; border-color: transparent !important; box-shadow: none !important; justify-content: center !important; }
+    #conn-text, #conn-ico { display: none !important; }
     /* Turns toolbar (v6.06): collapse the secondary controls into "⋯ More" so the toolbar is one row. */
     #turns-more-wrap { display: inline-flex !important; }
     #turns-csv-btn, #turns-pdf-btn, #turns-appts-toggle, #turns-totals-toggle, #turns-hideoff-toggle { display: none !important; }
@@ -271,8 +275,6 @@
     #turns-side-panel.turns-hide-active #turns-active-col { display: none !important; }
     /* Two ids so this outranks the ≤1024 `#panel-turns .flex-shrink-0[style*="width:380px"]{width:300px}` rule. */
     #panel-turns #turns-side-panel.turns-hide-active { width: 220px !important; }
-    /* Frame model (v6.30): the content area scrolls inside .app-frame, so sticky sub-headers pin at 0. */
-    .dash-head { top: 0 !important; }
   }
 
   /* ── Galaxy Tab S9 portrait + iPad 11" portrait (≤820px) ──
@@ -408,19 +410,40 @@
   /* Dashboard panels */
   .dash-panel { display:none; }
   .dash-panel.active { display:block; }
-  /* Sticky tab header: pins a panel's title + controls row to the top of the shared
-     scroll area so it stays visible while the body scrolls. Opaque surface bg masks
-     content scrolling under it; the side padding of the scroll container is the same
-     surface colour, so the header reads as full-width. Headers using this drop their
-     own margin-bottom — the padding-bottom here provides the gap (and carries the bg). */
-  .dash-head { position: sticky; top: 62px; z-index: 9; background: var(--surface, #e8ecee); padding-top: 0.5rem; padding-bottom: 0.75rem; }
+  /* Panel toolbar row (title + controls). It has NO background and is NOT sticky (v6.31): the toolbar
+     floats straight on the canvas, so there is no flat band behind the tabs. It stays in view because
+     each panel that uses it owns its height and scrolls its body in an inner box (Turns grid, #queue-list,
+     #txn-scroll, the Gift Cards table) — nothing scrolls underneath it, so nothing needs masking. If a
+     panel does outgrow the window (e.g. a long tech column on Floor Plan) the row simply scrolls away
+     with it. position:relative + z-index keep its dropdowns above the panel body, as when it was sticky.
+     Headers using this drop their own margin-bottom — the padding-bottom here provides the gap. */
+  .dash-head { position: relative; z-index: 9; flex-shrink: 0; padding-bottom: 0.75rem; }
+
+  /* Queue: the panel owns its height and the ticket list scrolls inside it, so the filter/controls
+     row stays put while tickets scroll. */
+  #panel-queue.active { display: flex; flex-direction: column; height: 100%; }
+  #queue-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 2px 4px 8px; margin: 0 -4px; }
+  #queue-list:empty { display: none; }   /* empty day → #queue-empty sits right under the toolbar, not below a blank scroller */
 
   /* Transactions (N5): fill the viewport below the nav and scroll the sale rows INSIDE #txn-scroll, so
      the controls row + the "Showing…" total bar stay pinned. The panel owns its height, so its dash-head
-     is a normal (static) flex child rather than page-sticky. Offset = 62px nav + the main's p-4 (2rem). */
+     is a normal flex child. */
   #panel-transactions.active { display: flex; flex-direction: column; height: 100%; }
-  #panel-transactions .dash-head { position: static; top: auto; }
   #txn-scroll { min-height: 0; }
+
+  /* Calendar: own-height too — the grid + right rail take what is left under the header row (was a
+     fixed "100vh - 200px", which drifted whenever the chrome above it changed height). */
+  #panel-calendar.active { display: flex; flex-direction: column; height: 100%; }
+  #panel-calendar > * { flex-shrink: 0; }
+  #cal-body-row { flex: 1 1 0; min-height: 320px; }
+
+  /* Gift Cards: same own-height model — the table takes what is left under the KPI tiles + search row
+     and scrolls inside .mtable-wrap (no viewport-offset max-height to keep in tune). A short list stays
+     content-sized rather than stretching an empty glass box to the bottom. */
+  #panel-giftcards.active { display: flex; flex-direction: column; height: 100%; }
+  #panel-giftcards .sales-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  #panel-giftcards .sales-wrap > * { flex-shrink: 0; }
+  #panel-giftcards .sales-wrap > .mtable-wrap { flex: 0 1 auto; }
 
   /* Autocomplete dropdown */
   .autocomplete-list {
@@ -676,10 +699,9 @@
     box-shadow: 0 8px 24px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08);
   }
 
-  /* Dedicated-column table. Wrap in `.mtable-wrap` (a `.glass` scroll box) so the
-     sticky header sticks WITHIN the table — the page's `.dash-head` is already
-     sticky, so a page-level sticky header would hide beneath it. */
-  .mtable-wrap { position: relative; z-index: 1; border-radius: 16px; overflow: auto; max-height: calc(100vh - 340px); min-height: 160px; }
+  /* Dedicated-column table. Wrap in `.mtable-wrap` (a `.glass` scroll box) so the sticky header
+     sticks WITHIN the table. Its height comes from the panel's flex column (see #panel-giftcards). */
+  .mtable-wrap { position: relative; z-index: 1; border-radius: 16px; overflow: auto; min-height: 160px; }
   .mtable { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; font-family: var(--font-body, 'Inter'); font-size: 13px; color: var(--on-surface, #1c1b1f); }
   /* Sticky on TH (not THEAD — iOS Safari ignores sticky thead/tr). The header is a
      near-opaque frosted bar with NO backdrop-filter of its own (a blur on a sticky
@@ -770,12 +792,7 @@
   /* Tight widths: drop the action labels to icons so the table never crushes. */
   @media (max-width: 1280px) { .txn-act-lbl { display: none; } }
 
-  /* Header "+ Check In" primary pill (brand-filled; label collapses to icon on tablet). */
-  .header-checkin-btn { transition: filter .15s, background-color .15s; }
-  .header-checkin-btn:hover { filter: brightness(0.94); }
   @media (max-width: 1194px) {
-    .header-checkin-lbl { display: none; }
-    .header-checkin-btn { padding: 0 9px !important; }
     /* Collapse the Transactions toolbar button labels to icons so the row never wraps. */
     .toolbar-lbl { display: none; }
   }
@@ -831,51 +848,153 @@
   /* Ambient backdrop — scoped to the desk screen ONLY (never body) so it cannot leak
      into reports.html / staff.html. A fixed pseudo-element avoids the iOS Safari
      background-attachment:fixed jank, and only paints while the desk screen is shown. */
-  /* Inset backdrop shell: the desk screen becomes a fixed-height canvas with padding, so the
-     floating .app-frame sits inset and the ambient gradient shows around all four edges. */
-  #screen-desk { background-color: var(--canvas, #ebe3d9); height: 100dvh; min-height: 0; overflow: hidden; padding: 10px; }
+  /* The desk screen is a fixed-height canvas (no page scroll): banner → header bubble → content area. */
+  #screen-desk { background-color: var(--canvas, #ebe3d9); height: 100dvh; min-height: 0; overflow: hidden; }
   #screen-desk::before {
     content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
     background-color: var(--canvas, #ebe3d9); background-image: var(--backdrop-image, none);
   }
 
-  /* ── Floating glass frame (v6.30) ──────────────────────────────────────────
-     One rounded shell holds the whole dashboard. It's a flex column: the header is
-     the top row, the content area (.flex-grow) scrolls inside, clipped to the rounded
-     corners. Modals live OUTSIDE the frame (body-level) so they are never clipped. */
-  .app-frame {
-    flex: 1 1 auto; min-height: 0;
-    display: flex; flex-direction: column;
-    overflow: hidden; border-radius: 22px;
-    /* Interior is the WARM STONE canvas (Gemini's content backdrop); the header bar and the
-       summary/table/KPI panels float on it as lighter frosted surfaces — that tonal step is the depth. */
-    background: var(--canvas, #ebe3d9);
-    border: 1px solid var(--glass-panel-border, rgba(255,255,255,0.88));
-    box-shadow: 0 20px 55px -14px rgba(41,27,18,0.26), 0 2px 6px rgba(41,27,18,0.06), inset 0 1px 0 rgba(255,255,255,0.55);
-  }
-  .app-frame > .flex-grow { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  /* ── Content area (v6.31) ──────────────────────────────────────────────────
+     NO outer frame: .app-frame is only the layout box that holds the scroller, so toolbars, cards and
+     tables float straight on the ambient canvas (the v6.30 bordered shell is gone). The scroller runs
+     edge to edge; 12px separates the header bubble from the first row (8px header margin + 4px here).
+     Modals live OUTSIDE this box (body-level) so they are never clipped. */
+  .app-frame { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .app-frame > .flex-grow { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 16px 16px; }
 
-  /* Glass top nav — inside the frame it's the top row (not page-sticky); transparent over the
-     frame glass with a hairline divider, and NO own blur (the frame is the glass; nested blur janks on iOS). */
+  /* ── Floating glass HEADER bubble (v6.31) ──────────────────────────────────
+     The header is its own rounded glass bubble on the canvas, inset 24px from the sides. No
+     backdrop-filter: nothing scrolls beneath it (the content scroller starts below), so a blur would
+     only cost GPU on the iPad — and it would turn the header into the containing block for
+     position:fixed children. No overflow:hidden either: the bell/account dropdowns spill below it. */
   #dash-header {
+    /* z-index 40: the header is a stacking layer, so its dropdowns (account menu, bell) can rise no
+       higher than this — it must clear the sticky table headers inside panels (up to z-30) while
+       staying under the body-level modals (z-50+). */
+    position: relative; z-index: 40; flex-shrink: 0; min-width: 0;
+    height: 56px; margin: 10px 24px 8px; padding: 0 16px; border-radius: 16px;
     background: var(--glass-nav-bg, rgba(255,252,247,0.78));
-    -webkit-backdrop-filter: blur(13px) saturate(1.3); backdrop-filter: blur(13px) saturate(1.3);
-    border-bottom: 1px solid var(--glass-nav-border, rgba(255,255,255,0.9));
+    border: 1px solid var(--glass-nav-border, rgba(255,255,255,0.90));
+    box-shadow: var(--glass-panel-shadow, 0 8px 28px -6px rgba(41,27,18,0.08), 0 1px 2px rgba(41,27,18,0.04), inset 0 1px 0 rgba(255,255,255,0.95));
   }
-  .app-frame #dash-header {
-    position: static; z-index: auto; flex-shrink: 0;
-    /* Lighter frosted bar than the warm content canvas below it (Gemini's top bar). */
-    background: var(--glass-nav-bg, rgba(255,252,247,0.82)); border-bottom: 1px solid var(--glass-panel-border, rgba(120,90,60,0.14));
-    -webkit-backdrop-filter: none; backdrop-filter: none;
+  #logo-desk { height: 36px; border-radius: 8px; }
+  #dash-header .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+
+  /* Header controls — "glass secondary": translucent white, hairline white border, soft lift. */
+  .hdr-btn, .hdr-chip, #sync-pill {
+    position: relative; display: inline-flex; align-items: center; flex-shrink: 0;
+    height: 34px; min-height: 0; border-radius: 12px; cursor: pointer; white-space: nowrap;
+    font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 600;
+    background: var(--glass-btn-sec-bg, rgba(255,252,247,0.78));
+    border: 1px solid var(--glass-btn-sec-border, rgba(255,255,255,0.92));
+    color: var(--text-secondary, #44403c);
+    box-shadow: 0 2px 6px -1px rgba(15,23,42,0.08), inset 0 1px 0 rgba(255,255,255,0.35);
+    transition: background .15s, color .15s, border-color .15s;
   }
-  /* Panel sticky sub-headers now pin to the top of the frame's scroll area (was 62px page-nav offset). */
-  .app-frame .dash-head { top: 0; }
-  /* Sales sub-header/toolbar: no flat surface box — it reads directly on the frame glass. */
-  #panel-transactions .dash-head, #panel-giftcards .dash-head { background: transparent; }
+  .hdr-btn { width: 34px; justify-content: center; }
+  .hdr-btn:hover, .hdr-chip:hover { background: var(--glass-btn-sec-hover, rgba(255,253,250,0.95)); color: var(--text-primary, #1c1917); }
+  .hdr-btn .material-symbols-outlined { font-size: 18px; }
+  .hdr-btn[aria-expanded="true"] { border-color: var(--brand); color: var(--brand-text); }
+  .hdr-btn:focus-visible, .hdr-chip:focus-visible, #sync-pill:focus-visible, .header-checkin-btn:focus-visible { outline: 2px solid var(--brand-text, #4a3228); outline-offset: 2px; }
+  /* Unread counters ride the button's top-right corner. */
+  .hdr-badge { position: absolute; top: -4px; right: -4px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9999px; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .hdr-badge.hidden { display: none; }   /* two classes → beats .hdr-badge{display:flex} whatever the sheet order */
+
+  /* Sync pill: each state takes the tone the banner uses for it (data-state from syncPillModel), so
+     the pill and the banner above it never disagree — live green, syncing blue, offline / sign-in
+     amber, failed red (red is reserved for a write that FAILED). On tablet the pill collapses to
+     the dot, so the dot carries the same colours. */
+  #sync-pill { gap: 6px; padding: 0 10px; font-variant-numeric: tabular-nums; }
+  #sync-pill:hover { filter: brightness(0.97); }
+  #conn-ico { font-size: 15px; }
+  #conn-dot { background: #adb3b5; }
+  #sync-pill[data-state] { box-shadow: none; }
+  #sync-pill[data-state="live"]    { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.30); color: #065f46; }
+  #sync-pill[data-state="syncing"] { background: rgba(37,99,235,0.10);  border-color: rgba(37,99,235,0.30);  color: #0c447c; }
+  #sync-pill[data-state="offline"],
+  #sync-pill[data-state="auth"]    { background: rgba(245,158,11,0.18); border-color: rgba(217,119,6,0.42);  color: #92400e; }
+  #sync-pill[data-state="failed"]  { background: rgba(239,68,68,0.12);  border-color: rgba(239,68,68,0.34);  color: #b91c1c; }
+  #sync-pill[data-state="live"] #conn-dot    { background: #2a7a4f; }
+  #sync-pill[data-state="syncing"] #conn-dot { background: #2563eb; }
+  #sync-pill[data-state="offline"] #conn-dot { background: #f59e0b; }
+  #sync-pill[data-state="auth"] #conn-dot    { background: #e8730a; }
+  #sync-pill[data-state="failed"] #conn-dot  { background: #dc2626; }
+
+  /* Account chip: avatar tile + name (+ the app version under it) + chevron. */
+  .hdr-chip { gap: 6px; padding: 0 8px 0 4px; }
+  .hdr-chip-avatar { width: 24px; height: 24px; flex-shrink: 0; overflow: hidden; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: var(--brand); color: #fff; font-size: 11px; font-weight: 700; }
+  .hdr-chip-avatar img { border-radius: 0; }   /* the tile clips the photo — overrides the img's own rounded-full */
+  .hdr-chip-txt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; line-height: 1.05; }
+  /* A long staff name must not push the nav tabs out of the bar. */
+  #logged-in-name { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary, #1c1917); }
+  /* Always display-only: a tap falls through to the chip and opens the account menu, in every state
+     (on a tablet this label is most of the chip, and the menu is the only way to Clock out / Log
+     out). While a newer version is live it pulses bold (.update-pulse, set by checkAppVersion) and
+     the menu's first row is the update button (#user-menu-update). */
+  #app-version-badge { font-size: 10px; font-weight: 500; line-height: 1; color: var(--text-muted, #57534e); pointer-events: none; }
+  #app-version-badge.update-pulse { font-weight: 700; }
+  #app-version-badge:empty { display: none; }
+  .hdr-chip-chev { font-size: 14px; color: var(--text-muted, #57534e); }
+
+  /* "+ Check In": the header's one primary action, far right. */
+  .header-checkin-btn {
+    display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+    height: 34px; min-height: 0; padding: 0 12px; border-radius: 12px; cursor: pointer; white-space: nowrap;
+    font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 600; color: #fff;
+    background-color: var(--brand);
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.04) 52%, rgba(0,0,0,0.08));
+    border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: 0 4px 14px -3px var(--brand-tint-border), inset 0 1px 0 rgba(255,255,255,0.34);
+    transition: background-color .15s, box-shadow .15s;
+  }
+  .header-checkin-btn:hover { background-color: var(--brand-hover); }
+  .header-checkin-btn:active { box-shadow: 0 2px 6px -2px var(--brand-tint-border); }
+  .header-checkin-btn .material-symbols-outlined { font-size: 18px; }
+
+  /* Offline / unsynced banner on the desk: same floating-bubble family as the header (same inset,
+     radius and lift) instead of a square full-width strip. The fills stay as loud as before on
+     purpose — this is safeguard #2, and a failed write must never read quieter than it did. Scoped
+     to the desk so the Muse Staff app (same .sync-banner classes) keeps its full-width bar. */
+  #screen-desk .sync-banner { width: auto; flex-shrink: 0; margin: 10px 24px 0; padding: 8px 16px; border-radius: 16px; border: 1px solid transparent; box-shadow: 0 8px 28px -6px rgba(41,27,18,0.14), 0 1px 2px rgba(41,27,18,0.06), inset 0 1px 0 rgba(255,255,255,0.35); }
+  #screen-desk .sync-banner--amber { border-color: rgba(146,92,24,0.32); }
+  #screen-desk .sync-banner--red   { border-color: rgba(96,12,12,0.45); }
+  #screen-desk .sync-banner--blue  { border-color: rgba(12,68,124,0.22); }
+  #screen-desk .sync-banner__btn   { min-height: 40px; border-radius: 12px; }
+
+  /* Header on touch screens + tablets. These sit AFTER the base rules above on purpose: same
+     specificity, so the later block wins (a copy placed in the big ≤1194 block higher up would lose).
+     A touch-first screen — including a wide iPad Pro, which is over the 1194px tablet cut — keeps
+     finger-sized 44px targets; the compact 34/36px controls are for mouse/trackpad desktops.
+     (pointer, not any-pointer: a touchscreen laptop driven by its trackpad still gets the compact look.) */
+  @media (max-width: 1194px), (pointer: coarse) {
+    .dash-tab, .hdr-btn, .hdr-chip, #sync-pill, .header-checkin-btn { height: 44px; }
+    .hdr-btn { width: 44px; }
+    #screen-desk .sync-banner__btn { min-height: 44px; }
+  }
+  /* Tablet: a slimmer bubble with tighter insets so the icon tabs keep their room. */
+  @media (max-width: 1194px) {
+    #dash-header { height: 52px; margin: 8px 16px 6px; padding: 0 8px; border-radius: 14px; }
+    #logo-desk { height: 32px; }
+    #screen-desk .sync-banner { margin: 8px 16px 0; padding: 8px 8px 8px 14px; }
+  }
+  /* iPad portrait and narrower: "+ Check In" drops its label so the icon tabs keep their room. */
+  @media (max-width: 840px) { .header-checkin-lbl { display: none; } }
+
 
   /* Centered, max-width Sales work area (desktop). Inside #panel-transactions it MUST
      stay a flex participant or the inner-scroll chain (#txn-scroll flex:1) collapses. */
-  .sales-wrap { width: 100%; max-width: 1120px; margin-inline: auto; }
+  .sales-wrap { width: 100%; max-width: 1280px; margin-inline: auto; }
+  /* Desktop: the document-style tabs sit 24px in from the header bubble's edges and 32px under it,
+     like the reference; the dense Floor boards keep the tight 16px / 12px. Tablets keep the tight
+     inset everywhere — screen height is scarce there. */
+  @media (min-width: 1195px) {
+    .sales-wrap { padding-top: 20px; }
+    #panel-reports, #panel-payroll, #panel-settings { padding: 20px 8px 0; }
+    /* Calendar: top gap only. Its grid is sized in JS from the window width (calendar.js COL_W), so
+       side padding here would push Day/Week into a sideways scroll. */
+    #panel-calendar { padding-top: 20px; }
+  }
   #panel-transactions .sales-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 
   /* Glass modal surface (opt-in class on Sales modals). */

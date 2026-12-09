@@ -351,19 +351,29 @@ export function deleteFdUser(id) {
 }
 
 // ── User account menu (top-right bubble → clock in/out + log out) ─────────────
+function _setUserMenuOpen(open) {
+  const m = document.getElementById('user-menu');
+  if (!m) return;
+  const btn = document.getElementById('logged-in-user-btn');
+  // The menu hangs 8px under the button, and the button moves down when the offline banner shows —
+  // tell css where the menu starts so its height cap (styles.css #user-menu) always ends on screen.
+  if (open && btn) m.style.setProperty('--user-menu-top', `${Math.round(btn.getBoundingClientRect().bottom) + 8}px`);
+  m.classList.toggle('hidden', !open);
+  btn?.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
 export function toggleUserMenu() {
   const m = document.getElementById('user-menu');
   if (!m) return;
   const st = document.getElementById('chat-notif-state'); if (st) st.textContent = window.chatNotifOn?.() ? 'On' : 'Off';   // reflect this device's chat-notification state
-  m.classList.toggle('hidden');
+  _setUserMenuOpen(m.classList.contains('hidden'));
 }
 export function closeUserMenu() {
-  document.getElementById('user-menu')?.classList.add('hidden');
+  _setUserMenuOpen(false);
 }
 document.addEventListener('click', (e) => {
   const m = document.getElementById('user-menu');
   if (!m || m.classList.contains('hidden')) return;
   if (!document.getElementById('logged-in-user-btn')?.contains(e.target) && !m.contains(e.target)) {
-    m.classList.add('hidden');
+    _setUserMenuOpen(false);
   }
 });

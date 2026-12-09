@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { syncBannerModel } from '../js/app/features/sync-banner.js';
+import { readFileSync } from 'node:fs';
+import { syncBannerModel, syncPillState, syncPillModel } from '../js/app/features/sync-banner.js';
 
 const m = (o, surface) => syncBannerModel(o, surface);
 
@@ -57,4 +58,87 @@ test('authNeeded beats failed beats offline; action differs by surface', () => {
   assert.equal(m({ authNeeded: true }, 'tech').action, 'signin');
   // failed beats offline when not authNeeded
   assert.equal(m({ connected: false, pendingCount: 5, failedCount: 2 }).kind, 'failed');
+});
+
+// ── Header pill (v6.31) — same priority ladder as the banner, and the same colour per state ──
+test('syncPillState: live only when connected with nothing pending or failed', () => {
+  assert.equal(syncPillState({ connected: true, pendingCount: 0, failedCount: 0 }), 'live');
+  assert.equal(syncPillState({ connected: true, pendingCount: 2 }), 'syncing');
+  assert.equal(syncPillState({ connected: false, pendingCount: 0 }), 'offline');
+  assert.equal(syncPillState({ connected: false, pendingCount: 4 }), 'offline');
+});
+
+test('syncPillState: authNeeded beats failed beats connection — never "live" while a write is failed', () => {
+  assert.equal(syncPillState({ connected: true, failedCount: 1 }), 'failed');
+  assert.equal(syncPillState({ connected: true, failedCount: 1, authNeeded: true }), 'auth');
+  assert.equal(syncPillState({ connected: false, pendingCount: 3, failedCount: 2 }), 'failed');
+  assert.equal(syncPillState({}), 'offline');   // unknown/empty state must not read as healthy
+});
+
+// The pill sits right under the banner, so the two must never signal different things: each pill
+// state maps to the tone the banner uses for that state (css: #sync-pill[data-state] — live green,
+// syncing blue, offline/auth amber, failed red). Red is reserved for a write that FAILED.
+test('syncPillModel: every non-live state agrees with the banner shown beside it', () => {
+  const TONE = { live: '', syncing: 'blue', offline: 'amber', auth: 'amber', failed: 'red' };
+  const cases = [
+    { connected: true },
+    { connected: true, pendingCount: 2 },
+    { connected: false },
+    { connected: false, pendingCount: 3 },
+    { connected: true, failedCount: 1 },
+    { connected: false, failedCount: 2, pendingCount: 1 },
+    { connected: false, authNeeded: true },
+    { connected: true, authNeeded: true, failedCount: 1 },
+  ];
+  for (const c of cases) {
+    const pill = syncPillModel(c), banner = syncBannerModel(c, 'desk');
+    assert.equal(pill.state, syncPillState(c));
+    assert.equal(TONE[pill.state], banner.tone, `pill "${pill.state}" vs banner tone "${banner.tone}" for ${JSON.stringify(c)}`);
+    assert.equal(pill.state === 'live', banner.kind === 'hidden');
+  }
+});
+
+test('syncPillModel: the glyph names the actual problem — a sign-in or a failed save is not "no wifi"', () => {
+  assert.equal(syncPillModel({ connected: true }).icon, 'wifi');
+  assert.equal(syncPillModel({ connected: true, pendingCount: 1 }).icon, 'sync');
+  assert.equal(syncPillModel({ connected: false }).icon, 'wifi_off');
+  assert.equal(syncPillModel({ connected: false, authNeeded: true }).icon, 'lock');
+  assert.equal(syncPillModel({ connected: true, failedCount: 1 }).icon, 'error');
+});
+
+test('syncPillModel: short label for the pill, full sentence in the tooltip', () => {
+  assert.equal(syncPillModel({ connected: true }).text, 'Live');
+  assert.equal(syncPillModel({ connected: true, pendingCount: 2 }).text, 'Syncing · 2');
+  assert.equal(syncPillModel({ connected: false }).text, 'Offline');
+  const off = syncPillModel({ connected: false, pendingCount: 12 });
+  assert.equal(off.text, 'Offline · 12 queued');          // short enough to never crowd the nav tabs
+  assert.match(off.title, /12 changes queued/);
+  assert.match(syncPillModel({ connected: false, pendingCount: 1 }).title, /\b1 change queued\b/);
+  assert.equal(syncPillModel({ connected: true, failedCount: 3 }).text, '3 failed');
+  assert.match(syncPillModel({ connected: true, failedCount: 3 }).title, /Data Recovery/);
+  const auth = syncPillModel({ authNeeded: true, failedCount: 2, pendingCount: 5 });
+  assert.equal(auth.text, 'Sign in needed');               // sign-in outranks everything: it is the fix
+  assert.match(auth.title, /PIN/);
+});
+
+// The model only names a state; css paints it. A state with no rule would leave the pill an
+// unexplained neutral grey, and offline/sign-in must share the banner's amber while red stays
+// exclusive to a FAILED save.
+test('css colours every pill state the model can return — pill and dot — and keeps red for failed only', () => {
+  const css = readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  // selector → declaration block, for each comma-separated selector of every rule
+  const rules = new Map();
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const sel of m[1].split(',')) rules.set(sel.trim().replace(/\s+/g, ' '), m[2]);
+  }
+  const rule = (sel) => rules.get(sel) ?? null;
+  const states = ['live', 'syncing', 'offline', 'auth', 'failed'];
+  for (const s of states) {
+    assert.ok(rule(`#sync-pill[data-state="${s}"]`), `no pill colour rule for state "${s}"`);
+    assert.ok(rule(`#sync-pill[data-state="${s}"] #conn-dot`), `no dot colour rule for state "${s}"`);
+  }
+  assert.equal(rule('#sync-pill[data-state="offline"]'), rule('#sync-pill[data-state="auth"]'), 'offline and sign-in share one amber rule');
+  const red = /239,\s*68,\s*68/;
+  assert.match(rule('#sync-pill[data-state="failed"]'), red);
+  for (const s of states.filter(x => x !== 'failed')) assert.doesNotMatch(rule(`#sync-pill[data-state="${s}"]`), red, `"${s}" must not be red`);
 });

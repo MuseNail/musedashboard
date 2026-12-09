@@ -548,7 +548,6 @@ export function toggleTurnsApptStrip() {
 }
 function applyTurnsApptStripVisibility() {
   const strip = document.getElementById('turns-appts-strip'), btn = document.getElementById('turns-appts-toggle');
-  const panel = document.getElementById('panel-turns');
   const hide = !_turnsApptShow || !!turnsViewingHistory;
   if (strip) strip.classList.toggle('hidden', hide);
   if (btn) {
@@ -559,12 +558,8 @@ function applyTurnsApptStripVisibility() {
     btn.classList.toggle('border-surface-container-high', !_turnsApptShow);
   }
   if (!hide) renderTurnsApptStrip();
-  // Keep the strip anchored under the header (no page scroll) by shrinking the
-  // grid + side-panel scroll height to absorb the strip's height; only the grid
-  // scrolls. 206px is the header budget (166 header/toolbar + the 20px .app-frame
-  // top+bottom inset, v6.30 floating frame; was 186 before the frame + 210 before
-  // the color legend moved to the account menu); +12 is the strip's bottom margin (mb-3).
-  if (panel) { const extra = (!hide && strip) ? strip.offsetHeight + 12 : 0; panel.style.setProperty('--turns-offset', (206 + extra) + 'px'); }
+  // No height bookkeeping here: #panel-turns is a flex column (styles.css), so the board row below
+  // absorbs the strip's height on its own and only the grid / side lists scroll.
 }
 
 // ── Active-list show/hide (iPad side panel, per device) ───────────────────────

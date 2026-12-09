@@ -312,7 +312,7 @@ const FULL = `
 <h3>Symbols &amp; icons</h3>
 <table>
 <tr><th>Symbol</th><th>Where</th><th>Meaning &amp; what tapping it does</th></tr>
-<tr><td><code>↻</code> next to the version number</td><td>Top of the screen, on the version badge</td><td>An update is ready. <strong>Tap it</strong> to reload fresh (it signs the device out of the old cached files, clears the cache, and reloads so every file comes from the network). Tapping the version badge <em>any</em> time — with or without the <code>↻</code> — reopens <strong>What's new</strong>. If a screen ever looks stuck or stale, tapping here is the fix.</td></tr>
+<tr><td><code>↻</code> next to the version number</td><td>Top-right, on the account button</td><td>An update is ready. Tap the account button and choose <strong>Update to v…</strong> at the top of the menu (the bell lists it too). Updating clears the old cached files and reloads so every file comes fresh from the network — your data is untouched. With no <code>↻</code> the version is just a label; to reread the release notes, open the same menu and choose <strong>What's new</strong>.</td></tr>
 <tr><td>A small <strong>colored dot</strong></td><td>On every Queue, Turns, and Floor card, one per service</td><td>The service's status. The dot is a drawn circle (always the same size) so colors stay easy to compare. See the color table below.</td></tr>
 <tr><td>A <strong>number</strong> on the top-right of a card</td><td>Queue / Turns cards</td><td>That customer's <strong>turn number</strong> — their place in the rotation. Not a button.</td></tr>
 <tr><td>A small <strong>amber box</strong></td><td>Turns cards</td><td>This service counts as a <strong>half turn</strong> (a short/quick service) rather than a full turn, so rotation stays fair. Full turns show no box.</td></tr>
@@ -339,7 +339,7 @@ const FULL = `
 <h2>Header &amp; your account</h2>
 <ul>
 <li><strong>Your name (top-right)</strong> — tap it for your account menu: <strong>Clock in / out</strong>, <strong>App guide</strong> and <strong>Quick reference</strong> (this document and the short one, both printable to PDF), <strong>What's new</strong>, and <strong>Log out</strong>.</li>
-<li><strong>Version badge</strong> — shows the app version; doubles as the reload/What's-new button (see the symbols table for <code>↻</code>).</li>
+<li><strong>Version number</strong> — shown on the account button. When an update is ready it shows a <code>↻</code> and the account menu gains an <strong>Update</strong> row at the top (see the symbols table).</li>
 <li><strong>Search box</strong> — type a name or number to jump to a customer or a past ticket.</li>
 </ul>
 
@@ -432,7 +432,7 @@ const FULL = `
 <li>Everything syncs <strong>live</strong> across devices; a device that goes offline catches up when it reconnects.</li>
 <li>A ticket's price is <strong>always</strong> the live total (services + items×qty + fees − discount) — never a stale saved number.</li>
 <li><strong>Done</strong> means the work is finished but money hasn't been taken yet; <strong>Paid</strong> is the finalized sale.</li>
-<li>If anything looks stale or stuck, tap the version badge to reload.</li>
+<li>If anything looks stale or stuck, close and reopen the app (or refresh the browser tab). If a <code>↻</code> shows next to the version number, tap the account button and choose <strong>Update</strong>.</li>
 </ul>
 `;
 
@@ -447,7 +447,7 @@ const QUICK = `
 <h2>Header &amp; your account</h2>
 <ul>
 <li>Top-right shows who's signed in. <strong>Tap your name</strong> for your account menu: <strong>Clock in / out</strong>, the <strong>App guide</strong> and <strong>Quick reference</strong> (printable to PDF), <strong>What's new</strong>, and <strong>Log out</strong>.</li>
-<li>The <strong>version number</strong> is the update button: it shows a <code>↻</code> when a new version is available — tap it to reload fresh. Tapping it any time also reopens <strong>What's new</strong>. If a screen ever seems stuck, tap the version badge to reload.</li>
+<li>The <strong>version number</strong> is on the account button. It shows a <code>↻</code> when a new version is available — tap the button and choose <strong>Update</strong> at the top of the menu. <strong>What's new</strong> is in the same menu. If a screen ever seems stuck, close and reopen the app (or refresh the browser tab).</li>
 <li>The <strong>search</strong> box finds customers and past tickets fast.</li>
 </ul>
 
@@ -525,6 +525,6 @@ const QUICK = `
 <ul>
 <li>Everything syncs live across devices; if a device goes offline it catches up when it reconnects.</li>
 <li>A ticket's price is always the live total — services + items×qty + fees − discount.</li>
-<li>If anything looks stale or stuck, tap the version badge to reload.</li>
+<li>If anything looks stale or stuck, close and reopen the app (or refresh the browser tab). If a <code>↻</code> shows next to the version number, tap the account button and choose <strong>Update</strong>.</li>
 </ul>
 `;

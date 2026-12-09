@@ -200,21 +200,20 @@ tailwind.config = {
      SCREEN 4: DASHBOARD
 ═══════════════════════════════════════════════ -->
 <div id="screen-desk" class="screen flex-col bg-surface min-h-screen">
-  <!-- Liquid-Glass floating frame (v6.30): the whole dashboard floats inside one rounded glass
-       shell on the ambient canvas; #screen-desk is the inset backdrop, .app-frame is the frame
-       (header fixed at top, the content area scrolls inside). Modals live OUTSIDE this frame. -->
-  <div class="app-frame">
+  <!-- Liquid-Glass floating chrome (v6.31): the header is its OWN rounded glass bubble on the ambient
+       canvas (24px side inset), and the content has NO outer frame — toolbars and cards float straight
+       on the canvas below it. .app-frame is only the layout box that holds the scroll area. -->
 
   <!-- Loud offline / unsynced banner (safeguard #2) — filled by renderSyncBanner; .hidden when synced -->
   <div id="sync-banner" class="sync-banner hidden" role="status" aria-live="polite"></div>
 
-  <!-- Top bar: logo left, nav centered, sync+user right -->
-  <header id="dash-header" class="w-full bg-surface-container-lowest border-b border-surface-container-high sticky top-0 z-10 flex items-center gap-2" style="height:62px;padding:0 12px;min-width:0">
+  <!-- Top bar: logo left, nav centered, utilities + account + Check In right -->
+  <header id="dash-header" class="flex items-center gap-3">
     <!-- Logo -->
-    <img id="logo-desk" src="" alt="Muse" class="h-[60px] w-auto object-contain flex-shrink-0" style="border-radius:4px;" onerror="this.style.display='none'">
+    <img id="logo-desk" src="" alt="Muse" class="w-auto object-contain flex-shrink-0" onerror="this.style.display='none'">
     <!-- Nav — centered, takes remaining space -->
     <nav id="dash-nav" class="flex-1 flex items-center justify-center gap-1 overflow-x-auto no-scroll min-w-0" style="min-width:0;justify-content:safe center">
-      <button class="dash-tab active" id="nav-floor" onclick="showDashGroup('floor')">
+      <button class="dash-tab active" id="nav-floor" aria-current="page" onclick="showDashGroup('floor')">
         <span class="material-symbols-outlined" style="font-size:18px">swap_vert</span> <span>Floor</span>
       </button>
       <button class="dash-tab" id="nav-calendar" onclick="showDashPanel('calendar')">
@@ -230,28 +229,23 @@ tailwind.config = {
         <span class="material-symbols-outlined" style="font-size:18px">settings</span> <span>Settings</span>
       </button>
     </nav>
-    <!-- Right side: sync pills + actions — locked right -->
+    <!-- Right side: search · sync pill · bell · chat · customer screen · account · Check In — locked right -->
     <div class="flex items-center gap-1.5 flex-shrink-0">
-      <button onclick="headerCheckIn()" id="header-checkin-btn" title="Check in a walk-in" aria-label="Check in a walk-in" class="header-checkin-btn flex items-center gap-1.5 flex-shrink-0 rounded-full font-headline font-bold text-on-primary transition-colors" style="height:32px;padding:0 14px;background:var(--brand);font-size:13px">
-        <span class="material-symbols-outlined" style="font-size:18px">person_add</span><span class="header-checkin-lbl">Check In</span>
+      <button onclick="openGlobalSearch()" title="Search customers, tickets, gift cards (anything)" aria-label="Search" class="hdr-btn">
+        <span class="material-symbols-outlined">search</span>
       </button>
-      <button onclick="openGlobalSearch()" title="Search customers, tickets, gift cards (anything)" aria-label="Search"
-        class="flex items-center justify-center w-8 h-8 rounded-full hover:bg-surface-container transition-colors">
-        <span class="material-symbols-outlined text-on-surface-variant" style="font-size:20px">search</span>
+      <!-- data-state (live|syncing|offline|failed|auth) is set by updateSyncIndicator; css colours the pill
+           and its dot from it. Until the first state arrives it is a neutral glass pill (never green before we know). -->
+      <button type="button" id="sync-pill" class="select-none" onclick="forceSyncNow()" title="Tap to re-sync now">
+        <span class="sync-dot" id="conn-dot" aria-hidden="true"></span>
+        <span class="material-symbols-outlined" id="conn-ico" aria-hidden="true">sync</span>
+        <span id="conn-text">Connecting…</span>
       </button>
-      <div id="sync-pill" class="flex items-center gap-2 px-3 rounded-full bg-surface-container text-xs font-body text-on-surface-variant cursor-pointer hover:bg-surface-container-high transition-colors select-none" style="height:32px;min-width:72px"
-        onclick="forceSyncNow()" title="Live sync — tap to re-sync now">
-        <span class="sync-dot" id="conn-dot" style="background:#adb3b5"></span>
-        <span id="conn-text">Live</span>
-      </div>
-      <span id="app-version-badge" class="text-[10px] font-body text-outline-variant select-none" title="musedashboard"></span>
-      <!-- Popover for the clock notice / admin nudge (filled by timeclock.js). -->
-      <div id="clock-popover" class="hidden bg-surface-container-lowest border border-surface-container-high rounded-2xl shadow-xl p-4" style="position:fixed;z-index:62;width:264px"></div>
       <!-- Notification bell: one place for everything pending (failed writes, support, chat, overdue tasks, clock, update). -->
       <div id="notif-bell-wrap" style="position:relative">
-        <button onclick="toggleNotifPanel()" id="notif-bell-btn" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-haspopup="true" class="relative flex items-center justify-center w-11 h-11 rounded-full hover:bg-surface-container transition-colors">
-          <span class="material-symbols-outlined text-on-surface-variant" style="font-size:22px">notifications</span>
-          <span id="notif-bell-badge" aria-live="polite" class="hidden absolute flex items-center justify-center font-bold text-white" style="top:3px;right:3px;min-width:17px;height:17px;padding:0 4px;border-radius:9999px;background:var(--brand);font-size:10px;line-height:1">0</span>
+        <button onclick="toggleNotifPanel()" id="notif-bell-btn" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-haspopup="true" class="hdr-btn">
+          <span class="material-symbols-outlined">notifications</span>
+          <span id="notif-bell-badge" aria-live="polite" class="hidden hdr-badge" style="background:var(--brand)">0</span>
         </button>
         <div id="notif-panel" role="region" aria-label="Notifications">
           <div class="notif-head">
@@ -264,23 +258,34 @@ tailwind.config = {
           </div>
         </div>
       </div>
-      <button onclick="toggleChat()" id="chat-btn" title="Staff chat" class="relative flex items-center justify-center w-11 h-11 rounded-full hover:bg-surface-container transition-colors">
-        <span class="material-symbols-outlined text-on-surface-variant" style="font-size:22px">chat</span>
-        <span id="chat-badge" class="hidden absolute flex items-center justify-center font-bold text-white" style="top:3px;right:3px;min-width:17px;height:17px;padding:0 4px;border-radius:9999px;background:#d11a2a;font-size:10px;line-height:1">0</span>
+      <button onclick="toggleChat()" id="chat-btn" title="Staff chat" aria-label="Staff chat" class="hdr-btn">
+        <span class="material-symbols-outlined">chat</span>
+        <span id="chat-badge" class="hidden hdr-badge" style="background:#d11a2a">0</span>
       </button>
-      <button id="customer-screen-btn" onclick="goTo('screen-welcome')" title="Customer Screen" class="flex items-center justify-center w-8 h-8 rounded-full hover:bg-surface-container transition-colors">
-        <span class="material-symbols-outlined text-on-surface-variant" style="font-size:20px">tablet</span>
+      <button id="customer-screen-btn" onclick="goTo('screen-welcome')" title="Customer Screen" aria-label="Customer screen" class="hdr-btn">
+        <span class="material-symbols-outlined">tablet</span>
       </button>
-      <!-- User bubble: tap to open account menu (clock in/out + log out). -->
+      <!-- User chip: tap to open account menu (clock in/out + log out). -->
       <div style="position:relative">
-        <button onclick="toggleUserMenu()" id="logged-in-user-btn" title="Account"
-          class="relative flex items-center gap-2 px-2.5 rounded-full bg-surface-container hover:bg-surface-container-high transition-colors" style="height:32px">
-          <div id="logged-in-avatar" class="w-6 h-6 rounded-full bg-primary flex items-center justify-center text-on-primary text-xs font-headline font-bold flex-shrink-0">?</div>
-          <span id="logged-in-name" class="text-xs font-body font-semibold text-on-surface">Manager</span>
-          <span id="clock-btn-dot" class="hidden absolute" style="top:-2px;right:-2px;width:10px;height:10px;border-radius:9999px;border:2px solid var(--surface);background:#f59e0b"></span>
+        <button onclick="toggleUserMenu()" id="logged-in-user-btn" title="Account" aria-haspopup="true" aria-expanded="false" class="hdr-chip">
+          <div id="logged-in-avatar" class="hdr-chip-avatar">?</div>
+          <span class="hdr-chip-txt">
+            <span id="logged-in-name">Manager</span>
+            <!-- App version (text set by checkAppVersion). Always a plain label: the whole button opens the account menu.
+                 Update available: it shows "vX ↻" and pulses, and the menu's first row becomes "Update to vX". -->
+            <span id="app-version-badge" class="select-none"></span>
+          </span>
+          <span class="material-symbols-outlined hdr-chip-chev" aria-hidden="true">expand_more</span>
+          <span id="clock-btn-dot" class="hidden absolute" style="top:-3px;right:-3px;width:10px;height:10px;border-radius:9999px;border:2px solid var(--surface);background:#f59e0b"></span>
         </button>
         <!-- User menu dropdown -->
-        <div id="user-menu" class="hidden" style="position:absolute;right:0;top:40px;z-index:61;min-width:196px;background:var(--surface);border:1px solid var(--surface-container-high);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.16);overflow:hidden;padding:6px 0">
+        <div id="user-menu" class="hidden" style="position:absolute;right:0;top:calc(100% + 8px);z-index:61;min-width:196px;background:var(--surface);border:1px solid var(--surface-container-high);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.16);overflow:hidden;padding:6px 0">
+          <!-- Shown only while a newer version is live (checkAppVersion → setUpdateMenuRow). -->
+          <button id="user-menu-update" onclick="closeUserMenu();showUpdatePopup(updateAvailableVersion())" style="display:none;width:100%;border:none;text-align:left;cursor:pointer;border-radius:0;background:transparent" class="items-center gap-3 px-4 py-2.5 text-sm font-body font-semibold hover:bg-surface-container transition-colors">
+            <span class="material-symbols-outlined" style="font-size:18px">system_update</span>
+            <span id="user-menu-update-label">Update the app</span>
+          </button>
+          <div id="user-menu-update-divider" style="display:none;height:1px;background:var(--surface-container-high);margin:4px 0"></div>
           <!-- Tablet-only (≤1194px): Chat / Help / Customer screen collapse off the top bar into this menu. Hidden on desktop via #user-menu .tablet-only. -->
           <button onclick="toggleChat();closeUserMenu()" class="tablet-only w-full items-center gap-3 px-4 py-2.5 text-sm font-body font-semibold text-on-surface hover:bg-surface-container transition-colors" style="border:none;text-align:left;cursor:pointer;border-radius:0;background:transparent">
             <span class="material-symbols-outlined" style="font-size:18px">chat</span>
@@ -332,21 +337,30 @@ tailwind.config = {
           </button>
         </div>
       </div>
+      <button onclick="headerCheckIn()" id="header-checkin-btn" title="Check in a walk-in" aria-label="Check in a walk-in" class="header-checkin-btn">
+        <span class="material-symbols-outlined">add</span><span class="header-checkin-lbl">Check In</span>
+      </button>
     </div>
   </header>
+
+  <!-- Popover for the clock notice / admin nudge (filled + positioned by timeclock.js). It sits OUTSIDE the
+       header on purpose: the header is its own stacking layer, and this popover must stay above everything. -->
+  <div id="clock-popover" class="hidden bg-surface-container-lowest border border-surface-container-high rounded-2xl shadow-xl p-4" style="position:fixed;z-index:62;width:264px"></div>
+
+  <!-- Content area — a chrome-less layout box (v6.31): no border/background, it only holds the scroller. -->
+  <div class="app-frame">
 
   <!-- Sub-view switcher for grouped tabs (Floor: Turns|Floor Plan|Queue · Transactions|Gift Cards ·
        Reports|Payroll · Settings→Customers back-nav). Rendered by main.js renderDashSubnav(). -->
   <div id="dash-subnav" class="hidden"></div>
 
-  <!-- Main content (full width, no sidebar). Under the v6.30 floating frame this is the
-       scroll area: .app-frame > .flex-grow gets overflow-y:auto, so panel .dash-head bars
-       stick to the top of THIS scroller (top:0), not the page viewport. -->
-  <div class="flex-grow no-scroll p-4">
+  <!-- Main content (full width, no sidebar). This is the shared scroll area (css: .app-frame > .flex-grow,
+       which also sets its padding). Most panels fill it exactly and scroll an inner box instead. -->
+  <div class="flex-grow no-scroll">
 
       <!-- ── FLOOR PLAN PANEL ── -->
       <div class="dash-panel" id="panel-floorplan">
-        <!-- NL6: same sticky dash-head + top-aligned switcher as Queue/Turns so it sits in one place on all 3 -->
+        <!-- NL6: same dash-head + top-aligned switcher as Queue/Turns so it sits in one place on all 3 -->
         <div class="dash-head flex items-start gap-2 flex-wrap">
           <span class="subnav-slot" id="subnav-slot-floorplan" style="flex:0 1 auto"></span>
           <div id="floorplan-tray" class="flex-1 min-w-0"></div>
@@ -769,7 +783,7 @@ tailwind.config = {
 
       <!-- ── TURNS PANEL ── -->
       <div class="dash-panel active" id="panel-turns">
-        <!-- NL6: sticky dash-head + top-aligned switcher, matching Floor/Queue -->
+        <!-- NL6: dash-head + top-aligned switcher, matching Floor/Queue -->
         <div class="dash-head flex items-start justify-between gap-3 flex-wrap">
           <div class="flex items-start gap-3 flex-wrap">
             <!-- View switcher (Turns | Floor Plan | Queue) — far left, consistent across the three tabs -->
@@ -858,18 +872,20 @@ tailwind.config = {
 
         <!-- Slot color + turn-badge legend moved to the account menu → "Color key" (opens #color-key-modal) -->
 
-        <!-- Two column layout — left scrolls, right sticks -->
-        <div class="flex gap-3" style="align-items:flex-start;min-height:400px">
+        <!-- Two column layout. The panel owns its height (css: #panel-turns), so this row takes whatever is
+             left under the toolbar/strip and each side scrolls in its own box — no viewport-offset maths. -->
+        <div id="turns-board-row" class="flex gap-3">
           <!-- Left: grid -->
-          <div class="flex-grow overflow-y-auto overflow-x-hidden" style="scrollbar-width:thin;max-height:calc(100vh - var(--turns-offset, 186px))" id="turns-tech-grid"></div>
+          <div class="flex-grow overflow-y-auto overflow-x-hidden" style="scrollbar-width:thin" id="turns-tech-grid"></div>
           <!-- Drag to resize the waiting/active panel (width persists per device) -->
           <div id="turns-split-handle" title="Drag to resize" class="flex-shrink-0 self-stretch flex items-center justify-center cursor-col-resize group" style="width:14px;touch-action:none;-webkit-user-select:none;user-select:none">
             <div class="rounded-full bg-surface-container-high group-hover:bg-primary transition-colors" style="width:4px;height:52px"></div>
           </div>
-          <!-- Right: waiting + active side by side, sticky, narrower -->
-          <div id="turns-side-panel" class="flex-shrink-0 flex gap-2" style="position:sticky;top:0;width:380px;max-height:calc(100vh - var(--turns-offset, 186px))">
+          <!-- Right: waiting + active side by side, narrower. (Keep the literal "width:380px" — the tablet
+               width rules in styles.css select on it.) -->
+          <div id="turns-side-panel" class="flex-shrink-0 flex gap-2" style="width:380px">
             <!-- Waiting -->
-            <div class="flex flex-col overflow-hidden rounded-xl border" style="flex:1;border-left:3px solid #d4860a;max-height:calc(100vh - var(--turns-offset, 186px))">
+            <div class="flex flex-col overflow-hidden rounded-xl border" style="flex:1;border-left:3px solid #d4860a">
               <div class="px-2 py-1.5 border-b border-surface-container-high flex items-center justify-between flex-shrink-0" style="background:rgba(255,224,178,0.3)">
                 <span class="text-[11px] font-headline font-bold uppercase tracking-widest" style="color:#a05000">Waiting</span>
                 <span class="text-[10px] font-body text-on-surface-variant" id="turns-waiting-label">0</span>
@@ -877,7 +893,7 @@ tailwind.config = {
               <div id="turns-waiting-list" class="overflow-y-auto bg-surface-container-lowest" style="scrollbar-width:auto;flex:1"></div>
             </div>
             <!-- Active -->
-            <div id="turns-active-col" class="flex flex-col overflow-hidden rounded-xl border" style="flex:1;border-left:3px solid #2a7a4f;max-height:calc(100vh - var(--turns-offset, 186px))">
+            <div id="turns-active-col" class="flex flex-col overflow-hidden rounded-xl border" style="flex:1;border-left:3px solid #2a7a4f">
               <div class="px-2 py-1.5 border-b border-surface-container-high flex items-center justify-between flex-shrink-0" style="background:rgba(200,230,197,0.3)">
                 <span class="text-[11px] font-headline font-bold uppercase tracking-widest" style="color:#1b5e20">Active</span>
                 <span class="text-[10px] font-body text-on-surface-variant" id="turns-active-label">0</span>
@@ -949,8 +965,8 @@ tailwind.config = {
           </div>
         </div>
 
-        <!-- Calendar + Tasks side-by-side layout -->
-        <div class="flex gap-3" style="height:calc(100vh - 200px)">
+        <!-- Calendar + Tasks side-by-side layout. Height comes from the panel's flex column (css: #panel-calendar). -->
+        <div id="cal-body-row" class="flex gap-3">
           <!-- Calendar grid -->
           <div id="cal-container" class="flex-1 relative overflow-hidden rounded-xl border border-surface-container-high flex flex-col" onwheel="calHandleWheel(event)" ontouchstart="calTouchStart(event)" ontouchmove="calTouchMove(event)">
             <!-- Loading / auth state -->
