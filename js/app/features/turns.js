@@ -259,6 +259,17 @@ export function _dropHolders(ids, holdsFn) {
   const kept = (ids || []).filter(id => !holdsFn(id));
   return kept.length ? kept : (ids || []);
 }
+// Who the "Next" badge names: the Available/Assigned tech with the fewest turns; a tie goes to the higher row
+// (strictly-fewer scan top-down); techs holding a still-waiting customer are skipped unless that would leave
+// nobody. The ONE source for the Turns board badge, and what the "Assign to" button follows for regular
+// services. floorplan.js keeps an identical text copy (off-limits) — test/turn-assign-follows-next.test.js
+// pins that the two never drift.
+export function nextUpTechId(order = getActiveTurnsOrder()) {
+  const avail = _dropHolders((order || []).filter(sid => { const l = getTechStatusColor(sid).label; return l === 'Available' || l === 'Assigned'; }), techHasPendingAssignment);
+  let nextId = null, fewest = Infinity;
+  for (const sid of avail) { const tt = getTechTurns(sid).total; if (tt < fewest) { fewest = tt; nextId = sid; } }
+  return nextId;
+}
 
 export function getTechStatusColor(staffId) {
   if (cfg().turns_off.includes(staffId))   return { bg: '#f3f4f6', text: '#9ca3af', label: 'Off' };
@@ -312,9 +323,11 @@ export function suggestTechForService(serviceId) {
 }
 // ── Coordinated per-customer suggestions (one tech per service) ───────────────
 // Preference ranking for regular services — most preferred (largest) first. The
-// most-preferred service is handed to the next-up (fewest-turns) tech. Wax / add-on
-// are bonus: assigned first to the limited techs who can do them, and those techs
-// are kept off regular work when a generalist can take it instead.
+// most-preferred service is handed to the next-up (fewest-turns) tech, so for a regular service the
+// button names whoever the "Next" badge names. Wax / add-on are bonus: handed out FIRST, to the free tech
+// who can do them with the fewest turns → fewest add-ons (v5.81). Since 2026-12-10 regular work is pure
+// rotation — wax-capable techs are no longer kept off it (that reserve starved them of turns while the
+// badge kept pointing at them).
 const SERVICE_PREF_ORDER = ['fullset','fill','dip','manicure','pedicure','polishchange','kidpedicure'];
 const servicePrefRank = id => { const i = SERVICE_PREF_ORDER.indexOf(id); return i === -1 ? SERVICE_PREF_ORDER.length : i; };
 // A limited bonus tech = a RESTRICTED menu that includes a bonus service (the
@@ -344,11 +357,11 @@ export function nudgeDecision(prefId, need, { canDo, isBonusSvc, isLimitedBonus,
   return { techId: prefId, serviceId: byPref(doable)[0] };
 }
 
-// For ONE customer: suggest a DIFFERENT tech for each still-waiting, unassigned
-// service. Bonus services route to the specialists first; regular services then go
-// out in preference order, the most-preferred to the fewest-turns tech, preferring
-// generalists so the specialists stay free for bonus work. No tech is reused within
-// the customer. Returns { serviceId: { techId, techName } }.
+// For ONE customer: suggest a DIFFERENT tech for each still-waiting, unassigned service. A ★ preferred
+// tech (if eligible right now) gets one service first, flagged `requested`; bonus services then go out
+// by fewest turns → fewest add-ons → order; regular services follow in preference order, each to the
+// fewest-turns tech — the tech nextUpTechId() names. No tech is reused within the customer.
+// Returns { serviceId: { techId, techName, requested? } }.
 export function suggestTechsForEntry(entry) {
   const out = {};
   if (!entry) return out;
@@ -365,24 +378,17 @@ export function suggestTechsForEntry(entry) {
     techHasPendingAssignment);
   const used = new Set();
   const canDo = (id, sid) => _techDoesService(staffById(id), sid);
-  // kind 'bonus' = pure fairness rotation (fewest turns → fewest bonus → order). kind 'regular'
-  // keeps generalists (empty menu) floated to the front so the limited-menu techs stay free.
-  const pick = (sid, kind) => {
+  // Regular: fewest turns → rotation order (exactly the "Next" badge). Bonus: fewest turns → fewest add-ons → order.
+  const pick = (sid, bonus) => {
     const cands = eligibleBase.filter(id => !used.has(id) && canDo(id, sid));
     if (!cands.length) return null;
     cands.sort((a, b) => {
       const ta = getTechTurns(a), tb = getTechTurns(b);
-      if (kind === 'regular') {
-        const la = isLimitedBonusTech(a) ? 1 : 0, lb = isLimitedBonusTech(b) ? 1 : 0;
-        if (la !== lb) return la - lb;   // generalist first
-        return ta.total - tb.total || order.indexOf(a) - order.indexOf(b);
-      }
-      // bonus: fewest turns → fewest bonus → order
-      return ta.total - tb.total || ta.bonus - tb.bonus || order.indexOf(a) - order.indexOf(b);
+      return ta.total - tb.total || (bonus ? ta.bonus - tb.bonus : 0) || order.indexOf(a) - order.indexOf(b);
     });
     return cands[0];
   };
-  const assign = (sid, kind) => { const id = pick(sid, kind); if (id) { used.add(id); out[sid] = { techId: id, techName: staffById(id)?.name || '?' }; } };
+  const assign = (sid, bonus) => { const id = pick(sid, bonus); if (id) { used.add(id); out[sid] = { techId: id, techName: staffById(id)?.name || '?' }; } };
   // W2-4 nudge: if this customer has an explicit preferred tech who is ELIGIBLE right now, hand them
   // one of the customer's needed services first; the fairness passes below fill the rest. Only reorders
   // suggestions — turn counts are untouched, and an ineligible preferred tech silently falls back.
@@ -395,12 +401,12 @@ export function suggestTechsForEntry(entry) {
       isLimitedBonus: isLimitedBonusTech(prefId),
       prefRank: servicePrefRank,
     });
-    if (nd) { used.add(nd.techId); out[nd.serviceId] = { techId: nd.techId, techName: staffById(nd.techId)?.name || '?' }; needList = needList.filter(s => s !== nd.serviceId); }
+    if (nd) { used.add(nd.techId); out[nd.serviceId] = { techId: nd.techId, techName: staffById(nd.techId)?.name || '?', requested: true }; needList = needList.filter(s => s !== nd.serviceId); }
   }
-  needList.filter(sid => isAlwaysBonusService(sid)).forEach(sid => assign(sid, 'bonus'));
+  needList.filter(sid => isAlwaysBonusService(sid)).forEach(sid => assign(sid, true));
   needList.filter(sid => !isAlwaysBonusService(sid))
     .sort((a, b) => servicePrefRank(a) - servicePrefRank(b))
-    .forEach(sid => assign(sid, 'regular'));
+    .forEach(sid => assign(sid, false));
   return out;
 }
 
@@ -430,12 +436,16 @@ export function acceptSuggestion(entryId, serviceId) {
   dispatch('queue.upsert', { entry });
   showGroupAssignModal(String(entryId));
 }
-function acceptBtnHtml(entryId, serviceId, techName) {
+function acceptBtnHtml(entryId, serviceId, techName, requested) {
   // onpointerdown stop: otherwise the card's drag engine arms pendingEntry on this tap,
   // then hijacks the first scroll gesture inside the modal we open (freezes scrolling).
   // pointer-events:auto: the card body is pointer-events:none so the whole card is one drag/tap target.
   const who = escHtml(techName);
-  return ` <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();acceptSuggestion('${entryId}','${serviceId}')" style="pointer-events:auto" class="turns-assign-btn">Assign to ${who}</button>`;
+  // A ★ preferred-technician pick says so: the gold star sits BEFORE the name (the button truncates from the right),
+  // and iPad has no hover, so the meaning is also in the spoken label.
+  const label = requested ? `Assign to <span class="turns-assign-star" aria-hidden="true">★</span> ${who}` : `Assign to ${who}`;
+  const a11y = requested ? ` title="Preferred technician" aria-label="Assign to ${who}, preferred technician"` : '';
+  return ` <button type="button"${a11y} onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();acceptSuggestion('${entryId}','${serviceId}')" style="pointer-events:auto" class="turns-assign-btn">${label}</button>`;
 }
 
 // ── Technician cell: status palette, initials, 2×2 counter square ─────────────
@@ -869,16 +879,9 @@ export function renderTurnsTechGrid() {
   const _nowMs = Date.now(), _upcoming = turnsUpcomingAppts();
   const nextApptFor = id => _upcoming.filter(a => a.techStaffId === id).sort((a,b) => a.startMs - b.startMs)[0] || null;
 
-  // Who gets the next walk-in: the AVAILABLE tech with the fewest turns; a tie goes to whoever
-  // is higher in the turn order (scan top-down, replace only on strictly fewer turns). Flagged
-  // in place — the row order itself never changes.
-  // Candidates = Available, minus techs holding a still-waiting customer (fallback to all Available if that empties it).
-  const _availForNext = _dropHolders(order.filter(sid => { const l = getTechStatusColor(sid).label; return l === 'Available' || l === 'Assigned'; }), techHasPendingAssignment);
-  let nextUpId = null, _nextUpTurns = Infinity;
-  for (const sid of _availForNext) {
-    const tt = getTechTurns(sid).total;
-    if (tt < _nextUpTurns) { _nextUpTurns = tt; nextUpId = sid; }
-  }
+  // Who gets the next walk-in (see nextUpTechId — it is also who the "Assign to" button names for regular
+  // services). Flagged in place — the row order itself never changes.
+  const nextUpId = nextUpTechId(order);
 
   // Dynamic turn-card height: roomier when few techs, denser when many fit on screen
   // (≤5 → 76px, 6–7 → 66px, 8+ → 56px) so a busy day shows more techs without scrolling.
@@ -1028,7 +1031,7 @@ export function renderTurnsQueue() {
         <span class="min-w-0 flex-1 truncate">
           ${hideSvc ? '' : `<span class="font-semibold text-on-surface">${escHtml(s ? s.label : sid)}</span>`}
         </span>
-        <span class="text-[9px] font-bold px-1 rounded-full flex-shrink-0" style="background:${_lsW.pill.bg};color:${_lsW.pill.fg}">${_lsW.pill.label}</span>${sug ? acceptBtnHtml(e.id, sid, sug.techName) : ''}
+        <span class="text-[9px] font-bold px-1 rounded-full flex-shrink-0" style="background:${_lsW.pill.bg};color:${_lsW.pill.fg}">${_lsW.pill.label}</span>${sug ? acceptBtnHtml(e.id, sid, sug.techName, sug.requested) : ''}
       </div>`; };
     let serviceContent;
     if (assignments.length > 0) {
@@ -1043,7 +1046,7 @@ export function renderTurnsQueue() {
         const arrow = hideSvc ? '' : '→ ';
         let techHtml = '', accept = '';
         if (tech) { if (!hideTech) techHtml = `<span class="text-on-surface-variant">${arrow}${escHtml(tech.name)}</span>`; }
-        else if (es[a.serviceId]) { accept = acceptBtnHtml(e.id, a.serviceId, es[a.serviceId].techName); }
+        else if (es[a.serviceId]) { accept = acceptBtnHtml(e.id, a.serviceId, es[a.serviceId].techName, es[a.serviceId].requested); }
         const rowStyle = `border-left:${hot ? 3 : 2}px solid ${ls.bar};padding-left:4px;${ls.tint ? `background:${ls.tint};` : ''}${ls.rowOpacity < 1 ? `opacity:${ls.rowOpacity};` : ''}`;
         return `<div class="flex flex-wrap items-center gap-1 text-[10px] leading-tight rounded-r mt-0.5" style="${rowStyle}">
           <span style="display:inline-block;width:.8em;height:.8em;border-radius:50%;box-sizing:border-box;flex-shrink:0;${ls.dot}"></span>
