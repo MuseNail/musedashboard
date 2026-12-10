@@ -1,6 +1,6 @@
-# R1 — Barlow, app-wide (plan v2 — NOT built; awaiting owner sign-off)
+# R1 — Barlow, app-wide (plan v2 — BUILT in v6.35; see "As built" at the end)
 
-Status: plan only. No Barlow code exists. v1 was reviewed by three read-only reviewers (technical, visual/data,
+Status: built and reviewed (commits d9f8f92, eff2f56 + release commit). The text below is the signed-off plan; deviations are listed under "As built". v1 was reviewed by three read-only reviewers (technical, visual/data,
 rollout/offline); this v2 applies their findings (triage at the bottom). Owner approved "Barlow app-wide, own
 release" earlier (`docs/turns-overhaul/CHECKLIST.md` N4/S18) and said "start on Barlow" on 2026-12-09.
 
@@ -110,3 +110,17 @@ cache-first fonts branch · unhinted (iPad UA) files + SHA-256 + `tnum` check ·
 Tailwind config both keys · weights 300 added for the 4 kiosk inputs · rollback procedure · Turns re-measure list ·
 `.gitattributes`, `serve.ps1` MIME, offline test server. Rejected/neutral: "O3 wordmark" dropped (logo image, text only a
 fallback); `font-light`→400 replaced by loading 300; non-tabular money columns are unchanged vs today (all fonts proportional).
+
+## 9. As built (differences from the plan above)
+- **Owner decisions:** D1 = B (104%), D2 = self-host. D3 (iPadOS version) still open; D4 = price menu untouched.
+- **18 files / 181 KB** (weights 300–800 × latin, latin-ext, vietnamese; unhinted iPad-UA set), not 15 / 151 KB — weight 300 was added for the
+  four light kiosk/queue inputs. Precached: fonts.css + latin + vietnamese (12 files ≈ 123 KB).
+- **The `--font-sans` variables live in `css/styles.css`** (not fonts.css) so a missing/blocked fonts.css degrades to system sans, never the
+  browser's serif; fonts.css is pure `@font-face`. The 7 legacy `var(--font-body|headline)` uses in styles.css were renamed to `--font-sans`.
+- **Service worker:** cache-first for `/fonts/`, only for responses whose content-type is a font. Same-name font refresh is unsafe — the README says
+  to use a new filename.
+- **Tests:** test/fonts.test.js (16) + test/sw-fonts.test.js (9; fake caches/fetch — the in-app browser pane cannot register a real service worker).
+- **Verified in Chromium only** (Turns default + Large, "10.5t", Sales, Assign & Price, kiosk welcome/check-in, Vietnamese name, zero clipped text,
+  fewer truncated names than today). **Still owed: the real iPad pass** (WebKit, `size-adjust`, PWA update flow).
+- **Not done on purpose:** tabular-nums on Sales amounts (proportional digits, same as today), weight tone-downs (judge on the iPad), preload of 500/800.
+- **Known unrelated flake:** test/turns-cards.test.js "badge kind classes" fails for ~40 min after local midnight (fixture clamps times to start-of-day).

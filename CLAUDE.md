@@ -167,6 +167,7 @@ No server-side logic in the front end, no dynamic routes, no build artifacts —
 | Settings panel | `js/app/features/settings.js` |
 | Muse Staff tech app | `js/app/staff.js` + `staff.html` |
 | Styles | `css/styles.css` |
+| Fonts (Barlow, self-hosted: `@font-face`, the woff2 files, how to refresh them) | `css/fonts.css` + `fonts/` (see `fonts/README.md`); the `--font-sans` variable lives in `css/styles.css` — use it, never name a font family in a rule |
 | HTML structure (dashboard / staff) | `index.html` / `staff.html` |
 | Cloudflare Worker + Durable Object (proxy, R2, DO, KV, R2-snapshot backups, Push) | `cloudflare/worker.js` |
 
