@@ -34,10 +34,10 @@ Two designed rules made the button disagree with the badge:
 1. `js/app/features/turns.js`
    - `suggestTechsForEntry`: `pick(sid, kind)` → `pick(sid, bonus)`; regular candidates sort `total` → `order.indexOf`; bonus keeps
      `total` → `bonus` → order. `isLimitedBonusTech` stays (the ★ nudge uses it).
-   - Nudge result gets `requested: true`. Every consumer ignores extra fields (queue.js reads `techId`/`techName` only).
+   - Nudge result gets `preferred: true`. Every consumer ignores extra fields (queue.js reads `techId`/`techName` only).
    - New `export function nextUpTechId(order = getActiveTurnsOrder())` = the badge formula; `renderTurns` calls it (single source).
-   - `acceptBtnHtml(entryId, serviceId, techName, requested)`; both call sites (turns.js ~1031 unassigned row, ~1046 assigned-row-without-tech)
-     pass `sug.requested`. Name stays HTML-escaped.
+   - `acceptBtnHtml(entryId, serviceId, techName, preferred)`; both call sites (turns.js ~1031 unassigned row, ~1046 assigned-row-without-tech)
+     pass `sug.preferred`. Name stays HTML-escaped.
    - Fix stale comments (header of "Coordinated per-customer suggestions", `SERVICE_PREF_ORDER` note, the `pick` comments).
 2. `js/app/features/guide.js:373`: replace the parenthetical "(it can be different from the Next mark)" with the real rule; KEEP the
    literal `assigns that technician and opens the Assign &amp; Price window` (pinned by test/turns-cards.test.js:406).
@@ -55,12 +55,12 @@ customers loaded with `hydrate(...)` because `preferredTechIdFor` memoizes on `s
   single-service, non-★ customer whose service the Next tech can do, suggestion === rendered Next badge (parsed from the rendered
   grid, `turns-next-row`) === `nextUpTechId()`.
 - T3 skills gate: Next tech can't do it → next eligible by turns (and that tech is not the badge).
-- T4 ★: eligible preferred tech → `requested:true`, others follow rotation; preferred busy/off/break/holder/deactivated/can't-do →
+- T4 ★: eligible preferred tech → `preferred:true`, others follow rotation; preferred busy/off/break/holder/deactivated/can't-do →
   silent fallback, no flag; ALL techs holders + ★ tech → fallback pool still honours ★; ★ wax-capable tech on [pedicure, wax] gets the
   WAX, pedicure follows rotation (pins the existing quirk).
 - T5 bonus unchanged + **T5b wax tie**: Annie (Next) 2 wax, Cindy/Kat 0 wax, equal turns → wax button names Kat, badge still Annie.
 - T6 multi-service: different tech per service, never repeated; **T6b** [pedicure, wax] mixed ticket result pinned.
-- T7 render: plain button `Assign to X`; requested = gold ★ before name + title + aria-label; `<` in a name escaped; both call sites.
+- T7 render: plain button `Assign to X`; preferred = gold ★ before name + title + aria-label; `<` in a name escaped; both call sites.
 - T8 two waiting customers both show the Next tech until one is tapped (pinned as intended).
 - T9 source tripwire: floorplan.js keeps the identical next-up formula lines.
 - Existing suites stay green; `turns-cards` "badge kind classes" is a known after-midnight fixture flake.
