@@ -1,6 +1,6 @@
 # Turns-board overhaul — the checklist (the contract)
 
-Status: **DRAFT for owner sign-off. No Turns-board code is written until this is approved.**
+Status: **v2 — rewritten after three adversarial plan reviews (93 findings; triage in `REVIEW-TRIAGE.md`). DRAFT for owner sign-off: five answers needed (section 3). No Turns-board code is written until this is approved.**
 Sources: `inventory-gemini-design.md` (368 rows, `G-001…G-368`) and `inventory-live-screen.md` (367 rows, `L-001…L-367`), both in this folder.
 
 **How this file is used.** Every inventory row belongs to exactly one line of the coverage map (section 4). A slice is "done" only when every line it owns is ticked with proof (screenshot, test, or a recorded click-through). Anything not built is either marked DROP here with a reason, or deferred by the owner in writing. Nothing is silently skipped.
@@ -29,38 +29,104 @@ Plain English: this is the shopping list for the rebuild. The two big lists say 
 | S14 | **Avatar = status indicator (new, owner changed it in the design):** instead of a black circle, the whole icon is tinted by status — e.g. Available = light-green fill with a dark-green outline. Applies to the initials avatar; a photo keeps the photo and gets the dark status-colour outline (a photo cannot be tinted). The status word under it stays, so colour is never the only cue. Replaces Gemini's black-avatar + coloured-ring (G-074–G-081). (owner, 3rd round) |
 | — | Floor Plan untouched. Up to 15 technicians. Barlow font is its own step. v6.33 (station-replace confirm) rides with the first Turns release. |
 
-## 2. Build slices (each a shippable release; one at a time)
+## 2. Release plan and build slices (v2 — rewritten after the three plan reviews)
 
-| Slice | What | Why this order |
+**Rules for every release:** built and verified slice by slice, but released only in the three drops below, after closing time (never mid-service); version trio bumped together and all three files committed; a "What's New" entry; Color key and in-app Guide updated in the same release as any colour change; every new JS/CSS file added to `sw.js` precache in the same commit; **rollback = a revert commit shipped under a NEW, higher version number** (never reuse a number: devices on the bad build would get no update prompt). Turns commits stay separate from the version-bump commit and from v6.33.
+
+| Release | Contents | Visible change? |
 |---|---|---|
-| 0 | Safety net: an automated "selector contract" test (fails if any id/class listed in the live inventory's selector contract disappears) + a 15-technician preview fixture. Barlow font as its own step. | The live screen has no test for markup, CSS or drag (L-366). Build the net before changing it. |
-| 1 | **Right sidebar → one column, three sections** (Waiting · In Service · Done & Awaiting Price) + Floor Total + resize handle. | What the owner asked about first. Contained (own panel). |
-| 2 | Technician cell + counters + status colours (S3). | Self-contained left column; drag targets unaffected. |
-| 3 | Turn cards (full-fill states, tags, geometry), skipped / "+" slots, links and party markers. | The densest part; drag-and-drop lives here — HIGH risk. |
-| 4 | Toolbar: **Display** popover, **⋯** overflow, Next-up strip, Queue count badge. Retires the iPad More menu. | Needs the settled card/sidebar look first. |
-| 5 | iPad pass (S6) + hover-spotlight (desktop) + tooltip replacements. | Verified on the finished layout. |
+| **R0** | v6.33 (station-replace confirm) + the **safety net** (slice 0 below) | none on the Turns board |
+| **R1** | **Barlow font**, app-wide, own release (see N4) | lettering only |
+| **R2 "the board"** | Slices 1 → 3b: sidebar, technician cell + counters, turn cards, past-day view. One release so the live board is never half old / half new. | the big one |
+| **R3 "toolbar + iPad"** | Slices 4 → 5: Display popover, ⋯, Next-up strip, Queue badge, retire the iPad More menu, iPad pass | toolbar + iPad |
 
-Every slice: side-by-side screenshots against Gemini's at 1440×900, 1194×834 (iPad landscape) and 834×1194 (iPad portrait), with 15 technicians; click-through of every HIGH-risk live row the slice touches; full test suite; three review-only agents + senior pass; owner approval before any push.
+### Slice 0 — safety net (no visual change)
+1. **Contract test v2** (static scan of `index.html`, `turns.js`, `styles.css`): a `required[]` list (FROZEN: window handler names, `data-entry-id` / `data-tech-id`, the exact drag selector, `.turns-col-resizer` rule shared with Floor Plan, `[data-checkin-ts]`, list/grid host ids, exports used by Floor Plan / Settings / Reports / tests) and a `retired[]` list (each entry names the slice that retires it; test asserts nothing references it). Assertions go beyond "id exists": the drag selector in `turns.js` (3 places) equals the CSS touch-action / no-select / compact-padding selectors; no CSS `display:none !important` rule targets a required id; no un-prefixed edits to `.dash-head`, `.subnav-*`, `.btn-*`, `.dash-panel`.
+2. **Release hygiene tests:** version trio equal; every `js/app/**/*.js` and `css/*.css` present in `sw.js` PRECACHE (the four existing misses listed and fixed); export-name uniqueness across feature modules; every inline handler name resolves to a window-glued export.
+3. **Golden numbers** captured from today's code and compared after every slice: `getTechTurns` per fixture tech at ≤1194 and >1194, for 0/1/2/3 dedicated add-ons, count-on-assign on/off, skips, comps, `~N`, `?`, half turns.
+4. **Verbatim, tested extractions (pure moves, no behaviour change):** drop resolution out of `endDrag` (reorder / assign / move / none), `techBilledToday`, the sidebar membership predicates. *(Reviewer C also asked for a full view-model rewrite; rejected — too big a change on money-adjacent code for a "visual only" project. Targeted extraction only.)*
+5. **Null-safety:** `renderTurnsQueue` and each region of `renderTurns` (grid, side lists, strip, popover state) guarded individually with try/catch + the existing error reporter; no layout measuring during render; no new top-level DOM access in `turns.js` that is not null-safe (eight test files import it).
+6. **Fixtures — off the wire:** A = Gemini's sample board expressed in Muse's data model (so side-by-side is fair), B = a 15-technician stress board (one technician with 10+ turns and a 10.5 total, a party of 3, a split ticket, a reminder at 29 min and one late, an Off technician holding a customer, long names, a nameless staff record and a null photo). They live under `test/fixtures/`, are NOT in `js/app/`, NOT in precache, and are loaded **only** with `hydrate()` in the localhost preview or by Node tests — never `dispatch`, never on the production origin (the app auto-connects to the live server).
+7. **Baselines:** "before" screenshots of v6.33 for both fixtures at 1440×900, 1194×834, 834×1194; today's visible-row count at 15 technicians; confirm or refute the suspected iPad-portrait bug where the turn badge becomes 130 px wide at ≤1024 px (`styles.css:191-194`).
+8. **Variables defined once, with today's values:** `--turns-card-w`, `--turns-card-h`, text-scale variables; colour tokens defined on `:root` (not `#panel-turns`, so the drag clone on `<body>` gets them).
 
-## 3. Needs your call (everything else defaults to "Muse's current behaviour")
+### Slice 1 — sidebar (one column, three sections)
+- Keep `#turns-waiting-list` and `#turns-active-list` as the two list hosts (so every drag/touch/CSS selector keeps matching); In Service and Done & Awaiting Price are children of the active host. One shared class on all hosts for future selectors. Membership = today's `renderTurnsQueue` predicates verbatim (a ticket can legitimately be in Waiting AND In Service); "complete first" ordering written into the spec.
+- Pinned section headers with count pills; guaranteed minimum height per section so the pay list is always visible (see N2). Wording: "N waiting", "N in service", "N to pay".
+- **Services billed today** bar: computed from assignments of ALL rostered technicians (not from rendered rows), same helper as the technician cell, `.turns-billed` on the whole bar, renders '' (not just CSS-hidden) when Totals is off, no `$` in any `title` / `aria-label`, hidden on a past day.
+- Width via CSS variable on `#panel-turns` (`--turns-side-w`), default 300 px, range 240–460, saved key unchanged and **clamped on read** (a saved 560 → 460); the three `style*="width:380px"` rules deleted in the same commit; thicker invisible hit area on the handle.
+- **Same commit** retires the iPad "Active list" hide: `applyTurnsHideActive`, `toggleTurnsActive`, `tmore-active-state`, the More-menu row, and CSS 273-277 (a stored `muse_turns_hide_active='1'` is then ignored AND has no code left to act on it).
+- "Assign to Lyn" button (see N3): same triple as the ✓ chip (`onpointerdown` stop + `pointer-events:auto` + click stop) because it sits in a card that is also a drag source; **plus a lock pre-check at the top of `acceptSuggestion`** (today it saves the whole ticket and only afterwards discovers another device has it open) — a safety fix, shown to the owner for approval (N6).
+- Sidebar content Gemini lacks stays: party letter/label, preferred-technician star, note preview, "✓ price entered by tech" chip, per-service lines + status pill, unassigned-service rows with "→ Name? ✓". Paid tickets still leave the sidebar on payment (no Paid section).
 
-Each has my recommendation. Say "go with your recommendations" or change any.
+### Slice 2 — technician cell + counters
+- Status-tinted avatar (S14) and photo-with-outline; colours live ONLY in a Turns-local map (replaces `avPres`); **`getTechStatusColor` and `serviceLineStyle` return values are frozen** (Floor Plan, Queue, the staff app and the status-menu read them; Floor Plan even compares `bg === '#f3f4f6'`). The status menu keeps working from both screens; when opened from Turns its big photo ring uses the Turns palette (optional parameter, signature compatible).
+- Status words unchanged ("Working now" stays; it never shares a word with the green card state "In Service"). Avatar tap area ≥44 px around avatar + status word, with the onclick on the same element (menu positioning reads `event.currentTarget`).
+- Fixed 4-cell counter square INSIDE the technician cell: turn cell sized in `em`/`ch` for "10.5t" and constant; "?" cell; "+Nb" cell; one add-on cell. `turnsDedDisplayPlan` and `generalBonusCount` stay byte-identical (with 1 add-on configured, desktop and tablet agree; if a 2nd is ever enabled the rest roll into "+Nb", as on tablet today — a deliberate, documented difference from the old desktop column). Amber tint kept behind half turns; "?" keeps its Muse meaning in orange/neutral, not Gemini's violet.
+- Tech seam becomes an in-flow per-row element with one delegated pointer listener (no pixel arithmetic), double-click resets to 155, ≥28 px hit area, minimum column width raised to fit the counters. **Deletion set for the dropped counter resizer:** `_applyTurnsTotalColW`, `setTurnsTotalColW`, `turnsTotalColW`, `_clampTotalColW` (+ its 4 tests in `wave1-helpers.test.js`, edited in the same commit), `--turns-totalcol-w`, `thandle`, the `+8+…` arithmetic, the `muse_turns_totalcol_w` read (key left in storage, harmless).
+- Automatic row density kept (76 / 66 / 56) plus a 4th tier for ≥12 technicians (~48 px cards); Compact / Standard / Large set the ceiling. Touch drag gets edge auto-scroll on the grid, and the per-move all-slot rectangle loop is replaced by a throttled `elementFromPoint`, verified with fixture B WHILE dragging.
+
+### Slice 3 — turn cards, slots, links, party, skip  (starts with a mockup gate)
+- **Gate:** before any card code, one approved mockup (`ui-mockup` rule) using Muse's REAL data in its worst case (party + link chip + "4.5" badge + Appt + station + price + timer + waiting time) at Compact / Standard / Large, with the badge-colour table (kinds: counted · half · bonus · ~estimate · "?" × states: waiting · in service · done · awaiting · paid, each ≥4.5:1 contrast under all five theme palettes, timer colours re-derived for the new fills).
+- Default direction (recommended, mockup decides): keep all four Muse lines (name row; service · station · price; colour-coded service timer; check-in time + ticking time in status + Appt pill), card ≈150 px wide at Standard, short non-button labels ("Pay" / "Price" / "Paid"; an assigned-not-started service in a lane reads "Assigned"); the card stays ONE direct `<button>` child of `.turns-filled-slot`, so labels are `<span>`s, never nested buttons; the "waiting" suffix lives outside the `[data-checkin-ts]` span.
+- Empty slots: keep ≥5 placeholder tiles (so a lightly loaded lane remains a drop zone); only the FIRST empty one shows "+ Assign / Skip", the rest are plain dashed. Skipped card keeps its ✕ undo and time. Appointment reminder card: indigo while upcoming, red when late (never amber — amber is the Waiting fill).
+- Links "1/2": n = services on the ticket, index = assignment order. Party letter + outline keep Muse's group colours. Fills use translucent colour + border + shadow, **no `backdrop-filter` on rows/cards on touch devices** (blur stays on modals/popovers).
+- Card kinds and the drag clone read the shared variables; the clone gets an explicit `turns-drag-clone` class (it lives on `<body>`).
+
+### Slice 3b — past-day view
+Rebuilt on the new technician cell and card look from SHARED CSS ONLY — never the live card builder's classes or attributes (no `turns-filled-slot`, `turns-drop-zone`, `turns-empty-slot`, `data-entry-id`, `data-tech-id`, resizer, status-menu, assign or skip handlers; negative assertions in the contract test). Still price-only classification, role-gated edit; "Services billed" bar hidden; the sidebar beside it is labelled "Today".
+
+### Slice 4 — toolbar
+- **Display** popover (and ⋯) use NEW ids and are registered in `MODAL_CLOSERS` as separate body-level elements that are `.hidden` when closed (an always-present element in that list would stop Esc closing every modal after it). Switch rows drive `aria-checked` (not Tailwind colour classes); each row says its scope ("this device" / "your account"); "Hide Off techs" (Muse logic — an Off technician holding a customer stays visible); a dot on the Display button whenever anything non-default is on (Totals hidden is a privacy state, hidden Off techs removes rows silently).
+- **Card info** moves into Display on Turns ONLY; Floor Plan and Queue keep their own button (a per-panel branch in `renderDashSubnav`, reusing `toggleBubblePref`).
+- **Text size:** new key `muse_turns_size` = compact | standard | large, reading `muse_turns_large` as fallback and also writing it (`'1'` only for large) so a revert keeps the choice; Large still scales the sidebar. The Settings leaf "Turns Board Display" (and its search entry and the stale What's New wording) is removed with the separation setting.
+- **Same commit** deletes `#turns-more-*`, `#tmore-*`, the ≤1194 hide rules (`styles.css` 208-211, 269-277) and rewrites the `_apply*` helpers.
+- **Queue badge:** unique tickets in Waiting ∪ In Service, refreshed from a store-change hook (the switcher is only rebuilt on tab changes today); the switcher restyle is visible on Floor Plan and Queue too — shown to the owner.
+- Next-up strip: chips keep the service abbreviation and multi-technician label; tap opens the appointment pop-up; Soon ≤30 min / Late after, per Muse today.
+- Technicians button in Before/After's old slot; the "No technicians added today — click Technicians" hint keeps its wording; toolbar wraps cleanly at 834 px.
+
+### Slice 5 — iPad pass
+- Finger sizing keyed to `(max-width:1194px), (pointer:coarse)`; hover effects inside `@media (hover:hover)`; every former `title=` gets a touch-visible equivalent (Next up, "~", both "?", link chip, "price entered by tech", resize hints) — the Display popover carries a one-screen legend that also replaces the "ring key".
+- Landscape: sidebar beside the board. Portrait: pattern chosen by N1; it must keep drag-from-Waiting working, live inside `#panel-turns` (so the Totals privacy hide still applies), and never sit on top of the drop targets.
+- Hover spotlight: **desktop only** (class on the grid, never inline styles; suppressed while dragging; halo not clipped by the lane). The iPad tap-the-chip toggle is dropped (tiny target inside a card that is a button and a drag source).
+- A real-iPad pass with fixture B (scroll and drag smoothness) before R3 ships.
+
+### Acceptance per slice (all must be checkable)
+- **0:** all new tests green; fixtures load in the preview; baselines stored.
+- **1:** member lists identical to old Waiting / Active on fixtures A and B; drags from all lists to empty slot and filled card behave as before; with 12 waiting guests the Done header and its first card are visible without scrolling; saved 560 clamps; handle works by finger; Floor-total equals the per-technician sum; `[data-checkin-ts]` still tick; Large enlarges the sidebar; no dead iPad toggle.
+- **2:** golden numbers identical (or the documented add-on roll-up); "10.5t" fits without growing the cell; `getTechStatusColor` output byte-identical; Floor Plan screenshot unchanged; status menu opens from both screens; exactly one Next row.
+- **3:** measured card/slot sizes per size; hit-test at centre and corners of every tile; scripted drag walk (3 sources × 2 targets + reorder + blocked cases + touch hold + scroll-vs-hold); click-swallow after drag; auto-scroll to next open slot after redraw; reminder at 29 / 30 / 31 min and late; contrast sweep.
+- **3b:** read-only on a past day (no drag / "+" / resizer / skip); role-gated edit.
+- **4:** every old control reaches the same function; Display switches reflect storage across reload; Esc and tab change close the new popovers; badge updates while on Floor Plan; toolbar one row at ≥1194, clean wrap at 834, no horizontal page overflow.
+- **5:** script lists every touch target under 44×44 px (only listed exceptions); real-iPad pass.
+
+## 3. Decisions (v2)
+
+### Settled (see section 1: S1–S14). The earlier D1–D13 are approved as recommended, with these refinements from the reviews:
+D1 Assigned = blue (Turns-local palette only) · D2 photo/initials (S11) · D3 total = billed Done+Paid, **renamed "Services billed today"** (default, see below) · D4 button without a station · D5 "Pref:" only · D6 New Entry removed from the Turns toolbar · D7 strip: Muse's destination, per-device on/off, default off · D8 Compact added, new additive storage key · D9 counter resizer dropped (S12) · D10 4-cell counters (S13) · D11 hover spotlight **desktop only** (iPad tap-chip dropped on review) · D12 portrait pattern → N1 · D13 retire "Tech/turn separation" and the iPad "Active list" hide, **with their code and CSS deleted in the same release**.
+
+### Needs your answer (5)
 
 | # | Question | Recommendation |
 |---|---|---|
-| D1 | Muse has a 5th technician state, **Assigned** (holds a customer not yet started; blue ring today). Gemini has only four colours. | Keep a blue ring + the word "Assigned". Blue is not used for any other technician state, so no clash. |
-| D2 | Photo vs initials in the avatar | **Settled (S11, S14).** |
-| D3 | **Floor Total** is new (Muse has none). Gemini sums every card including guests still waiting. | Show the sum of the technicians' "$ billed" (Done + Paid only), pinned at the bottom of the sidebar, hidden together with the Totals privacy toggle (L-016). |
-| D4 | Gemini's button says "Seat w/ Lyn **@ P2**" (a station). Muse never suggests a station. | Button reads "Seat w/ Lyn" with no station. Suggesting stations would be new logic, against S5. |
-| D5 | Gemini shows "**Req:** Lyn" (guest asked for Lyn). I found no "requested technician" field in the check-in data; Muse has only the customer's **preferred** technician (star). | Show "Pref: Name" from the customer record. "Req:" waits until the check-in revamp adds the field. |
-| D6 | **New Entry** button: Gemini's toolbar has none. The header's "+ Check In" opens the same walk-in builder (L-024). | Remove it from the Turns toolbar (duplicate). |
-| D7 | **Appointments strip** default: Gemini on, Muse off per device. Tapping a chip: Gemini → check-in form, Muse → the appointment pop-up (confirm, no-show, notes, edit, quick check-in). | Keep Muse's destination and each device's saved on/off; default stays off. |
-| D8 | **Text size**: Muse has Standard/Large in Settings; Gemini has Compact/Standard/Large in Display. | Move it into Display, same saved setting; add Compact (helps a 15-technician day). |
-| D9 | Counter-column resizer | **Settled: dropped (S12).** The saved width key `muse_turns_totalcol_w` is simply no longer read (harmless; not deleted). |
-| D10 | Counters: a fixed 4-cell square (turns · "?" · bonus · add-on), each cell in its own constant position | **Settled (S13).** Turn cell fixed-width for "10.5t"; the counters column grows from Gemini's 40 px to about 52 px; add-on = the single add-on counter. |
-| D11 | **Hover spotlight** (hover a linked/party card → others dim). Touch has no hover. | Desktop hover first. iPad: tap the small link/party chip toggles it (later slice). |
-| D12 | iPad **portrait** (834 wide): sidebar beside the board leaves ~500 px for turns. | Landscape: sidebar beside the board. Portrait: sidebar becomes a slide-in drawer with a count badge. |
-| D13 | **Retire** two settings the new look makes meaningless: "Tech/turn separation" (each technician becomes its own glass row) and the iPad-only "Active list" hide (three stacked sections replace it). | Retire both (stored values left alone, harmless). |
+| **N1** | **How is the front-desk iPad normally held, and do you drag waiting guests onto technicians on it?** A slide-in drawer would cover the very board you drop onto. | If sideways: no drawer at all, just make portrait usable. If upright: a small bottom "waiting" bar showing the first guests (draggable) that expands, not a full slide-over. |
+| **N2** | **The "who has to pay" list.** Today Waiting and Active are two side-by-side lists, so finished guests are always visible. One column with Gemini's order (Waiting, In Service, Done) pushes the pay list below the fold when 10 guests wait. | Keep Gemini's order, but pin the three section titles and guarantee each section a minimum height, so Done & Awaiting Price and its first card are always on screen. (Alternative: put Done first, as today.) |
+| **N3** | **The "Seat w/ Lyn" button.** In Muse that tap assigns the suggested technician, the service stays Waiting, and the Assign & Price window opens (you decided in v6.26 that assigning never starts a service). The technician it names comes from the suggestion engine (skills, who is free, preferred tech), so it can differ from the "↑ Next" technician on the board (for example Next is Lee but pedicures go to Lyn). | Label it **"Assign to Lyn"** (honest), and keep "↑ Next" as the rotation marker. Button states: suggestion exists → button; no suggestion → none; 2+ unassigned services → per-line ✓ only; all assigned → none (card opens Assign & Price). |
+| **N4** | **Colours on one screen only, and the font.** The new card/technician colours will appear only on Turns; Queue, Floor Plan and the technician phone app keep their current colours until their turn (they share the same colour code, which I will not edit). The Color key gets a separate Turns section. Separately, Barlow app-wide (approved earlier) will change the lettering on Floor Plan too. | Yes to both, Barlow as its own release (R1) before the board work. |
+| **N5** | **Release plan.** Three drops after closing time instead of five small ones: R0 (v6.33 + invisible safety net), R1 (Barlow), R2 (sidebar + technician cell + cards + past day together), R3 (toolbar + iPad). | Yes. A half-new board in front of staff is worse than waiting. |
+
+### Defaults I will apply unless you object (each came out of the reviews)
+1. **Services billed today** (not "Floor Total"): sum of the service prices Done + Paid for ALL rostered technicians, including ones hidden by the Off filter; hidden together with the Totals switch and on a past day. It will not equal Reports (Reports includes discounts, fees, retail, comps at $0), so the name says what it is.
+2. **Cards keep all four lines** (name · service/station/price · service timer · check-in time + wait), about today's 150 px width at Standard; labels "Pay" / "Price" / "Paid" / "Assigned" are short non-button words. A one-card mockup with your real data is shown for approval before any card code.
+3. **Automatic row density stays** (76 / 66 / 56 px) with a 4th tier for 12+ technicians; Compact / Standard / Large set the ceiling; Large still enlarges the sidebar text.
+4. **Half turns keep the amber tint**; the technician "?" keeps today's meaning (cannot be counted yet) in orange, not violet; add-on counter: first one only, extras roll into "+Nb".
+5. Word **"Working now"** stays for the red state; the switch is "Hide Off techs" (today's logic); Display shows a dot when anything non-default is on.
+6. **A safety fix with the new button:** accepting a suggestion today saves the whole ticket and only afterwards finds out another device has it open; I add the existing "Ticket open on another device" check first. No new behaviour — it prevents an overwrite.
+7. Saved widths keep their keys, clamp on read; sidebar default 300 px (range 240–460).
+8. Technician initials: first letter of first and last name when there are two words (Lee and Lyn are both "L" today); 28 px avatar, 44 px tap area.
+9. "+" slots: five placeholders stay (a lightly loaded lane remains a drop zone); label on the first only. Appointment reminder card indigo / red, never amber.
+10. Section wording: "N waiting", "N in service", "N to pay" (Gemini's "N ready" also counts tickets that can't be paid yet).
+11. No blur effect on rows and cards on touch devices (iPad performance); blur stays on pop-ups.
 
 ## 3b. Controls Gemini's mockup has no place for (where each goes)
 
@@ -69,26 +135,23 @@ Each has my recommendation. Say "go with your recommendations" or change any.
 | **Technicians** (build today's rotation; blank every morning) | Decided (S8): the slot where Gemini's "Before / After" button sat, between ⋯ and Quick Sale. |
 | **Tap a technician's photo** → Available / Break / Off + service list + notes | Unchanged: avatar tap (Gemini's mockup made it inert). |
 | **New Entry** | Removed from toolbar, header "+ Check In" covers it (D6). |
-| **Date ‹ › + day picker + past-day view** | Same place (Gemini's arrows were inert). Past-day grid rebuilt in the same look, still read-only. |
-| **Card info** (3 boxes, per user, synced) | Inside Display. |
+| **Date ‹ › + day picker + past-day view** | Same place (Gemini's arrows were inert). Past-day grid rebuilt in the same look in **slice 3b**, still read-only; the sidebar beside it is labelled "Today". |
+| **Card info** (3 boxes, per user, synced) | Inside Display on Turns ONLY; Floor Plan and Queue keep their own button. |
 | **Totals / Off techs / Appointments** | Switches inside Display (replaces the iPad More menu). |
 | **CSV / PDF** | Inside ⋯. |
 | **Quick Sale** | Right end of the toolbar (as Gemini). |
 | **Appointment reminder card in a tech's row** ("Next appt · in 12m", turns red when late) | Stays in the lane, glass look, same size as a card. |
 | **Skipped-turn card with ✕ to undo** | Kept (Gemini's skip had no undo). |
-| **Suggested technician "→ Name? ✓"** on a service line | Kept per service; the single "Seat w/ Name" button is for one-service guests. |
+| **Suggested technician "→ Name? ✓"** on a service line | Kept per service; the single "Assign to Name" button is for a guest with ONE unassigned service (N3). |
 | **Drag-and-drop (assign, move, reorder) + hold-to-drag on iPad** | Unchanged; every listed drag selector stays. |
-| **Resize: technician column, sidebar** | Kept (Gemini adds double-click reset). |
-| **Color key** (account menu) and **in-app Guide** text | Updated to the new colours/words in the same slice. |
+| **Resize: technician column, sidebar** | Kept; saved widths clamped on read; technician seam becomes an in-flow per-row element; double-click resets (Gemini). |
+| **Color key** (account menu) and **in-app Guide** text | Updated in the SAME release as any colour/word change; the Color key gets a separate "Turns board" section (other screens keep their colours). |
 
-## 3c. Open questions
+## 3c. Review status
 
-All Q1–Q3 answered (S11–S13). Still open:
+Q1–Q3 answered (S11–S13). Q4 and Q5 became N4 and the design-change question below. Q5 (anything else changed in Gemini since export) is still open and not blocking until Slice 2.
 
-| # | Question | Owner |
-|---|---|---|
-| Q4 | Colour mismatch with Floor Plan: today Turns tech colours deliberately match the Floor Plan (L-065). Floor Plan is untouched for now, so after S3/S14 the two screens will show DIFFERENT status colours until Floor Plan's own turn. Accept? | pending |
-| Q5 | Is the "status-coloured avatar" (S14) the only change since the hand-off was exported? If anything else changed in the design, send the updated screenshot/code. | pending |
+Three adversarial reviews (layout/drag, data-safety/rollback, completeness) produced 93 findings; triage is in `REVIEW-TRIAGE.md`.
 
 ## 4. Coverage map — every inventory row is in exactly one line
 
@@ -103,9 +166,9 @@ Treatments: **KEEP** works unchanged · **RESTYLE** same behaviour, new look · 
 | G-020 | Toast | KEEP |
 | G-021–G-023 | Toolbar structure | RESTYLE [4] |
 | G-024–G-029 | View switcher pill | RESTYLE [4] |
-| G-030 | Queue count badge (waiting + in service) | NEW [4] |
+| G-030 | Queue count badge (unique tickets in Waiting ∪ In Service) | NEW [4]; refreshed from a store-change hook, not only on tab change |
 | G-031–G-034 | Date navigator | MUSE [4] (real, not inert) |
-| G-035–G-036, G-040–G-042, G-044 | Display button + popover mechanics, ⋯ | NEW [4] (+ Esc to close) |
+| G-035–G-036, G-040–G-042, G-044 | Display button + popover mechanics, ⋯ | NEW [4] (new ids; separate `.hidden` wrapper registered in `MODAL_CLOSERS`; dot on Display when non-default) |
 | G-037 | Before / After | DROP (S4); its slot is taken by the **Technicians** button (S8) |
 | G-038 | Quick Sale placement | RESTYLE [4] |
 | G-039, G-043 | Control heights; no New Entry | RESTYLE [4]; D6 |
@@ -115,34 +178,34 @@ Treatments: **KEEP** works unchanged · **RESTYLE** same behaviour, new look · 
 | G-065–G-073, G-082–G-091 | Tech row, avatar, ring, status text, total, name | RESTYLE [2]; D1, D2, D3-privacy |
 | G-074–G-081 | Avatar (black circle + ring) | REPLACED by S14: status-tinted fill + dark outline for initials, status-colour outline for photos [2]; colours per S3/D1 |
 | G-092 | Avatar "not interactive" | MUSE [2] (tap opens status menu) |
-| G-093–G-098 | Tech column seam | RESTYLE [2]; keep Muse range/key; add double-click reset |
+| G-093–G-098 | Tech column seam | RESTYLE [2]; in-flow per-row seam, one delegated listener; keep Muse key, clamp on read; double-click reset |
 | G-099–G-111 | Counters: 4 fixed cells (turns · "?" · bonus · add-on) | RESTYLE [2]; D10/S13 (half turn as "10.5t", constant width) |
 | G-112–G-113 | Turn-count logic | MUSE (S5: half-turns, ~, ?, count-on-assign stay) |
-| G-114–G-121, G-127–G-129 | Card size / frame / footer timers | RESTYLE [3]; sizes follow D8 |
-| G-122–G-126, G-130–G-133, G-135 | Detail line, badge precedence, station/price | MUSE [3] (Muse badges: N, N.5, ~N, Bonus, ?) |
+| G-114–G-121, G-127–G-129 | Card size / frame / footer timers | RESTYLE [3] after the **mockup gate** (four Muse lines kept; ~150 px Standard); automatic row density (76/66/56 + 12+ techs tier) kept; Compact/Large via variables |
+| G-122–G-126, G-130–G-133, G-135 | Detail line, badge precedence, station/price | MUSE [3] (Muse badges: N, N.5, ~N, Bonus, ?) with a **badge-colour table** (kind × card state, ≥4.5:1) in the mockup |
 | G-134 | "Card body not clickable" | MUSE [3] (whole card = Assign & Price) |
 | G-136–G-143, G-145, G-147–G-149, G-152–G-153 | State fills: Paid, Waiting, In Service, Done, Awaiting, tags | RESTYLE [3] (Gemini fills adopted) |
-| G-144, G-146, G-150, G-155–G-156 | "Finish & Pay" / "Set Price" | RESTYLE as labels (S2) |
+| G-144, G-146, G-150, G-155–G-156 | "Finish & Pay" / "Set Price" | RESTYLE as SHORT label spans (S2): "Pay" / "Price" / "Paid" / "Assigned" — never nested buttons |
 | G-151, G-358 | $0 shows as awaiting price (any status) | MUSE (status decides, not price) |
 | G-154 | "Appt" only on paid cards | MUSE (Appt pill on any card that came from an appointment) |
 | G-157–G-163 | Set Price modal | DROP (Assign & Price prices) |
-| G-164–G-169 | "+ Assign / Skip" slot look | RESTYLE [3] |
+| G-164–G-169 | "+ Assign / Skip" slot look | RESTYLE [3]; ≥5 placeholders kept (lane stays a drop zone), label on the FIRST only; hover styles inside `@media (hover:hover)` |
 | G-170–G-177 | Slot popover | MUSE [3] ("+" opens the waiting-service picker; "Skip a turn" stays there) |
 | G-178–G-185 | Check-In modal from the slot | DROP (separate check-in revamp) |
 | G-186–G-193 | Skipped slot | RESTYLE [3]; MUSE (✕ undo, time shown) |
 | G-194–G-206 | Multi-service links | RESTYLE [3]; "1/2" numbers by assignment order |
 | G-207–G-216 | Party letter + outline | RESTYLE [3] (colours = Muse's GROUP_COLORS) |
-| G-217–G-227 | Hover spotlight | NEW [5]; D11 |
-| G-228–G-241 | Sidebar frame, resize, section order | NEW [1]; D12 (width range: keep Muse's saved key) |
+| G-217–G-227 | Hover spotlight | NEW [5]; D11 — desktop hover only (class on the grid, never inline style); iPad tap-chip dropped |
+| G-228–G-241 | Sidebar frame, resize, section order | NEW [1]; pinned section headers + guaranteed min heights (N2); width = `--turns-side-w` 240–460, key kept and clamped; D12/N1 for portrait |
 | G-242–G-256 | Waiting section | RESTYLE [1]; D4, D5; keep party letter, star, note preview, timer, service lines (Gemini lacks them) |
 | G-257–G-264 | In Service section | NEW [1]; keep per-service lines |
 | G-265–G-276 | Done & Awaiting section | NEW [1]; "Set Price/Pay" are labels (S2) |
-| G-277–G-281 | Floor Total | NEW [1]; D3 |
-| G-282–G-297 | Display popover | NEW [4]; Card info stays 3 boxes (MUSE); settings stay remembered (MUSE) |
+| G-277–G-281 | Floor Total | NEW [1]; D3 — renamed "Services billed today", Σ over ALL rostered techs via one shared helper, `.turns-billed` on the whole bar, hidden on past day |
+| G-282–G-297 | Display popover | NEW [4]; Card info stays 3 boxes (MUSE, Turns only); settings stay remembered (MUSE); scope labelled per row; "ring key" replaced by a legend (S14 removed the rings) |
 | G-298–G-303 | ⋯ overflow (CSV, PDF) | RESTYLE [4] |
-| G-304–G-324 | Colour/status tokens | NEW [0/2/3] (tokenise the hard-coded colours; update Color key) |
-| G-325–G-335 | Typography, numerals | Barlow [0]; tabular numerals RESTYLE |
-| G-336–G-346 | Responsive | NEW [5] iPad plan (S6, D12) |
+| G-304–G-324 | Colour/status tokens | NEW — tokens defined on `:root` in slice 0 with TODAY's values; Turns-local palette flips in slices 2–3; `getTechStatusColor` / `serviceLineStyle` FROZEN; Color key + Guide updated with the release |
+| G-325–G-335 | Typography, numerals | Barlow = own release R1 (before slice 2 picks widths); tabular numerals RESTYLE; counter widths in `em`/`ch`, offline fallback tested |
+| G-336–G-346 | Responsive | NEW [5] iPad plan (S6, N1); finger sizing keyed to `(max-width:1194px), (pointer:coarse)` |
 | G-347–G-357, G-359–G-368 | Empty/edge states | RESTYLE; auto-scroll to next open slot = KEEP (L-124); widen counters for "10t"; names/long text truncation + title |
 
 ### Live rows (every one must still work)
@@ -150,32 +213,41 @@ Treatments: **KEEP** works unchanged · **RESTYLE** same behaviour, new look · 
 | IDs | Area | What the rebuild must prove |
 |---|---|---|
 | L-001–L-026 | Sub-nav & toolbar | Every button reachable at desktop AND iPad; toggles show state (switch in Display); ids still exist or are replaced in the contract test |
-| L-027–L-046 | Date & past-day view | Past day opens, edit rules by role, export works |
+| L-027–L-046 | Date & past-day view | Past day opens, edit rules by role, export works; restyled in slice 3b with NO live drag/edit classes |
 | L-047–L-062 | Appointments strip + in-row reminder | Strip tap → pop-up; reminder appears at ≤30 min / red when late |
 | L-063–L-082 | Technician cell | Status order (Off→Break→Working→Assigned→Available), Next-up, $ billed hides with Totals, Off tech holding a customer stays |
 | L-083–L-105 | Counters & classification | Numbers identical before/after on the same data (golden test) |
-| L-106–L-128 | Turn cards | Every line (service, station, price, timer, check-in time, Appt, links, party) present; Large text works |
+| L-106–L-128 | Turn cards | Every line (service, station, price, timer, check-in time, Appt, links, party) present — settled by the slice-3 mockup gate; Large text works |
 | L-129–L-146 | "+" slots and skip | Picker, Assign & Price pre-fill, skip + ✕ |
 | L-147–L-172 | Drag-and-drop | All sources/targets, hold-to-drag on iPad, drop rules, "anyway?" warnings, reorder |
 | L-173–L-214 | Sidebar lists | Same members/order/status wording; ✓ accept; note preview; star; timers tick |
-| L-215–L-226 | Resize handles | Saved widths still read; handles placed correctly |
+| L-215–L-219, L-223–L-226 | Resize handles (sidebar, technician column) | Saved widths still read (clamped); handles placed correctly; finger-sized hit area |
+| L-220–L-222 | Counter-column resizer + its pixel arithmetic | **DROP (S12)** — full deletion set in slice 2 |
 | L-227–L-249 | Tech status menu & notes | Opens from avatar on Turns and Floor Plan; notes save |
 | L-250–L-268 | Technicians selector / rotation | Unchanged |
-| L-269–L-278 | iPad More menu | Replaced by Display/⋯; every function still reachable |
-| L-279–L-292 | Display settings | Saved values honoured; D8/D13 handled |
+| L-269–L-278 | iPad More menu | Replaced by Display/⋯ in slice 4 (Active-list row already gone in slice 1); every function still reachable; ≤1194 hide rules deleted in the same commit |
+| L-279–L-292 | Display settings | Saved values honoured; new `muse_turns_size` key with fallback to `muse_turns_large` (also written for rollback); Settings leaf + search entry removed |
 | L-293–L-306 | CSV / PDF | Same files |
 | L-307–L-317 | Rollover/archive | Untouched |
 | L-318–L-333 | Keyboard / touch | Esc closes, 0.4 s hold-to-drag, drag clone styling unaffected by panel-scoped glass |
 | L-334–L-345 | Permissions | Role checks unchanged |
 | L-346–L-367 | Live refresh, suggestions, sync | `window.renderTurns` name kept; `#panel-turns.active` redraw works; exports used by Floor Plan/Settings/Reports kept |
 
-## 5. Hazards from the live inventory that this rebuild must not trip
+## 5. Hazards the rebuild must not trip (v2)
 
-1. The drag system is driven only by class names + `data-entry-id` / `data-tech-id` + `elementFromPoint`; a glass overlay above a slot breaks drops (L-147, L-154).
-2. Large-text mode keys on the literal Tailwind classes `text-[9px]/[10px]/[11px]` (L-126) — switch to tokens or it silently dies.
-3. Tablet CSS matches the literal inline text `width:380px` (inventory §5 item 13) — replace with a CSS variable.
-4. The Totals privacy hide is one class pair; Floor Total must join it (L-016).
-5. Accept ✓ sits inside a pointer-events-none card (L-193, L-197).
-6. The tech status menu width 760 is hard-coded in two places (§5 item 25).
-7. The drag clone lives on `<body>`; styles scoped to `#panel-turns` do not reach it (L-333).
-8. `muse_turns_split` / `_techcol_w` / `_totalcol_w` keys: do not rename (resets every device).
+1. The drag system = class names + `data-entry-id` / `data-tech-id` + `elementFromPoint`; the selector string appears in `turns.js` three times and in `styles.css` (touch-action, no-select, compact padding). They must always list the same hosts. A glass overlay above a tile breaks drops.
+2. A card is ONE direct `<button>` child of `.turns-filled-slot` (`.turns-reorder-target > button` depends on it). Nothing clickable nests inside it without `pointer-events:auto` + `onpointerdown` stop + click stop (the ✓ chip and the new Assign button).
+3. Large text keys on the literal Tailwind classes `text-[9/10/11px]` until the text-scale variables from slice 0 replace them everywhere at once.
+4. Tablet CSS matches the literal inline text `width:380px`; replaced by `--turns-side-w` in slice 1.
+5. Totals privacy: `.turns-billed` class pair. The new bar carries it, renders '' when hidden, has no `$` in `title`/`aria-label`; the portrait pattern and the Display popover stay inside `#panel-turns` or show state words only. (CSV/PDF always include billed dollars — the toggle is visual only; unchanged.)
+6. The tech status menu width 760 is hard-coded twice (`turns.js:1234` and the markup).
+7. The drag clone lives on `<body>`: tokens on `:root`, explicit `turns-drag-clone` class, nothing scoped to `#panel-turns` that the clone needs.
+8. **Frozen shared code:** `getTechStatusColor`, `serviceLineStyle` (return values, labels), `.turns-col-resizer` CSS (Floor Plan's resizer reuses it), `showTechStatusMenu(event, id)` signature, every export Floor Plan / Settings / Reports / tests import from `turns.js`, `window.renderTurns`, `#panel-turns.active`.
+9. Global classes are never edited for Turns: new rules are prefixed `#panel-turns` (or a new class). A before/after screenshot of Floor Plan and Queue at 1440×900 and 1194×834 accompanies every release.
+10. Keys: never rename `muse_turns_split`, `_techcol_w`, `_totalcol_w`, `_large`, `_hide_active`, `_sep`; new keys are additive and read the old as fallback.
+11. Half-updated devices: list hosts keep their ids in every release; every render is null-safe per region; new files in precache; rollback ships under a new version number.
+12. `renderTurns` is called from checkout, status, check-in, calendar and photo code and while Turns is hidden; it must never throw and never measure layout.
+13. Any element in `MODAL_CLOSERS` must be `.hidden` when closed; no id-level `display:` rule on such elements.
+14. Spotlight is a class on the grid (never inline style — the drag engine wipes inline opacity on drop and the grid redraws every 60 s); suppressed while dragging; desktop (`hover:hover`) only.
+15. History cards never carry live drag/edit classes or attributes.
+16. Fixtures never touch the production server: `hydrate()` only, in the localhost preview or Node tests.
