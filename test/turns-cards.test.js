@@ -328,7 +328,7 @@ test('Large text also scales the chips that carry no text-[Npx] class', () => {
 
 test('touch: Assign button is finger-sized on coarse pointers; skip ✕ is labelled and padded; hover styles only on real pointers', () => {
   assert.ok(/@media \(pointer: coarse\) \{ \.turns-assign-btn \{ min-height: (4\d|[5-9]\d)px; \} \}/.test(css), 'assign button ≥40px on touch');
-  assert.ok(/@media \(pointer: coarse\) \{ \.turns-skip-x \{ padding: 10px; \} \}/.test(css));
+  assert.ok(/@media \(pointer: coarse\) \{ \.turns-skip-x \{ padding: 12px; \} \}/.test(css));
   const snap = buildFixtureA(); snap.state.config.turns_skips = [{ id: 'skip-1', techId: 't-lee', at: new Date().toISOString() }];
   const html = render(snap);
   assert.ok(/class="turns-skip-x"[^>]*>|aria-label="Remove skipped turn" class="turns-skip-x"/.test(html) && /aria-label="Remove skipped turn"/.test(html));
@@ -369,4 +369,46 @@ test('guide wording: no false promise of dropping on the whole row, no "next tec
   assert.ok(!/to the next technician/.test(guide));
   assert.ok(!/coloured|rose <em>/.test(guide), 'American spelling, and "red" not "rose"');
   assert.ok(!/The same dot\/pill\/accent appears identically on Queue, Turns, and Floor cards/.test(guide));
+});
+
+// ── Final senior review: hardening + wording ──
+const turnsSrcLF = () => fs.readFileSync(new URL('../js/app/features/turns.js', import.meta.url), 'utf8').replace(/\r/g, '');
+
+test('drag: edge auto-scroll waits for the pointer to actually MOVE (a long-press pick-up near an edge must not scroll the board)', () => {
+  const src = turnsSrcLF();
+  assert.ok(/let dragMoved = false/.test(src), 'a moved flag exists');
+  assert.ok(/dragMoved = false;[\s\S]{0,400}lastPt = \{ x: rect\.left/.test(src), 'startDrag resets it');
+  assert.ok(/lastPt = \{ x: e\.clientX, y: e\.clientY \}; *dragMoved = true/.test(src) || /dragMoved = true;[\s\S]{0,120}lastPt = \{ x: e\.clientX/.test(src), 'a real pointermove sets it');
+  assert.ok(/if \(grid && dragMoved\)/.test(src), 'dragTick only edge-scrolls after movement');
+});
+
+test('status-menu big avatar escapes the photo URL and the initial (pre-existing innerHTML)', () => {
+  const src = turnsSrcLF();
+  assert.ok(/<img src="\$\{escHtml\(st\.photo\)\}"/.test(src));
+  assert.ok(/\$\{escHtml\(String\(st\.name \|\| '\?'\)\.charAt\(0\)\.toUpperCase\(\)\)\}<\/div>/.test(src));
+});
+
+test('technician cell: the status-button label says "next up" when it is (the visible Next badge is inside aria-label-overridden content); the resize seam is not announced as a control', () => {
+  const snap = buildFixtureA();
+  const html = render(snap);
+  assert.ok(/aria-label="[^"]*, next up[^"]*"/.test(html), 'the next-up technician announces it');
+  assert.equal((html.match(/, next up/g) || []).length, 1, 'only ONE technician is next up');
+  assert.ok(!/role="separator"/.test(html) && !/Resize technician column/.test(html), 'a mouse-only handle is aria-hidden, not a labelled separator');
+  assert.ok(/class="turns-seam" aria-hidden="true"/.test(html));
+});
+
+test('Settings copy matches the board: ONE add-on cell per technician, the rest roll into "+b"', () => {
+  const s = fs.readFileSync(new URL('../js/app/features/settings.js', import.meta.url), 'utf8');
+  assert.ok(!/Shows the first 3 services in the list above as their own per-tech counters/.test(s));
+  assert.ok(/first of these services a technician does as its own counter/.test(s) && /counted in the “\+b” total/.test(s));
+});
+
+test('guide: "Assign to <name>" assigns FIRST and then opens Assign & Price (it does not wait for a confirm)', () => {
+  const guide = fs.readFileSync(new URL('../js/app/features/guide.js', import.meta.url), 'utf8');
+  assert.ok(!/so you can confirm or change it/.test(guide));
+  assert.ok(/assigns that technician and opens the Assign &amp; Price window/.test(guide));
+});
+
+test('touch: the skip ✕ hit area is >= 39px (15px icon + 12px padding each side)', () => {
+  assert.ok(/@media \(pointer: coarse\) \{ \.turns-skip-x \{ padding: 12px; \} \}/.test(css));
 });

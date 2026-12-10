@@ -475,7 +475,7 @@ export function turnsTechCellHtml({ staffId, st, pal, isNextUp, billed, counters
   const avatar = st.photo ? `<img src="${escHtml(st.photo)}" class="turns-av-img" alt="">` : `<span class="turns-av-ini">${escHtml(turnsInitials(st.name))}</span>`;
   const nextBadge = isNextUp ? `<span class="turns-next-badge"><span class="material-symbols-outlined">arrow_upward</span>Next</span>` : '';
   return `<div class="turns-tech-cell" style="--tp-line:${pal.line};--tp-fill:${pal.fill};--tp-chip:${pal.chip};--tp-text:${pal.text}">
-    <button type="button" class="turns-tech-top" onclick="showTechStatusMenu(event,'${staffId}','turns')" aria-label="${name}, ${pal.word} — open status menu"><span class="turns-av">${avatar}</span><span class="turns-tech-meta">${nextBadge}<span class="turns-status"><span class="turns-dot"></span><span class="turns-status-word">${pal.word}</span></span><span class="turns-billed turns-tech-billed">$${billed.toFixed(0)}</span></span></button>
+    <button type="button" class="turns-tech-top" onclick="showTechStatusMenu(event,'${staffId}','turns')" aria-label="${name}, ${pal.word}${isNextUp ? ', next up' : ''} — open status menu"><span class="turns-av">${avatar}</span><span class="turns-tech-meta">${nextBadge}<span class="turns-status"><span class="turns-dot"></span><span class="turns-status-word">${pal.word}</span></span><span class="turns-billed turns-tech-billed">$${billed.toFixed(0)}</span></span></button>
     <div class="turns-tech-name" title="${name}">${name}</div>
     ${counters}
   </div>`;
@@ -965,7 +965,7 @@ export function renderTurnsTechGrid() {
     const addon = dedPlan.merge ? { abbr: techDed[0].abbr, n: turns.dedicated[techDed[0].id] || 0, label: techDed[0].label } : null;
     const counters = turnsCountersHtml({ total: turns.total, unknown: turns.unknown, bonus: generalBonus, addon });
     const techCell = turnsTechCellHtml({ staffId, st, pal, isNextUp, billed, counters });
-    return `<div class="turns-tech-row${isNextUp ? ' turns-next-row' : ''} turns-sep-${sep}" data-tech-row="${staffId}">${techCell}<div class="turns-seam" role="separator" aria-orientation="vertical" aria-label="Resize technician column" title="Drag to resize (double-click to reset)"></div>${slotRow}</div>`;
+    return `<div class="turns-tech-row${isNextUp ? ' turns-next-row' : ''} turns-sep-${sep}" data-tech-row="${staffId}">${techCell}<div class="turns-seam" aria-hidden="true" title="Drag to resize (double-click to reset)"></div>${slotRow}</div>`;
   }).filter(Boolean).join('');
 
   grid.innerHTML = rows || '<div class="text-sm text-on-surface-variant py-4 text-center">No active technicians.</div>';
@@ -1274,8 +1274,8 @@ export function showTechStatusMenu(event, staffId, from) {
     // anywhere else (Floor Plan, Queue) it keeps the legacy status colour. `from` is optional: old callers unchanged.
     if (from === 'turns') sc.bg = turnsTechPalette(sc.label).line;
     photoEl.innerHTML = st.photo
-      ? `<img src="${st.photo}" style="width:175px;height:175px;border-radius:50%;object-fit:cover;border:6px solid ${sc.bg}">`
-      : `<div style="width:175px;height:175px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:${sc.bg}20;border:6px solid ${sc.bg};color:${sc.bg};font-family:var(--font-headline);font-weight:700;font-size:72px">${(st.name||'?').charAt(0).toUpperCase()}</div>`;
+      ? `<img src="${escHtml(st.photo)}" style="width:175px;height:175px;border-radius:50%;object-fit:cover;border:6px solid ${sc.bg}">`
+      : `<div style="width:175px;height:175px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:${sc.bg}20;border:6px solid ${sc.bg};color:${sc.bg};font-family:var(--font-headline);font-weight:700;font-size:72px">${escHtml(String(st.name || '?').charAt(0).toUpperCase())}</div>`;
   }
   // Highlight the tech's CURRENT state (available / on break / off); dim the other two.
   const cur = cfg().turns_off.includes(staffId) ? 'off' : cfg().turns_break.includes(staffId) ? 'break' : 'available';
@@ -1749,11 +1749,14 @@ export function turnsEdgeScrollDelta(y, top, bottom, band = 56, max = 16, x, lef
   // One animation-frame loop while a drag is live: edge auto-scroll + ONE elementFromPoint hit test per frame
   // (instead of measuring every slot on every pointermove, which drops frames with 15 technicians × 5+ slots).
   let lastPt = null, dragRaf = 0, hoverEmpty = null, hoverReorder = null;
+  // A long-press pick-up seeds lastPt at the card with no finger movement; near the top/bottom of the board that would
+  // scroll it by itself. Edge auto-scroll therefore waits for the first real pointermove.
+  let dragMoved = false;
   function dragTick() {
     dragRaf = 0;
     if (!isDragging || !lastPt) return;
     const grid = document.getElementById('turns-tech-grid');
-    if (grid) { const r = grid.getBoundingClientRect(); const dy = turnsEdgeScrollDelta(lastPt.y, r.top, r.bottom, undefined, undefined, lastPt.x, r.left, r.right); if (dy) grid.scrollTop += dy; }
+    if (grid && dragMoved) { const r = grid.getBoundingClientRect(); const dy = turnsEdgeScrollDelta(lastPt.y, r.top, r.bottom, undefined, undefined, lastPt.x, r.left, r.right); if (dy) grid.scrollTop += dy; }
     const pt = document.elementFromPoint(lastPt.x, lastPt.y);
     const empty = pt?.closest?.('.turns-empty-slot') || null;
     const filled = pt?.closest?.('.turns-filled-slot') || null;
@@ -1780,6 +1783,7 @@ export function turnsEdgeScrollDelta(y, top, bottom, band = 56, max = 16, x, lef
     dragClone.classList.add('turns-drag-clone');
     document.body.appendChild(dragClone);
     card.style.opacity = '0.2'; card.style.transform = 'scale(0.97)';
+    dragMoved = false;
     lastPt = { x: rect.left + rect.width / 2, y: rect.top + 30 };
     if (!dragRaf) dragRaf = requestAnimationFrame(dragTick);
   }
@@ -1830,7 +1834,7 @@ export function turnsEdgeScrollDelta(y, top, bottom, band = 56, max = 16, x, lef
     if (isDragging && dragClone) {
       const w = parseFloat(dragClone.style.width);
       dragClone.style.left = (e.clientX - w/2) + 'px'; dragClone.style.top = (e.clientY - 30) + 'px';
-      lastPt = { x: e.clientX, y: e.clientY };   // the per-frame loop (dragTick) does the highlight + edge scroll
+      lastPt = { x: e.clientX, y: e.clientY }; dragMoved = true;   // the per-frame loop (dragTick) does the highlight + edge scroll
       return;
     }
     if (pendingEntry && !isDragging) {

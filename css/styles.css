@@ -205,7 +205,7 @@
   .turns-skip-card { border: 1px dashed rgba(87,83,78,0.55); background: var(--turn-paid-bg); color: var(--turn-paid-text); }
   .turns-skip-x { position: absolute; top: 0; right: 0; padding: 6px; line-height: 1; border-radius: 10px; color: var(--turn-paid-text); }
   @media (hover: hover) { .turns-skip-x:hover { opacity: .7; } }
-  @media (pointer: coarse) { .turns-skip-x { padding: 10px; } }
+  @media (pointer: coarse) { .turns-skip-x { padding: 12px; } }
   .turns-appt-card { --ac-bg: var(--turn-appt-bg); --ac-border: var(--turn-appt-border); --ac-text: var(--turn-appt-text); --ac-sub: var(--turn-appt-sub);
     background: var(--ac-bg); border: 2px solid var(--ac-border); color: var(--ac-text); }
   .turns-appt-card.is-late { --ac-bg: var(--turn-late-bg); --ac-border: var(--turn-late-border); --ac-text: var(--turn-late-text); --ac-sub: var(--turn-late-sub); }

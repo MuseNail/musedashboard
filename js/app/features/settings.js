@@ -179,7 +179,7 @@ export function renderTurnsSettings() {
             <input type="checkbox" class="w-5 h-5 accent-primary" ${c.dedicatedBonusCounters ? 'checked' : ''} onchange="toggleTurnFlag('dedicatedBonusCounters', this.checked)">
             <span class="font-body font-semibold text-on-surface text-sm">Separate counters for always-bonus add-ons</span>
           </label>
-          <p class="pl-7 text-[11px] font-body text-on-surface-variant mt-0.5">Shows the first 3 services in the list above as their own per-tech counters next to the turn count, and keeps them out of the “+b” total.${!c.bonusByService ? ' <span style="color:#b0612a">Turn on “Count a bonus turn by: Service” above for these to count.</span>' : ''}</p>
+          <p class="pl-7 text-[11px] font-body text-on-surface-variant mt-0.5">Shows the first of these services a technician does as its own counter, in the small square beside the turn count, and keeps it out of the “+b” total. Any other always-bonus add-ons that technician does are counted in the “+b” total.${!c.bonusByService ? ' <span style="color:#b0612a">Turn on “Count a bonus turn by: Service” above for these to count.</span>' : ''}</p>
         </div>
       </div>` : `<p class="pl-7 text-[11px] text-on-surface-variant">Off — these services count as full turns.</p>`}
     </div>
