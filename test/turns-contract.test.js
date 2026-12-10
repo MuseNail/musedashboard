@@ -22,7 +22,7 @@ const floor = read('js/app/features/floorplan.js');
 const utils = read('js/app/utils.js');
 
 // Slices already shipped in this branch. Add a number here in the SAME commit that finishes a slice.
-const DONE_SLICES = new Set([1, 2]);
+const DONE_SLICES = new Set([1, 2, 3]);
 
 // ── FROZEN: static ids in index.html ─────────────────────────────────────────
 const REQUIRED_IDS = [
@@ -162,6 +162,8 @@ const RETIRED = [
   { slice: 1, name: 'iPad "Active list" hide', where: { 'turns.js': turns, 'styles.css': css, 'index.html': html }, patterns: [/turns-hide-active/, /toggleTurnsActive/, /tmore-active-state/, /muse_turns_hide_active/] },
   { slice: 1, name: 'literal width:380px tablet rules', where: { 'styles.css': css }, patterns: [/\[style\*="width:380px"\]/, /\[style\*="width:300px"\]/] },
   { slice: 2, name: 'counter-column resizer', where: { 'turns.js': turns, 'styles.css': css }, patterns: [/_applyTurnsTotalColW/, /setTurnsTotalColW/, /turnsTotalColW/, /_clampTotalColW/, /--turns-totalcol-w/, /muse_turns_totalcol_w/] },
+  { slice: 3, name: 'inline card fills + inline pill colours + amber reminder + the descendant 130px rule', where: { 'turns.js': turns, 'styles.css': css },
+    patterns: [/turnPillStyle/, /background:#ffe9c4/, /background:#d8ecdf/, /#fff7e6/, /\.turns-slot-row \.flex-shrink-0\s*\{/] },
   { slice: 4, name: 'iPad More menu', where: { 'turns.js': turns, 'styles.css': css, 'index.html': html }, patterns: [/turns-more-menu/, /turns-more-wrap/, /toggleTurnsMoreMenu/, /renderTurnsMoreMenu/, /closeTurnsMoreMenu/, /tmore-/] },
   { slice: 4, name: 'Tech/turn separation setting + Settings leaf', where: { 'turns.js': turns, 'index.html': html }, patterns: [/turns-sep-buttons/, /setTurnsSep/, /muse_turns_sep/] },
 ];

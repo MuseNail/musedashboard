@@ -1,0 +1,229 @@
+// Slice 3 of the Turns overhaul (docs/turns-overhaul/CHECKLIST.md): the turn cards, empty / skipped / appointment
+// slots, and the past-day view. Owner approved the mockup 2026-12-09 on one condition — keep the CURRENT text
+// sizes and weights — so these tests pin colours / classes / labels / safety, never font sizes.
+// Run: node --test-force-exit --test test/turns-cards.test.js
+import './setup-globals.js';
+import fs from 'node:fs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { hydrate } from '../js/app/store.js';
+import * as T from '../js/app/features/turns.js';
+import { buildFixtureA, buildFixtureB } from './fixtures/turns-fixtures.js';
+import { installFakeDom } from './fake-dom.js';
+
+const css = fs.readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
+const turnsSrc = fs.readFileSync(new URL('../js/app/features/turns.js', import.meta.url), 'utf8');
+const count = (s, re) => (s.match(re) || []).length;
+const render = snap => {
+  hydrate(snap);
+  const dom = installFakeDom(['turns-tech-grid', 'turns-date-btn-val', 'panel-turns']);
+  try { T.renderTurnsTechGrid(); return dom.el('turns-tech-grid').innerHTML; } finally { dom.restore(); }
+};
+const cards = html => html.split('turns-filled-slot"').slice(1);
+const cardOf = (html, name) => cards(html).find(c => c.includes('>' + name + '</span>') || c.includes('title="' + name + '"')) || '';
+
+// ── pure helpers ──
+test('turnsCardKey: paid / awaiting / done / in service / waiting → one key each (awaiting beats done)', () => {
+  assert.equal(T.turnsCardKey('paid'), 'paid');
+  assert.equal(T.turnsCardKey('awaiting'), 'await');
+  assert.equal(T.turnsCardKey('complete'), 'done');
+  assert.equal(T.turnsCardKey('inservice'), 'service');
+  assert.equal(T.turnsCardKey('waiting'), 'wait');
+  assert.equal(T.turnsCardKey(undefined), 'wait', 'unknown degrades to waiting, never throws');
+});
+
+test('turnsBadgeKind keeps the old pill precedence: estimate · half · bonus · "?" · counted', () => {
+  assert.equal(T.turnsBadgeKind('full', '~3', true), 'est');
+  assert.equal(T.turnsBadgeKind('half', '2.5', true), 'est', 'an estimate wins over half');
+  assert.equal(T.turnsBadgeKind('half', '2.5', false), 'half');
+  assert.equal(T.turnsBadgeKind('bonus', 'Bonus', false), 'bonus');
+  assert.equal(T.turnsBadgeKind('unpriced', '?', false), 'q');
+  assert.equal(T.turnsBadgeKind('full', '3', false), 'count');
+});
+
+test('turnsActionLabel: short words, never buttons — Assigned / Pay / Price / Paid; nothing while in service', () => {
+  assert.deepEqual(['wait', 'service', 'done', 'await', 'paid'].map(T.turnsActionLabel), ['Assigned', '', 'Pay', 'Price', 'Paid']);
+});
+
+test('turnsTimerColor maps the shared timer colours to darker, contrast-safe ones and passes unknown colours through', () => {
+  assert.equal(T.turnsTimerColor('#2a7a4f'), '#166534');
+  assert.equal(T.turnsTimerColor('#b07a1a'), '#8a4b00');
+  assert.equal(T.turnsTimerColor('#c0392b'), '#b91c1c');
+  assert.equal(T.turnsTimerColor('#6b7280'), '#4b5563');
+  assert.equal(T.turnsTimerColor('#123456'), '#123456');
+});
+
+test('turnsLinkLabel: "n/total" by assignment order, only when the ticket has 2+ assigned services', () => {
+  const e = { assignments: [{ id: 'x', techId: 'a', assignedAt: 200 }, { id: 'y', techId: 'b', assignedAt: 100 }, { id: 'z', techId: null }] };
+  assert.equal(T.turnsLinkLabel(e, e.assignments[1]), '1/2', 'earliest assignment is 1');
+  assert.equal(T.turnsLinkLabel(e, e.assignments[0]), '2/2');
+  assert.equal(T.turnsLinkLabel({ assignments: [{ techId: 'a' }] }, { techId: 'a' }), '', 'a single service shows no link');
+  assert.equal(T.turnsLinkLabel({}, {}), '', 'garbage never throws');
+});
+
+// ── rendered cards ──
+test('cards: fill + border come from state CLASSES (no inline background colour), one direct <button>', () => {
+  const html = render(buildFixtureA());
+  assert.ok(cards(html).length >= 15);
+  for (const c of cards(html)) {
+    assert.match(c, /^[^>]*>\s*<button [^>]*class="[^"]*\bturns-card tc-(wait|service|done|await|paid)\b/, 'every card is a .turns-card with a state class');
+    assert.ok(!/<button[^>]*style="[^"]*background:/.test(c), 'no inline fill on the card button');
+  }
+});
+
+test('cards: state class matches the service state, with the right short label', () => {
+  const html = render(buildFixtureA());
+  const at = (name, cls, label) => {
+    const c = cardOf(html, name);
+    assert.ok(c, name + ' card exists');
+    assert.ok(c.includes('tc-' + cls), name + ' should be tc-' + cls);
+    if (label) assert.ok(new RegExp('turns-card-act[^>]*>' + label + '<').test(c), name + ' label "' + label + '"');
+    else assert.ok(!/turns-card-act/.test(c), name + ' has no action label');
+  };
+  at('Wendy Ratcliffe', 'service', '');
+  at("Wendy&#39;s Daughter".replace('&#39;', "'"), 'done', 'Pay');
+  at('Wendy Jr', 'await', 'Price');
+  at('Emily Torres', 'wait', 'Assigned');
+  at('Toni Miranda', 'paid', 'Paid');
+});
+
+test('cards: badge kind classes — counted, estimate (~), "?" and bonus', () => {
+  const html = render(buildFixtureA());
+  assert.ok(/turns-bdg k-count[^>]*>1\.5</.test(cardOf(html, 'Gus Lim')), 'Gus Lim is a counted 1.5 (after Cindy\'s paid half turn)');
+  assert.ok(/turns-bdg k-est[^>]*>~1</.test(cardOf(html, 'Dana Fox')), 'Dana Fox is an estimate');
+  assert.ok(/turns-bdg k-q[^>]*>\?</.test(cardOf(html, 'Pat Lo')), 'Pat Lo is "?"');
+  assert.ok(/turns-bdg k-bonus[^>]*>Bonus</.test(cardOf(html, 'Elena Cruz')), 'Elena Cruz is Bonus');
+});
+
+test('cards: a customer with two services gets "1/2" and "2/2" link chips; a single service gets none', () => {
+  const html = render(buildFixtureA());
+  const labels = cards(html).filter(c => c.includes('>Emily Torres</span>')).map(c => (c.match(/turns-link[^>]*>(\d\/\d)</) || [])[1]);
+  assert.deepEqual(labels.sort(), ['1/2', '2/2']);
+  assert.ok(!/turns-link/.test(cardOf(html, 'Carl Wu')));
+});
+
+test('cards: the party letter keeps its group colour; the Appt pill appears on ANY card from an appointment', () => {
+  const snap = buildFixtureA();
+  snap.state.queue.find(e => e.name === 'Wendy Ratcliffe').isAppointment = true;
+  const html = render(snap);
+  assert.ok(/turns-party[^>]*>A</.test(cardOf(html, 'Wendy Ratcliffe')), 'party letter A');
+  assert.ok(/turns-appt[^-][^>]*>[^<]*<[^>]*>[^<]*<\/span>Appt|Appt<\/span>/.test(cardOf(html, 'Wendy Ratcliffe')), 'in-service appointment card shows Appt');
+  assert.ok(!/Appt/.test(cardOf(html, 'Carl Wu')), 'non-appointment card has none');
+});
+
+test('cards: a customer name, service label and station are ESCAPED (kiosk-typed names reach innerHTML)', () => {
+  const snap = buildFixtureA();
+  const e = snap.state.queue.find(x => x.name === 'Carl Wu');
+  e.name = '<img src=x onerror=alert(1)>';
+  e.assignments[0].station = '<b>M1</b>';
+  const html = render(snap);
+  assert.ok(!html.includes('<img src=x'), 'raw name markup must not reach the grid');
+  assert.ok(!html.includes('<b>M1</b>'), 'raw station markup must not reach the grid');
+});
+
+// ── empty slots ──
+test('empty slots: every lane keeps 5+ dashed drop zones, and ONLY the first one shows the "Assign / Skip" label', () => {
+  const html = render(buildFixtureA());
+  const rows = html.split('<div class="turns-tech-row').slice(1);
+  for (const r of rows) {
+    const zones = count(r, /turns-drop-zone/g);
+    assert.ok(zones >= 1);
+    assert.ok(count(r, /turns-empty-slot/g) === zones, 'each drop zone holds one empty slot');
+    assert.ok(count(r, /Assign \/ Skip/g) <= 1, 'label only on the first empty slot');
+    assert.ok(count(r, /Assign \/ Skip/g) === 1, 'the first empty slot is labelled');
+    assert.ok(count(r, /turns-filled-slot|turns-drop-zone|turns-skip-card/g) >= 5 - count(r, /turns-appt-card/g), 'lane is still a drop zone: 5+ tiles');
+  }
+});
+
+test('skipped turn card: restyled, keeps its undo ✕ and the time', () => {
+  const snap = buildFixtureA();
+  snap.state.config.turns_skips = [{ id: 'skip-1', techId: 't-lee', at: new Date().toISOString() }];
+  const html = render(snap);
+  assert.equal(count(html, /turns-skip-card/g), 1);
+  assert.ok(/removeTurnSkip\('skip-1'\)/.test(html));
+  assert.ok(/Turn passed · no customer/.test(html));
+});
+
+// ── appointment reminder card ──
+test('appointment reminder card: indigo while upcoming, red when late — never the amber Waiting colour', () => {
+  const soon = T.turnsDueNoteCard({ startMs: Date.now() + 20 * 60000, name: 'Jo <b>Lee</b>', svc: 'WPedi' }, 20, 66);
+  assert.ok(/turns-appt-card(?! is-late)/.test(soon) && !/is-late/.test(soon));
+  assert.ok(/Next appt/.test(soon) && /in 20m/.test(soon));
+  assert.ok(!soon.includes('<b>Lee</b>'), 'name escaped');
+  const late = T.turnsDueNoteCard({ startMs: Date.now() - 5 * 60000, name: 'Jo', svc: 'WPedi' }, -5, 66);
+  assert.ok(/turns-appt-card is-late/.test(late) && /Late appt/.test(late) && /5m late/.test(late));
+  for (const h of [soon, late]) assert.ok(!/#fff7e6|#f5a623|#ffd9d9/i.test(h), 'old inline amber/pink colours are gone');
+});
+
+// ── CSS / code tripwires ──
+test('≤1024px bug fix: only the slot WRAPPERS shrink to 130px — the turn badge / party chip no longer do', () => {
+  assert.ok(!/\.turns-slot-row\s+\.flex-shrink-0\s*\{/.test(css), 'descendant selector (matched the badge) must be gone');
+  assert.ok(/\.turns-slot-row\s*>\s*\.flex-shrink-0\s*\{\s*width:\s*130px/.test(css), 'direct-child rule present');
+});
+
+test('no backdrop-filter on rows or cards (blur stays on modals/popovers)', () => {
+  for (const sel of ['.turns-card', '.turns-tech-row', '.turns-skip-card', '.turns-appt-card', '.turns-empty-slot']) {
+    const rules = css.match(new RegExp(sel.replace('.', '\\.') + '[^{]*\\{[^}]*\\}', 'g')) || [];
+    for (const r of rules) assert.ok(!/backdrop-filter/.test(r), sel + ' must not blur: ' + r.slice(0, 80));
+  }
+});
+
+test('the drag clone gets an explicit turns-drag-clone class (it lives on <body>, outside #panel-turns)', () => {
+  assert.ok(/dragClone\.classList\.add\('turns-drag-clone'\)|turns-drag-clone/.test(turnsSrc));
+});
+
+test('empty-slot hover styles sit inside @media (hover:hover) so a touch never leaves a stuck hover', () => {
+  const rule = (css.match(/\.turns-empty-slot:hover[^{]*\{[^}]*\}/) || [''])[0];
+  assert.ok(rule, 'a hover rule exists');
+  const idx = css.indexOf(rule);
+  const before = css.slice(Math.max(0, idx - 400), idx);
+  assert.ok(/@media\s*\(hover:\s*hover\)\s*\{[^}]*$/.test(before.replace(/\/\*[\s\S]*?\*\//g, '')) || /@media\s*\(hover:\s*hover\)/.test(before), 'hover rule is inside the media query');
+  assert.ok(!/hover:border-primary|hover:bg-primary/.test(turnsSrc.split('turns-empty-slot')[1]?.slice(0, 600) || ''), 'no Tailwind hover: utilities on the empty slot');
+});
+
+// ── Slice 3b: the past-day view is built from SHARED classes only ──
+// It is a record of what was billed, not a live surface: no drop zones, no drag, no status menu, no assign, no
+// skip handlers, no resizer. A leaked live hook here would make a past day look (and behave) draggable.
+const yesterdayNoon = () => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(12, 0, 0, 0); return d; };
+const pastDayHtml = (mutate) => {
+  const snap = buildFixtureA();
+  const day = yesterdayNoon();
+  const recs = snap.state.queue.filter(e => e.status === 'paid').map(e => ({ ...e, checkinTime: day.toISOString() }));
+  if (mutate) mutate(recs);
+  hydrate(snap);
+  const dom = installFakeDom(['turns-tech-grid', 'turns-date-btn-val', 'panel-turns', 'turns-waiting-list', 'turns-active-list', 'turns-billed-bar', 'turns-side-panel']);
+  const prev = window.buildCombinedRecords;
+  window.buildCombinedRecords = () => recs;
+  try {
+    const pad = n => String(n).padStart(2, '0');
+    T.loadTurnsHistory(`${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`);
+    return { grid: dom.el('turns-tech-grid').innerHTML, side: dom.el('turns-waiting-list').innerHTML, bar: dom.el('turns-billed-bar').innerHTML };
+  } finally { window.buildCombinedRecords = prev; T.clearTurnsHistory?.call?.(null); dom.restore(); }
+};
+
+test('past day: rows use the shared technician cell + paid-grey cards, and NO live-surface hooks leak in', () => {
+  const { grid } = pastDayHtml();
+  assert.ok(count(grid, /turns-tech-row/g) >= 3, 'tech rows render');
+  assert.ok(count(grid, /turns-tech-cell/g) >= 3 && count(grid, /turns-card tc-paid/g) >= 5, 'shared classes used');
+  for (const banned of ['turns-filled-slot', 'turns-drop-zone', 'turns-empty-slot', 'data-entry-id', 'data-tech-id', 'turns-seam', 'showTechStatusMenu', 'openTurnsAssign', 'removeTurnSkip', 'turns-skip-card', 'showGroupAssignModal']) {
+    assert.ok(!grid.includes(banned), 'past-day markup must not contain ' + banned);
+  }
+});
+
+test('past day: counters show the day\'s turns, "$N billed" stays under the name, and the time-only meta line has no live timers', () => {
+  const { grid } = pastDayHtml();
+  assert.ok(/turns-billed[^>]*>\$\d+ billed</.test(grid));
+  assert.ok(!/turns-card-act/.test(grid), 'no Pay/Price/Assigned labels on a past day');
+  assert.ok(!/turns-appt[ "]/.test(grid.replace(/turns-appt-card/g, '')), 'no live Appt pill on a past day');
+});
+
+test('past day: customer names are escaped', () => {
+  const { grid } = pastDayHtml(recs => { recs[0].name = '<script>alert(1)</script>'; });
+  assert.ok(!grid.includes('<script>alert(1)'), 'raw script tag must not reach the grid');
+});
+
+test('past day: the sidebar says "Today" and the Services-billed bar is hidden', () => {
+  const { side, bar } = pastDayHtml();
+  assert.ok(/<div class="turns-side-today">[^]*?Today<\/div>/.test(side), 'Today tag present');
+  assert.equal(bar.replace(/<[^>]*>/g, '').trim(), '', 'billed bar hidden on a past day');
+});

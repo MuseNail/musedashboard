@@ -25,6 +25,9 @@ Collapse the two near-duplicate check-in paths (kiosk + Manual Add) into one sea
 ### Explicit calendar ↔ staff mapping
 Day-off greying maps a Google calendar to a staff member by **exact name match** — "John" vs "Jon" silently fails. A small Settings picker linking each calendar to a staff member would remove the spelling dependency. Owner is considering.
 
+### Turns board — whole technician row as a drop target
+**Parked (2026-12-09, owner: "we'll do that in the future"):** today only a technician's card slots (filled or empty "+") accept a dragged customer; dropping on the technician's name/avatar or in the gap between cards does nothing. Making the whole row (`[data-tech-row]`) the target — with a row highlight while hovering — suits drag-first iPad use. Behaviour change (not part of the Gemini restyle), so NOT built in the Turns overhaul. Hooks already there: `dragTick` hit test + `dragDropToTech` in `turns.js`.
+
 ### Settings "What's new" link
 The version badge already reopens the changelog popup (`window.showWhatsNew()`, v4.81); a labeled link in Settings would make it more discoverable. Tiny.
 

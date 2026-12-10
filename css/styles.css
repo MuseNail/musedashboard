@@ -72,6 +72,14 @@
     --turn-service-bg: rgba(209,250,229,0.88); --turn-service-border: rgba(5,150,105,0.44); --turn-service-text: #064e3b; --turn-service-sub: #065f46;
     --turn-done-bg: rgba(219,234,254,0.92);    --turn-done-border: rgba(37,99,235,0.42);   --turn-done-text: #1e3a8a;    --turn-done-sub: #1d4ed8;
     --turn-await-bg: rgba(237,233,254,0.92);   --turn-await-border: rgba(124,58,237,0.44); --turn-await-text: #4c1d95;   --turn-await-sub: #6d28d9;
+    /* slice 3 — card-only extras (all text on these fills is ≥4.5:1 under the five palettes: test/turns-card-contrast.test.js) */
+    --turn-paid-bg: rgba(28,25,23,0.055);      --turn-paid-border: rgba(28,25,23,0.09);    --turn-paid-text: #57534e;    --turn-paid-sub: #57534e;
+    --turn-appt-bg: rgba(224,231,255,0.92);    --turn-appt-border: rgba(79,70,229,0.46);   --turn-appt-text: #312e81;    --turn-appt-sub: #4338ca;
+    --turn-late-bg: rgba(254,226,226,0.92);    --turn-late-border: rgba(220,38,38,0.55);   --turn-late-text: #7f1d1d;    --turn-late-sub: #b91c1c;
+    --turn-wait-badge: #b45309; --turn-service-badge: #047857; --turn-done-badge: #1d4ed8; --turn-await-badge: #6d28d9; --turn-paid-badge: #57534e;
+    --turn-t-green: #166534; --turn-t-amber: #8a4b00; --turn-t-red: #b91c1c; --turn-t-grey: #4b5563;
+    --turn-half-bg: #f5c870; --turn-half-fg: #3a2800; --turn-bonus-bg: #a9d2c7; --turn-bonus-fg: #134b3c; --turn-est-bg: #e2e8f0; --turn-est-fg: #475569;
+    --turn-pill-appt-bg: #ede7f6; --turn-pill-appt-fg: #42306b;
   }
   #turns-side-panel { width: var(--turns-side-w, 300px); min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px;
     overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px 4px 2px 2px; }
@@ -154,6 +162,47 @@
   #panel-turns.turns-large .turns-ctr { font-size: 13px; }
   /* Large text needs +28px so "Working now" still fits beside the (bigger) counter square; the saved width is unchanged. */
   #panel-turns.turns-large .turns-tech-cell { flex-basis: calc(var(--turns-techcol-w, 216px) + 28px); width: calc(var(--turns-techcol-w, 216px) + 28px); }
+
+  /* ── Turn cards (v6.34 · slice 3) ───────────────────────────────────────────────
+     Fill, border and text come from the state class (.tc-*), never inline — so the five themes and the drag clone on
+     <body> read the same tokens. Text SIZES are the current ones (set by the Tailwind text-[Npx] classes in turns.js,
+     which the Large-text rules key on): the owner kept the current formatting. No backdrop-filter on rows/cards. */
+  .turns-card { border: 1px solid var(--tc-border); background: var(--tc-bg); color: var(--tc-text); box-shadow: 0 1px 2px rgba(15,23,42,0.06); }
+  .tc-wait    { --tc-bg: var(--turn-wait-bg);    --tc-border: var(--turn-wait-border);    --tc-text: var(--turn-wait-text);    --tc-sub: var(--turn-wait-sub);    --tc-badge: var(--turn-wait-badge); }
+  .tc-service { --tc-bg: var(--turn-service-bg); --tc-border: var(--turn-service-border); --tc-text: var(--turn-service-text); --tc-sub: var(--turn-service-sub); --tc-badge: var(--turn-service-badge); }
+  .tc-done    { --tc-bg: var(--turn-done-bg);    --tc-border: var(--turn-done-border);    --tc-text: var(--turn-done-text);    --tc-sub: var(--turn-done-sub);    --tc-badge: var(--turn-done-badge); }
+  .tc-await   { --tc-bg: var(--turn-await-bg);   --tc-border: var(--turn-await-border);   --tc-text: var(--turn-await-text);   --tc-sub: var(--turn-await-sub);   --tc-badge: var(--turn-await-badge); }
+  .tc-paid    { --tc-bg: var(--turn-paid-bg);    --tc-border: var(--turn-paid-border);    --tc-text: var(--turn-paid-text);    --tc-sub: var(--turn-paid-sub);    --tc-badge: var(--turn-paid-badge); box-shadow: none; }
+  .turns-card-sub { color: var(--tc-sub); }
+  .turns-card-act { flex: none; padding: 0 6px; border-radius: 6px; line-height: 1.35; background: rgba(255,255,255,0.72); box-shadow: inset 0 0 0 1px var(--tc-border); color: var(--tc-text); }
+  .turns-bdg { flex: none; margin-left: 4px; padding: 0 5px; border-radius: 5px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .turns-bdg.k-count { background: var(--tc-badge); color: #ffffff; }
+  .turns-bdg.k-half  { background: var(--turn-half-bg);  color: var(--turn-half-fg);  box-shadow: inset 0 0 0 1px rgba(58,40,0,0.30); }
+  .turns-bdg.k-bonus { background: var(--turn-bonus-bg); color: var(--turn-bonus-fg); box-shadow: inset 0 0 0 1px rgba(19,75,60,0.30); }
+  .turns-bdg.k-est   { background: var(--turn-est-bg);   color: var(--turn-est-fg);   outline: 1px dashed #64748b; outline-offset: -1px; }
+  .turns-bdg.k-q     { background: rgba(255,255,255,0.68); color: var(--tc-text); box-shadow: inset 0 0 0 1px var(--tc-border); }
+  .turns-party, .turns-link { display: inline-flex; align-items: center; justify-content: center; flex: none; color: #ffffff; margin-right: 2px; }
+  .turns-party { width: 14px; height: 14px; border-radius: 4px; font-size: 8px; font-weight: 800; }
+  .turns-link  { height: 15px; padding: 0 4px; border-radius: 5px; font-size: 9px; font-weight: 700; }
+  .turns-appt  { background: var(--turn-pill-appt-bg); color: var(--turn-pill-appt-fg); }
+  /* Empty tiles: dashed, calm; hover only where a real pointer exists (a touch never leaves a stuck hover). */
+  .turns-empty-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 2px dashed rgba(100,116,139,0.38); border-radius: 12px;
+    background: rgba(255,255,255,0.28); color: var(--text-muted); cursor: pointer; transition: border-color .12s, background .12s, color .12s; }
+  .turns-empty-label { line-height: 1.1; }
+  @media (hover: hover) { .turns-empty-slot:hover { border-color: var(--brand-text); background: var(--brand-tint); color: var(--brand-text); } }
+  .turns-skip-card { border: 1px dashed rgba(87,83,78,0.55); background: var(--turn-paid-bg); color: var(--turn-paid-text); }
+  .turns-skip-x { color: var(--turn-paid-text); }
+  .turns-appt-card { --ac-bg: var(--turn-appt-bg); --ac-border: var(--turn-appt-border); --ac-text: var(--turn-appt-text); --ac-sub: var(--turn-appt-sub);
+    background: var(--ac-bg); border: 2px solid var(--ac-border); color: var(--ac-text); }
+  .turns-appt-card.is-late { --ac-bg: var(--turn-late-bg); --ac-border: var(--turn-late-border); --ac-text: var(--turn-late-text); --ac-sub: var(--turn-late-sub); }
+  .turns-appt-card-sub { color: var(--ac-sub); }
+  /* Past-day rows reuse the technician look; the divider is a plain (non-interactive) stand-in for the live seam. */
+  .turns-tech-top.is-static { cursor: default; }
+  .turns-divider { flex: 0 0 12px; align-self: stretch; position: relative; }
+  .turns-divider::after { content: ''; position: absolute; top: 4px; bottom: 4px; left: 50%; width: 1px; transform: translateX(-50%); background: #d3dbdc; }
+  .turns-sep-lane .turns-divider::after { background: transparent; }
+  .turns-side-today { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; margin-bottom: 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--brand-tint); color: var(--brand-text); }
+  .turns-drag-clone, .turns-drag-clone * { -webkit-user-select: none; user-select: none; }
 
   * { box-sizing: border-box; }
   body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -283,7 +332,7 @@
 
   /* Tablet / iPad responsive scaling */
   @media (max-width: 1024px) {
-    .turns-slot-row .flex-shrink-0 { width: 130px !important; }
+    .turns-slot-row > .flex-shrink-0 { width: 130px !important; }   /* the slot WRAPPERS only — it used to match the turn badge / party chip too */
     /* (The tech column is user-resizable via --turns-techcol-w; default 216px, drag the seam.) */
   }
 
