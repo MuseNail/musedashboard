@@ -3,7 +3,7 @@
    the BOM inside the first token. Linked BEFORE styles.css in index.html / staff.html / reports.html. Pure @font-face: the
    --font-sans variable lives in styles.css so a missing fonts.css degrades to system sans.
    size-adjust 104% scales ONLY Barlow (buttons and inputs included, icons/emoji untouched) so capitals and
-   digits are within 1% of the height of the Inter/Manrope lettering they replace (docs/barlow/PLAN.md, decision D1-B).
+   digits are about 1% of the height of the Inter/Manrope lettering they replace (docs/barlow/PLAN.md, decision D1-B).
    Declaration order (vietnamese, latin-ext, latin) is Google's: the ranges overlap on U+0304 U+0308 U+0329 and
    the face declared LAST wins, so do not reorder. */
 /* vietnamese */

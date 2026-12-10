@@ -33,11 +33,14 @@ together, and re-compare screenshots first because it resizes every word in the 
 ## To refresh or replace a font file
 
 1. Download the new file(s) into a scratch folder with the same user agent; do NOT run or edit them.
-2. Copy them over the old ones (same filenames) and update the Bytes / SHA-256 / Source columns below.
-3. Run `node --test-force-exit --test test/fonts.test.js` — it re-checks length, weight, copyright, `tnum` and the hashes.
-4. **Bump the version trio** (`js/app/config.js`, `version.json`, `sw.js` CACHE_NAME). The service worker serves fonts
-   cache-first, so a same-named file only reaches devices when the cache name changes.
-5. After deploying, wait ~10 minutes (GitHub Pages caches for 10 min) before tapping Update on a device.
+2. Give each changed file a **NEW filename** (e.g. `barlow-latin-400-v2.woff2`) — never overwrite one in place. The service
+   worker serves fonts cache-first and its install step can pick up a stale HTTP-cached copy (Pages caches 10 min), so a
+   same-named file could stay pinned on a device. Update `css/fonts.css`, the HTML preloads, the `sw.js` PRECACHE list,
+   `fileName()` in `test/fonts.test.js` and the Bytes / SHA-256 / Source columns below, and delete the old file.
+3. Run `node --test-force-exit --test test/fonts.test.js test/sw-fonts.test.js` — it re-checks length, weight, copyright,
+   `tnum`, the hashes and the wiring.
+4. Bump the version trio (`js/app/config.js`, `version.json`, `sw.js` CACHE_NAME) so devices pick the change up, deploy after
+   closing, and wait ~10 minutes (GitHub Pages caches for 10 min) before tapping Update on a device.
 
 ## Files
 

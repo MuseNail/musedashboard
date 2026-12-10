@@ -122,7 +122,7 @@ self.addEventListener('fetch', event => {
 
   // Font files are served cache-first: the bytes behind a filename only change when someone refreshes them,
   // and that always ships with a version bump (CACHE_NAME changes → this cache is rebuilt; see fonts/README.md).
-  // Network-first would add a round trip (+ a 304 every 10 min under Pages' max-age=600) for every font paint.
+  // (Network-first would add a revalidation every 10 min under Pages' max-age=600 and can hang on flaky Wi-Fi.)
   if (url.pathname.startsWith('/musedashboard/fonts/')) { event.respondWith(cacheFirst(req)); return; }
 
   // Network-first for EVERYTHING same-origin (shell, JS modules, CSS, assets):
