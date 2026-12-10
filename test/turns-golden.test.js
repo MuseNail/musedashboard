@@ -62,7 +62,6 @@ test('fixture A sidebar: who is in Waiting / In Service / Done, and the pay list
   assert.deepEqual(names(m.waiting), ['Emily Torres', 'Pat Lo', 'Sophia R.', 'Maya Lin']);
   assert.deepEqual(names(m.inservice), ['Wendy Ratcliffe', 'Ben Ortiz']);
   assert.deepEqual(names(m.complete), ["Wendy's Daughter", 'Wendy Jr', 'Gus Lim', 'Dana Fox']);
-  assert.deepEqual(names(m.active), ["Wendy's Daughter", 'Wendy Jr', 'Gus Lim', 'Dana Fox', 'Wendy Ratcliffe', 'Ben Ortiz']);
 });
 
 test('fixture B sidebar: a 15-technician day still partitions cleanly', () => {
@@ -107,7 +106,7 @@ test('skipping a turn counts as a full turn for that technician only', () => {
 // ── rendered markup (fake DOM): structure only, never looks ──
 const render = (snap) => {
   hydrate(snap);
-  const dom = installFakeDom(['turns-tech-grid', 'turns-waiting-list', 'turns-active-list', 'turns-waiting-label', 'turns-active-label', 'turns-date-btn-val', 'panel-turns']);
+  const dom = installFakeDom(['turns-tech-grid', 'turns-waiting-list', 'turns-active-list', 'turns-billed-bar', 'turns-date-btn-val', 'panel-turns']);
   try { T.renderTurnsTechGrid(); T.renderTurnsQueue(); return { grid: dom.el('turns-tech-grid').innerHTML, waiting: dom.el('turns-waiting-list').innerHTML, active: dom.el('turns-active-list').innerHTML, dom }; }
   finally { dom.restore(); }
 };

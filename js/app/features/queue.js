@@ -1432,6 +1432,15 @@ let _lockKey = null, _lockHbTimer = null;
 const editLocks   = () => cfg().edit_locks || {};
 const _lockKeyFor = entry => entry.groupId ? 'grp:' + entry.groupId : String(entry.id);
 function _lockHeldByOther(key) { const l = editLocks()[key]; return (l && l.device !== DEVICE_ID && (Date.now() - (l.at || 0)) < LOCK_TTL) ? l : null; }
+// True (after telling the desk why) when this ticket — or any member of its party — is open on another
+// device. Callers that WRITE the ticket (e.g. accepting a suggested technician) must ask this FIRST, so a
+// blocked ticket is never saved before the block is discovered.
+export function blockIfTicketOpenElsewhere(entry) {
+  const held = entry ? _lockHeldByOther(_lockKeyFor(entry)) : null;
+  if (!held) return false;
+  window.showWarnModal?.('Ticket open on another device', `This ticket is being edited on ${held.name ? held.name + "'s device" : 'another device'}. Close it there first, then open it here.`, () => {}, 'OK');
+  return true;
+}
 function _acquireLock(key) { dispatch('config.set', { key: 'edit_locks', value: { ...editLocks(), [key]: { device: DEVICE_ID, name: getActiveUser()?.name || '', at: Date.now() } } }); }
 function _releaseLock(key) { const cur = editLocks(); if (!cur[key] || cur[key].device !== DEVICE_ID) return; const next = { ...cur }; delete next[key]; dispatch('config.set', { key: 'edit_locks', value: next }); }
 function _stopLockHb() { if (_lockHbTimer) { clearInterval(_lockHbTimer); _lockHbTimer = null; } }
@@ -1470,9 +1479,8 @@ export function showGroupAssignModal(entryId) {
   const entry = q().find(e => String(e.id) === String(entryId));
   if (!entry) return;
   // Hard lock: if this ticket (or its party) is open on another device, don't open — tell the user.
+  if (blockIfTicketOpenElsewhere(entry)) return;
   const key = _lockKeyFor(entry);
-  const held = _lockHeldByOther(key);
-  if (held) { window.showWarnModal?.('Ticket open on another device', `This ticket is being edited on ${held.name ? held.name + "'s device" : 'another device'}. Close it there first, then open it here.`, () => {}, 'OK'); return; }
   _lockKey = key; _acquireLock(key); _startLockHb(key);
   _bindAssignIdle(); _resetAssignIdle();
   groupAssignEntries = entry.groupId ? q().filter(e => e.groupId === entry.groupId).map(e => String(e.id)) : [String(entry.id)];

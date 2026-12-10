@@ -22,12 +22,12 @@ const floor = read('js/app/features/floorplan.js');
 const utils = read('js/app/utils.js');
 
 // Slices already shipped in this branch. Add a number here in the SAME commit that finishes a slice.
-const DONE_SLICES = new Set([]);
+const DONE_SLICES = new Set([1]);
 
 // ── FROZEN: static ids in index.html ─────────────────────────────────────────
 const REQUIRED_IDS = [
   'panel-turns', 'turns-board-row', 'turns-tech-grid', 'turns-side-panel', 'turns-split-handle',
-  'turns-waiting-list', 'turns-active-list', 'turns-waiting-label', 'turns-active-label',
+  'turns-waiting-list', 'turns-active-list', 'turns-billed-bar',
   'turns-appts-strip', 'turns-appts-cards', 'turns-date-btn-val', 'subnav-slot-turns',
   'tech-status-menu', 'turns-tech-modal', 'turns-assign-modal',
 ];
@@ -160,7 +160,7 @@ test('every inline handler in the Turns panel markup and templates resolves on w
 // patterns are searched in [file label, source]; once the slice is in DONE_SLICES nothing may match.
 const RETIRED = [
   { slice: 1, name: 'iPad "Active list" hide', where: { 'turns.js': turns, 'styles.css': css, 'index.html': html }, patterns: [/turns-hide-active/, /toggleTurnsActive/, /tmore-active-state/, /muse_turns_hide_active/] },
-  { slice: 1, name: 'literal width:380px tablet rules', where: { 'styles.css': css }, patterns: [/\[style\*="width:380px"\]/] },
+  { slice: 1, name: 'literal width:380px tablet rules', where: { 'styles.css': css }, patterns: [/\[style\*="width:380px"\]/, /\[style\*="width:300px"\]/] },
   { slice: 2, name: 'counter-column resizer', where: { 'turns.js': turns, 'styles.css': css }, patterns: [/_applyTurnsTotalColW/, /setTurnsTotalColW/, /turnsTotalColW/, /_clampTotalColW/, /--turns-totalcol-w/, /muse_turns_totalcol_w/] },
   { slice: 4, name: 'iPad More menu', where: { 'turns.js': turns, 'styles.css': css, 'index.html': html }, patterns: [/turns-more-menu/, /turns-more-wrap/, /toggleTurnsMoreMenu/, /renderTurnsMoreMenu/, /closeTurnsMoreMenu/, /tmore-/] },
   { slice: 4, name: 'Tech/turn separation setting + Settings leaf', where: { 'turns.js': turns, 'index.html': html }, patterns: [/turns-sep-buttons/, /setTurnsSep/, /muse_turns_sep/] },
@@ -180,4 +180,15 @@ test('the retired list names real, current references (so it cannot silently rot
     const any = Object.values(r.where).some(src => r.patterns.some(p => p.test(src)));
     assert.ok(any, `retired entry "${r.name}" matches nothing in the current source — fix the pattern`);
   }
+});
+
+// ── Slice 1: the sidebar is ONE vertical scroller (owner S16) ──
+test('sidebar: #turns-side-panel is the only scroller — the list hosts add none, and the width comes from --turns-side-w', () => {
+  const host = id => (html.match(new RegExp('<div id="' + id + '"[^>]*>')) || [''])[0];
+  assert.ok(host('turns-waiting-list') && host('turns-active-list'), 'both hosts exist');
+  for (const id of ['turns-waiting-list', 'turns-active-list']) assert.ok(!/overflow/.test(host(id)), '#' + id + ' must not scroll on its own');
+  const rule = (css.match(/#turns-side-panel\s*\{[^}]*\}/) || [''])[0];
+  assert.ok(/overflow-y:\s*auto/.test(rule), '#turns-side-panel scrolls vertically as one');
+  assert.ok(/width:\s*var\(--turns-side-w/.test(rule), 'width is the --turns-side-w variable (no inline / literal widths)');
+  assert.ok(!/style="[^"]*width:/.test(host('turns-side-panel')), 'no inline width on the panel');
 });

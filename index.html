@@ -842,10 +842,6 @@ tailwind.config = {
                   <span class="material-symbols-outlined" style="font-size:18px">group</span>
                   Off techs <span id="tmore-off-state" class="ml-auto text-xs font-normal text-on-surface-variant"></span>
                 </button>
-                <button onclick="toggleTurnsActive();renderTurnsMoreMenu()" class="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-body font-semibold text-on-surface hover:bg-surface-container transition-colors" style="border:none;text-align:left;cursor:pointer;border-radius:0;background:transparent">
-                  <span class="material-symbols-outlined" style="font-size:18px">view_sidebar</span>
-                  Active list <span id="tmore-active-state" class="ml-auto text-xs font-normal text-on-surface-variant"></span>
-                </button>
                 <div style="height:1px;background:var(--surface-container-high);margin:4px 0"></div>
                 <button onclick="exportTurnsCSV();closeTurnsMoreMenu()" class="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-body font-semibold text-on-surface hover:bg-surface-container transition-colors" style="border:none;text-align:left;cursor:pointer;border-radius:0;background:transparent">
                   <span class="material-symbols-outlined" style="font-size:18px">table_view</span>
@@ -877,29 +873,17 @@ tailwind.config = {
         <div id="turns-board-row" class="flex gap-3">
           <!-- Left: grid -->
           <div class="flex-grow overflow-y-auto overflow-x-hidden" style="scrollbar-width:thin" id="turns-tech-grid"></div>
-          <!-- Drag to resize the waiting/active panel (width persists per device) -->
-          <div id="turns-split-handle" title="Drag to resize" class="flex-shrink-0 self-stretch flex items-center justify-center cursor-col-resize group" style="width:14px;touch-action:none;-webkit-user-select:none;user-select:none">
+          <!-- Drag (mouse or finger) to resize the sidebar; double-click resets. Width persists per device.
+               24px wide hit area with -5px margins: easy to grab, same layout footprint as before. -->
+          <div id="turns-split-handle" title="Drag to resize (double-click to reset)" class="flex-shrink-0 self-stretch flex items-center justify-center cursor-col-resize group" style="width:24px;margin:0 -5px;touch-action:none;-webkit-user-select:none;user-select:none">
             <div class="rounded-full bg-surface-container-high group-hover:bg-primary transition-colors" style="width:4px;height:52px"></div>
           </div>
-          <!-- Right: waiting + active side by side, narrower. (Keep the literal "width:380px" — the tablet
-               width rules in styles.css select on it.) -->
-          <div id="turns-side-panel" class="flex-shrink-0 flex gap-2" style="width:380px">
-            <!-- Waiting -->
-            <div class="flex flex-col overflow-hidden rounded-xl border" style="flex:1;border-left:3px solid #d4860a">
-              <div class="px-2 py-1.5 border-b border-surface-container-high flex items-center justify-between flex-shrink-0" style="background:rgba(255,224,178,0.3)">
-                <span class="text-[11px] font-headline font-bold uppercase tracking-widest" style="color:#a05000">Waiting</span>
-                <span class="text-[10px] font-body text-on-surface-variant" id="turns-waiting-label">0</span>
-              </div>
-              <div id="turns-waiting-list" class="overflow-y-auto bg-surface-container-lowest" style="scrollbar-width:auto;flex:1"></div>
-            </div>
-            <!-- Active -->
-            <div id="turns-active-col" class="flex flex-col overflow-hidden rounded-xl border" style="flex:1;border-left:3px solid #2a7a4f">
-              <div class="px-2 py-1.5 border-b border-surface-container-high flex items-center justify-between flex-shrink-0" style="background:rgba(200,230,197,0.3)">
-                <span class="text-[11px] font-headline font-bold uppercase tracking-widest" style="color:#1b5e20">Active</span>
-                <span class="text-[10px] font-body text-on-surface-variant" id="turns-active-label">0</span>
-              </div>
-              <div id="turns-active-list" class="overflow-y-auto bg-surface-container-lowest" style="scrollbar-width:auto;flex:1"></div>
-            </div>
+          <!-- Right: ONE column that scrolls as one (Waiting · In Service · Done & Awaiting Price · billed bar).
+               Section headers + counts are rendered by turns.js into the two list hosts; width = --turns-side-w. -->
+          <div id="turns-side-panel" class="flex-shrink-0">
+            <div id="turns-waiting-list"></div>
+            <div id="turns-active-list"></div>
+            <div id="turns-billed-bar"></div>
           </div>
         </div>
       </div>

@@ -44,20 +44,21 @@ test('Complete = ticket status complete (done, payment pending); a paid ticket i
   assert.deepEqual(ids(turnsSidebarMembers(q).complete), [1]);
 });
 
-test('active = completed (awaiting payment) FIRST, then in service; both keep queue order', () => {
+test('in service and done are separate lists; each keeps queue order', () => {
   const q = [
     { id: 1, status: 'inservice', assignments: [A('s1', 't1', 'inservice')] },
     { id: 2, status: 'complete', assignments: [A('s1', 't2', 'complete', 30)] },
     { id: 3, status: 'inservice', assignments: [A('s1', 't3', 'inservice')] },
     { id: 4, status: 'complete', assignments: [A('s1', 't4', 'complete', 55)] },
   ];
-  assert.deepEqual(ids(turnsSidebarMembers(q).active), [2, 4, 1, 3]);
+  assert.deepEqual(ids(turnsSidebarMembers(q).inservice), [1, 3]);
+  assert.deepEqual(ids(turnsSidebarMembers(q).complete), [2, 4]);
 });
 
 test('empty / missing queue returns empty lists, never throws', () => {
   for (const bad of [[], null, undefined]) {
     const m = turnsSidebarMembers(bad);
-    assert.deepEqual([m.waiting, m.inservice, m.complete, m.active], [[], [], [], []]);
+    assert.deepEqual([m.waiting, m.inservice, m.complete], [[], [], []]);
   }
 });
 

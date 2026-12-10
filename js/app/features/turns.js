@@ -1,11 +1,11 @@
 // ── Turns: rotation grid, drag-drop, tech status, turn classification ───────
 import { getState } from '../store.js';
 import { dispatch } from '../sync.js';
-import { showToast, todayStr, byName, localDateStr, formatElapsed, partyLetterMap, statusTimeHtml, escHtml, dateBtnLabel } from '../utils.js';
+import { showToast, todayStr, byName, localDateStr, formatElapsed, partyLetterMap, statusTimeHtml, escHtml, dateBtnLabel, money } from '../utils.js';
 import { GROUP_COLORS } from '../config.js';
 import { canDo, getActiveUser } from '../session.js';
 import { getAssignmentStatus, isPaidStatus, entryStatusSince, applyAssignmentStatus, serviceLineStyle, effectiveServiceStatus, effectiveEntryStatus, isTechPriced } from './status.js';
-import { renderQueue, showGroupAssignModal } from './queue.js';
+import { renderQueue, showGroupAssignModal, blockIfTicketOpenElsewhere } from './queue.js';
 import { serviceTimeInfo } from './servicetime.js';
 import { getBubblePrefs } from './bubble-prefs.js';
 import { cardNotePreview, preferredTechIdFor, preferredTechBadgeHtml } from './square-customers.js';
@@ -229,6 +229,23 @@ export function billedFromAssignments(items) {
   return (items || []).reduce((sum, it) => { const ast = getAssignmentStatus(it.entry, it.assignment); return sum + ((ast === 'complete' || isPaidStatus(ast)) ? (it.assignment.cost || 0) : 0); }, 0);
 }
 export function techBilledToday(techId) { return billedFromAssignments(getTechAllAssignments(techId)); }
+// The sidebar's "Services billed today": every rostered technician (Off / On-break included), summed from
+// their ASSIGNMENTS — never from rendered rows — so hiding Off technicians on the board can't shrink it.
+export function turnsBilledTodayTotal() { return getActiveTurnsOrder().reduce((s, id) => s + techBilledToday(id), 0); }
+// Renders NOTHING when Totals is off (a privacy state: the amount must not even sit in the DOM). No amount
+// in any title / aria-label either — those surface on hover and to screen readers.
+export function turnsBilledBarHtml(total, { show = true } = {}) {
+  if (!show) return '';
+  return `<div class="turns-billed turns-billed-panel"><span class="turns-billed-label">Services billed today</span><span class="turns-billed-amt">${escHtml(money(total))}</span></div>`;
+}
+// Sidebar column width (device-local). One column now, so the range is narrower than the old two-column
+// panel (260–680): a width saved by the old layout clamps instead of swallowing the board.
+export const TURNS_SIDE_W = { def: 300, min: 240, max: 460 };
+export function clampTurnsSideW(v) {
+  const n = Math.round(parseFloat(v));
+  if (!Number.isFinite(n)) return TURNS_SIDE_W.def;
+  return Math.max(TURNS_SIDE_W.min, Math.min(TURNS_SIDE_W.max, n));
+}
 
 // ── Item 3: don't recommend a tech holding a still-waiting (assigned, not-started) customer ──
 // A tech reads "Available" while a customer is assigned-but-waiting; these keep such a tech out of the
@@ -399,6 +416,9 @@ function buildSuggestions() {
 export function acceptSuggestion(entryId, serviceId) {
   const entry = q().find(e => String(e.id) === String(entryId));
   if (!entry) return;
+  // Check the cross-device lock BEFORE writing: this function saves the whole ticket, and the modal it opens
+  // would only discover afterwards that another device has the ticket open.
+  if (blockIfTicketOpenElsewhere(entry)) return;
   const sug = suggestTechsForEntry(entry)[serviceId];
   if (!sug) { showToast('No available technician to suggest right now.'); return; }
   if (!entry.assignments) entry.assignments = [];
@@ -413,7 +433,9 @@ export function acceptSuggestion(entryId, serviceId) {
 function acceptBtnHtml(entryId, serviceId, techName) {
   // onpointerdown stop: otherwise the card's drag engine arms pendingEntry on this tap,
   // then hijacks the first scroll gesture inside the modal we open (freezes scrolling).
-  return ` <button onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();acceptSuggestion('${entryId}','${serviceId}')" title="Assign ${techName}" style="pointer-events:auto;cursor:pointer;color:#1a5252;vertical-align:middle" class="hover:opacity-70"><span class="material-symbols-outlined" style="font-size:14px;vertical-align:middle;font-variation-settings:'FILL' 1">check_circle</span></button>`;
+  // pointer-events:auto: the card body is pointer-events:none so the whole card is one drag/tap target.
+  const who = escHtml(techName);
+  return ` <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();acceptSuggestion('${entryId}','${serviceId}')" style="pointer-events:auto" class="turns-assign-btn">Assign to ${who}</button>`;
 }
 
 // ── Render ────────────────────────────────────────
@@ -451,6 +473,7 @@ export function toggleTurnsTotals() {
   _turnsTotalsShow = !_turnsTotalsShow;
   localStorage.setItem('muse_turns_totals', _turnsTotalsShow ? '1' : '0');
   _applyTurnsTotals();
+  renderTurnsBilledBar();
   showToast(_turnsTotalsShow ? 'Tech totals shown (this device) ✓' : 'Tech totals hidden (this device) ✓');
 }
 
@@ -580,21 +603,6 @@ function applyTurnsApptStripVisibility() {
   // absorbs the strip's height on its own and only the grid / side lists scroll.
 }
 
-// ── Active-list show/hide (iPad side panel, per device) ───────────────────────
-// Hiding the Active column shrinks the side panel so the tech board grows. The
-// EFFECT is CSS-scoped to ≤1194 (via .turns-hide-active on #turns-side-panel), so
-// the persisted preference can never alter the desktop layout.
-let _turnsHideActive = localStorage.getItem('muse_turns_hide_active') === '1';
-function applyTurnsHideActive() {
-  document.getElementById('turns-side-panel')?.classList.toggle('turns-hide-active', _turnsHideActive);
-}
-export function toggleTurnsActive() {
-  _turnsHideActive = !_turnsHideActive;
-  localStorage.setItem('muse_turns_hide_active', _turnsHideActive ? '1' : '0');
-  applyTurnsHideActive();
-  showToast(_turnsHideActive ? 'Active list hidden (this device) ✓' : 'Active list shown (this device) ✓');
-}
-document.addEventListener('DOMContentLoaded', applyTurnsHideActive); applyTurnsHideActive();
 // Reflow the tech grid when a window crosses the 1194 tablet boundary (service-counter merge layout).
 // On a fixed-width iPad this never fires; mirrors the header's listener. renderTurnsTechGrid is null-safe.
 window.matchMedia?.('(max-width: 1194px)')?.addEventListener?.('change', renderTurnsTechGrid);
@@ -616,7 +624,6 @@ export function renderTurnsMoreMenu() {
   set('tmore-appts-state',  _turnsApptShow);
   set('tmore-totals-state', _turnsTotalsShow);
   set('tmore-off-state',    !_turnsHideOff);
-  set('tmore-active-state', !_turnsHideActive);
 }
 export function toggleTurnsMoreMenu() {
   const m = document.getElementById('turns-more-menu');
@@ -959,14 +966,14 @@ export function renderTurnsTechGrid() {
 }
 
 // Who is listed where in the right-hand sidebar. A ticket can legitimately appear in BOTH Waiting and
-// In Service (one service started, another still waiting). `active` lists completed tickets (awaiting
-// payment) FIRST, then in-service — the desk's "who still has to pay" comes first.
+// In Service (one service started, another still waiting). The sidebar shows three sections in this order:
+// Waiting · In Service · Done & Awaiting Price (= `complete`).
 export function turnsSidebarMembers(queue) {
   const list = Array.isArray(queue) ? queue : [];
   const waiting = list.filter(e => { if (isPaidStatus(e.status)) return false; if (!e.assignments || e.assignments.length === 0) return e.status === 'waiting'; return e.assignments.some(a => getAssignmentStatus(e, a) === 'waiting'); });
   const inservice = list.filter(e => { if (!e.assignments || e.assignments.length === 0) return e.status === 'inservice'; return e.assignments.some(a => getAssignmentStatus(e, a) === 'inservice'); });
   const complete = list.filter(e => e.status === 'complete');   // service done, payment pending
-  return { waiting, inservice, complete, active: [...complete, ...inservice] };
+  return { waiting, inservice, complete };
 }
 
 export function renderTurnsQueue() {
@@ -974,9 +981,7 @@ export function renderTurnsQueue() {
   const activeList  = document.getElementById('turns-active-list');
   if (!waitingList && !activeList) return;   // each list renders on its own: a missing host must not blank the other
   const { hideTech, hideSvc } = getBubblePrefs();   // W2-6 (no per-service time on these cards, so hideTime is a no-op here)
-  const { waiting, inservice, complete, active: activeCards } = turnsSidebarMembers(q());
-  const wLabel = document.getElementById('turns-waiting-label'); if (wLabel) wLabel.textContent = waiting.length + ' in queue';
-  const aLabel = document.getElementById('turns-active-label'); if (aLabel) aLabel.textContent = (complete.length ? complete.length + ' complete · ' : '') + inservice.length + ' in service';
+  const { waiting, inservice, complete } = turnsSidebarMembers(q());
   const suggestions = buildSuggestions();
   const partyLetters = partyLetterMap(q());   // same party → same letter as the queue
 
@@ -998,14 +1003,12 @@ export function renderTurnsQueue() {
     // entry (some teched at check-in via W2-7, some left blank) that have no assignment — otherwise those
     // blank services would vanish from the turns card (the floor already shows the union).
     const _lsW = serviceLineStyle('waiting');
-    const _unassignedRow = sid => { const s = svc(sid), sug = es[sid]; const arrow = hideSvc ? '' : '→ '; return `<div class="flex items-center gap-1 text-[10px] leading-tight rounded-r mt-0.5" style="border-left:2px solid ${_lsW.bar};padding-left:4px;opacity:${_lsW.rowOpacity}">
+    const _unassignedRow = sid => { const s = svc(sid), sug = es[sid]; return `<div class="flex flex-wrap items-center gap-1 text-[10px] leading-tight rounded-r mt-0.5" style="border-left:2px solid ${_lsW.bar};padding-left:4px;opacity:${_lsW.rowOpacity}">
         <span style="display:inline-block;width:.8em;height:.8em;border-radius:50%;box-sizing:border-box;flex-shrink:0;${_lsW.dot}"></span>
         <span class="min-w-0 flex-1 truncate">
           ${hideSvc ? '' : `<span class="font-semibold text-on-surface">${escHtml(s ? s.label : sid)}</span>`}
-          ${sug ? `<span class="text-on-surface-variant">${arrow}${escHtml(sug.techName)}?</span>` : ''}
         </span>
-        ${sug ? acceptBtnHtml(e.id, sid, sug.techName) : ''}
-        <span class="text-[9px] font-bold px-1 rounded-full flex-shrink-0" style="background:${_lsW.pill.bg};color:${_lsW.pill.fg}">${_lsW.pill.label}</span>
+        <span class="text-[9px] font-bold px-1 rounded-full flex-shrink-0" style="background:${_lsW.pill.bg};color:${_lsW.pill.fg}">${_lsW.pill.label}</span>${sug ? acceptBtnHtml(e.id, sid, sug.techName) : ''}
       </div>`; };
     let serviceContent;
     if (assignments.length > 0) {
@@ -1020,9 +1023,9 @@ export function renderTurnsQueue() {
         const arrow = hideSvc ? '' : '→ ';
         let techHtml = '', accept = '';
         if (tech) { if (!hideTech) techHtml = `<span class="text-on-surface-variant">${arrow}${escHtml(tech.name)}</span>`; }
-        else if (es[a.serviceId]) { techHtml = `<span class="text-on-surface-variant">${arrow}${escHtml(es[a.serviceId].techName)}?</span>`; accept = acceptBtnHtml(e.id, a.serviceId, es[a.serviceId].techName); }
+        else if (es[a.serviceId]) { accept = acceptBtnHtml(e.id, a.serviceId, es[a.serviceId].techName); }
         const rowStyle = `border-left:${hot ? 3 : 2}px solid ${ls.bar};padding-left:4px;${ls.tint ? `background:${ls.tint};` : ''}${ls.rowOpacity < 1 ? `opacity:${ls.rowOpacity};` : ''}`;
-        return `<div class="flex items-center gap-1 text-[10px] leading-tight rounded-r mt-0.5" style="${rowStyle}">
+        return `<div class="flex flex-wrap items-center gap-1 text-[10px] leading-tight rounded-r mt-0.5" style="${rowStyle}">
           <span style="display:inline-block;width:.8em;height:.8em;border-radius:50%;box-sizing:border-box;flex-shrink:0;${ls.dot}"></span>
           <span class="min-w-0 flex-1 truncate">
             ${hideSvc ? '' : `<span class="${hot ? 'font-bold' : 'font-semibold'} text-on-surface">${escHtml(s ? s.label : 'Service')}</span>`}
@@ -1039,14 +1042,24 @@ export function renderTurnsQueue() {
     // status pills rendered inside this same card (and the floor-plan tints). Uses the same
     // awaiting-aware status as the avatar bubble so an unpriced ticket is visually distinct from a
     // ready-to-pay "Done" one.
-    const borderColor = _es==='inservice' ? '#2a7a4f' : _es==='awaiting' ? '#6b4fb0' : _es==='complete' ? '#1a5c7a' : '#d4860a';
-    const bgTint = _es==='inservice' ? 'rgba(42,122,79,0.10)' : _es==='awaiting' ? 'rgba(107,79,176,0.12)' : _es==='complete' ? 'rgba(26,92,122,0.12)' : 'rgba(255,224,178,0.25)';
-    return `<div class="px-3 py-2 cursor-grab hover:brightness-95 transition-all select-none border-b border-surface-container-high border-l-4" style="border-left-color:${borderColor};background:${bgTint}" data-entry-id="${e.id}" onclick="showGroupAssignModal('${e.id}')">
+    const _kind = _es==='inservice' ? 'service' : _es==='awaiting' ? 'await' : _es==='complete' ? 'done' : 'wait';
+    return `<div class="turns-side-card turns-side-${_kind} px-3 py-2 cursor-grab hover:brightness-95 transition-all select-none" data-entry-id="${e.id}" onclick="showGroupAssignModal('${e.id}')">
       <div class="flex items-start gap-2 pointer-events-none">${avatar}
         <div class="min-w-0 flex-grow"><div class="flex items-center gap-1 flex-wrap leading-tight">${groupDot}<span class="font-headline font-semibold text-on-surface text-sm">${escHtml(e.name)}</span>${preferredTechBadgeHtml(e.phone, { fontSize: 10, iconOnly: true })}${groupLbl}<span class="text-[10px] font-body text-on-surface-variant ml-1">${timeStr} · <span data-checkin-ts="${entryStatusSince(e)}">${formatElapsed(entryStatusSince(e))}</span></span></div>${serviceContent}${cardNotePreview(e.phone, e.txnNote)}</div></div></div>`;
   }
-  if (waitingList) waitingList.innerHTML = waiting.length === 0 ? '<div class="px-4 py-3 text-xs text-on-surface-variant text-center">No one waiting</div>' : waiting.map(buildCard).join('');
-  if (activeList) activeList.innerHTML = activeCards.length === 0 ? '<div class="px-4 py-3 text-xs text-on-surface-variant text-center">No one active</div>' : activeCards.map(buildCard).join('');
+  // One section = header (title + count pill) + its cards. The headers scroll away with the content (the whole
+  // sidebar is ONE vertical scroller) and never carry data-entry-id, so the drag engine can only lift cards.
+  const section = (key, title, pill, cards, empty) =>
+    `<section class="turns-sec turns-sec-${key}" data-sec="${key}"><div class="turns-sec-head"><span class="turns-sec-title">${title}</span><span class="turns-sec-pill">${pill}</span></div><div class="turns-sec-body">${cards.length ? cards.map(buildCard).join('') : `<div class="turns-sec-empty">${empty}</div>`}</div></section>`;
+  if (waitingList) waitingList.innerHTML = section('waiting', 'Waiting', waiting.length + ' waiting', waiting, 'No one waiting');
+  if (activeList) activeList.innerHTML = section('inservice', 'In Service', inservice.length + ' in service', inservice, 'No one in service')
+    + section('done', 'Done &amp; Awaiting Price', complete.length + ' to pay', complete, 'No one to pay');
+  renderTurnsBilledBar();
+}
+// "Services billed today" bar — hidden (empty, not just CSS-hidden) when Totals is off or on a past day.
+function renderTurnsBilledBar() {
+  const bar = document.getElementById('turns-billed-bar');
+  if (bar) bar.innerHTML = turnsBilledBarHtml(turnsBilledTodayTotal(), { show: _turnsTotalsShow && !turnsViewingHistory });
 }
 
 function reorderTurnSlots(techId, moveEntryId, beforeEntryId) {
@@ -1808,27 +1821,37 @@ export function exportTurnsPDF() {
   }, true);
 })();
 
-// ── Resizable Turns/Waiting divider (device-local width) ──────────────────────
-// Drag #turns-split-handle to widen/narrow the waiting+active panel; the tech grid
-// (flex-grow) takes the rest. Width persists per device (like the calendar-hours pref).
+// ── Resizable board / sidebar divider (device-local width) ────────────────────
+// Drag #turns-split-handle to widen/narrow the sidebar column; the tech grid (flex-grow) takes the rest.
+// The width lives in a CSS variable on #panel-turns (--turns-side-w) so no inline width fights a media
+// query, and every read is clamped: a value saved by the old two-column sidebar (260–680) can't swallow the board.
 (function initTurnsSplit() {
-  const KEY = 'muse_turns_split', MIN = 260, MAX = 680;
+  const KEY = 'muse_turns_split';
+  const host = () => document.getElementById('panel-turns');
   const panel = () => document.getElementById('turns-side-panel');
-  function restore() { const v = parseInt(localStorage.getItem(KEY) || '', 10); const p = panel(); if (p && v >= MIN && v <= MAX) p.style.width = v + 'px'; }
+  const setW = w => host()?.style.setProperty('--turns-side-w', w + 'px');
+  function restore() { const raw = localStorage.getItem(KEY); if (raw != null) setW(clampTurnsSideW(raw)); }
   document.addEventListener('DOMContentLoaded', restore); restore();
-  let dragging = false;
+  let dragging = false, lastW = TURNS_SIDE_W.def, startX = 0, startW = 0;
   document.addEventListener('pointerdown', e => {
     if (!(e.target.closest && e.target.closest('#turns-split-handle'))) return;
+    const p = panel(); if (!p) return;
     dragging = true; e.preventDefault(); document.body.style.userSelect = 'none';
+    startX = e.clientX; startW = lastW = p.getBoundingClientRect().width;   // relative to the grab point: no jump when the handle is touched off-centre
   });
   document.addEventListener('pointermove', e => {
     if (!dragging) return;
-    const p = panel(); if (!p) return;
-    const w = Math.max(MIN, Math.min(MAX, p.getBoundingClientRect().right - e.clientX));
-    p.style.width = w + 'px';
+    lastW = clampTurnsSideW(startW + (startX - e.clientX));   // dragging LEFT widens the sidebar
+    setW(lastW);
   });
-  document.addEventListener('pointerup', () => {
+  const end = () => {
     if (!dragging) return; dragging = false; document.body.style.userSelect = '';
-    const p = panel(); if (p) localStorage.setItem(KEY, String(parseInt(p.style.width, 10) || 380));
+    localStorage.setItem(KEY, String(lastW));
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+  document.addEventListener('dblclick', e => {   // double-click the handle → back to the default width
+    if (!(e.target.closest && e.target.closest('#turns-split-handle'))) return;
+    setW(TURNS_SIDE_W.def); localStorage.setItem(KEY, String(TURNS_SIDE_W.def));
   });
 })();

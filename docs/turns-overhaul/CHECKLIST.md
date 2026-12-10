@@ -256,3 +256,19 @@ Treatments: **KEEP** works unchanged · **RESTYLE** same behaviour, new look · 
 14. Spotlight is a class on the grid (never inline style — the drag engine wipes inline opacity on drop and the grid redraws every 60 s); suppressed while dragging; desktop (`hover:hover`) only.
 15. History cards never carry live drag/edit classes or attributes.
 16. Fixtures never touch the production server: `hydrate()` only, in the localhost preview or Node tests.
+
+---
+
+## 6. Build log (what was actually built, and where it differs from the plan above)
+
+**Slice 0 — done** (`d16a81f` tests / fixtures / verbatim extractions / null-safe renders, `d23b087` baselines). Deviation: the CSS variables item (slice 0 item 8) was NOT done in slice 0 — each variable is defined in the slice that first uses it (the `--turn-*` status tokens in slice 1; card-size / text-scale variables arrive with slice 3). Nothing consumed them earlier, and unused variables rot.
+
+**Slice 1 — done (branch, not released; ships in R2).** Screenshots in `slice1/`.
+- Sidebar = ONE scroller (`#turns-side-panel`, `overflow-y:auto`), three `<section data-sec>` blocks rendered by `renderTurnsQueue` into the two existing hosts (Waiting host holds 1 section; active host holds In Service then Done & Awaiting Price), pills "N waiting / N in service / N to pay", "Services billed today" bar last (`turnsBilledTodayTotal` = Σ `techBilledToday` over every rostered technician; renders empty when Totals is off or on a past day; cents + thousands separator). The ids `turns-waiting-label` / `turns-active-label` / `turns-active-col` are gone; `turns-billed-bar` is new and frozen.
+- `turnsSidebarMembers` no longer returns `active` (the old "complete first" merge) — the two sections replace it; nothing else read it.
+- Width: `--turns-side-w` on `#panel-turns`, default 300, clamp 240–460 on every read (`clampTurnsSideW`), key `muse_turns_split` unchanged; handle is 24 px wide (same footprint via −5 px margins), drag is relative to the grab point, double-click resets to 300. All four literal `[style*="width:380px|300px"]` tablet rules deleted; a 260 px default below 768 px.
+- iPad "Active list" hide fully retired (`applyTurnsHideActive`, `toggleTurnsActive`, More-menu row, CSS). A stored `muse_turns_hide_active` is simply ignored.
+- "Assign to Lyn": labelled button on its own full-width line under the service row (the row wraps) — a long name never squeezes the service label; the "→ Lyn?" text it duplicated is gone. Same `onpointerdown`-stop / `pointer-events:auto` / click-stop triple as the old ✓. **Safety fix (N6):** `acceptSuggestion` now asks `blockIfTicketOpenElsewhere(entry)` (new export in `queue.js`, shared with `showGroupAssignModal`, identical wording) BEFORE it saves the ticket; unit-tested with a held lock (nothing written, nothing sent, desk told why).
+- Card shell: `.turns-side-card` + status class using the new `--turn-wait|service|done|await-*` tokens (Gemini light values, on `:root`). Card content, `serviceLineStyle` pills and every drag/touch hook are untouched.
+- Verified in the preview: fixtures A and B at 1440×900 / 1194×834 / 834×1194; drag from a sidebar card to a lane opens Assign & Price with that technician; "Assign to Mia Nguyen" opens the modal; Totals off empties the bar; past day empties it; saved 560 → 460; touch-style pointer drag +90 px → 390, clamps 240/460, double-click → 300; Large text scales the sidebar.
+- Not verifiable without hardware: real finger drag / scroll feel (slice 5 real-iPad pass).

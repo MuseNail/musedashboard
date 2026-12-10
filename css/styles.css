@@ -61,6 +61,51 @@
   #turns-board-row { flex: 1 1 0; min-height: 320px; align-items: stretch; }
   #turns-tech-grid { min-height: 0; }
 
+  /* ── Turns sidebar (v6.34 · slice 1) ───────────────────────────────────────────
+     ONE column that scrolls as one: Waiting · In Service · Done & Awaiting Price · billed bar. No pinned
+     headers and no reserved heights, so every list shows in full (owner decision S16). Width is
+     --turns-side-w on #panel-turns (turns.js clamps 240–460 and saves it per device). The status tokens sit
+     on :root (not #panel-turns) because the drag clone lives on <body>. Light values from the Gemini
+     "Warm Travertine" design; Turns board only — Floor Plan / Queue / the staff app keep serviceLineStyle. */
+  :root {
+    --turn-wait-bg: rgba(254,243,199,0.90);    --turn-wait-border: rgba(217,119,6,0.44);   --turn-wait-text: #78350f;    --turn-wait-sub: #92400e;
+    --turn-service-bg: rgba(209,250,229,0.88); --turn-service-border: rgba(5,150,105,0.44); --turn-service-text: #064e3b; --turn-service-sub: #065f46;
+    --turn-done-bg: rgba(219,234,254,0.92);    --turn-done-border: rgba(37,99,235,0.42);   --turn-done-text: #1e3a8a;    --turn-done-sub: #1d4ed8;
+    --turn-await-bg: rgba(237,233,254,0.92);   --turn-await-border: rgba(124,58,237,0.44); --turn-await-text: #4c1d95;   --turn-await-sub: #6d28d9;
+  }
+  #turns-side-panel { width: var(--turns-side-w, 300px); min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px;
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px 4px 2px 2px; }
+  #turns-side-panel > * { flex-shrink: 0; }
+  #turns-active-list { display: flex; flex-direction: column; gap: 10px; }
+  #turns-billed-bar:empty { display: none; }
+  .turns-sec { background: var(--glass-panel-bg); border: 1px solid var(--glass-panel-border); box-shadow: var(--glass-panel-shadow); border-radius: 16px; padding: 10px; }
+  .turns-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .turns-sec-title { font-family: 'Manrope', sans-serif; font-weight: 700; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-primary); }
+  .turns-sec-pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .turns-sec-waiting   .turns-sec-pill { background: rgba(245,158,11,0.16); color: #92400e; }
+  .turns-sec-inservice .turns-sec-pill { background: rgba(16,185,129,0.14); color: #047857; }
+  .turns-sec-done      .turns-sec-pill { background: rgba(37,99,235,0.12);  color: #1d4ed8; }
+  .turns-sec-body { display: flex; flex-direction: column; gap: 6px; }
+  .turns-sec-empty { padding: 8px 4px; font-size: 12px; color: var(--text-muted); text-align: center; }
+  .turns-side-card { border: 1px solid transparent; border-radius: 12px; }
+  .turns-side-wait    { background: var(--turn-wait-bg);    border-color: var(--turn-wait-border); }
+  .turns-side-service { background: var(--turn-service-bg); border-color: var(--turn-service-border); }
+  .turns-side-done    { background: var(--turn-done-bg);    border-color: var(--turn-done-border); }
+  .turns-side-await   { background: var(--turn-await-bg);   border-color: var(--turn-await-border); }
+  /* "Assign to <tech>": its own full-width line under the service row (the row wraps), so a long name never squeezes the service label. */
+  .turns-assign-btn { flex: 1 1 100%; min-width: 0; min-height: 28px; margin: 2px 0 1px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--brand-tint-border);
+    background: rgba(255,255,255,0.80); color: var(--brand-text); font-size: 11px; font-weight: 700; line-height: 1.2; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .turns-assign-btn:hover { background: #ffffff; }
+  .turns-assign-btn:active { transform: scale(0.97); }
+  .turns-billed-panel { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 16px; font-size: 12px;
+    background: var(--glass-panel-bg); border: 1px solid var(--glass-panel-border); box-shadow: var(--glass-panel-shadow); }
+  .turns-billed-label { font-weight: 500; color: var(--text-muted); }
+  .turns-billed-amt { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--brand-text); }
+  #panel-turns.turns-large .turns-sec-title { font-size: 13px; }
+  #panel-turns.turns-large .turns-sec-pill, #panel-turns.turns-large .turns-sec-empty { font-size: 12px; }
+  #panel-turns.turns-large .turns-assign-btn { font-size: 13px; }
+  #panel-turns.turns-large .turns-billed-panel { font-size: 13px; }
+
   * { box-sizing: border-box; }
   body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
   h1,h2,h3,.font-headline { font-family: 'Manrope', sans-serif; }
@@ -189,7 +234,6 @@
 
   /* Tablet / iPad responsive scaling */
   @media (max-width: 1024px) {
-    #panel-turns .flex-shrink-0[style*="width:380px"] { width: 300px !important; }
     .turns-slot-row .flex-shrink-0 { width: 130px !important; }
     /* (The tech column is now user-resizable via --turns-techcol-w; default 155px, drag to narrow.) */
   }
@@ -270,11 +314,6 @@
     #turns-more-wrap { display: inline-flex !important; }
     #turns-csv-btn, #turns-pdf-btn, #turns-appts-toggle, #turns-totals-toggle, #turns-hideoff-toggle { display: none !important; }
     #turns-more-menu.open { display: block !important; }
-    /* Active-list toggle (v6.07): hide the Active column and shrink the side panel so the tech board
-       grows (the grid is flex-grow). Scoped to ≤1194 so the persisted class can never affect desktop. */
-    #turns-side-panel.turns-hide-active #turns-active-col { display: none !important; }
-    /* Two ids so this outranks the ≤1024 `#panel-turns .flex-shrink-0[style*="width:380px"]{width:300px}` rule. */
-    #panel-turns #turns-side-panel.turns-hide-active { width: 220px !important; }
   }
 
   /* ── Galaxy Tab S9 portrait + iPad 11" portrait (≤820px) ──
@@ -288,8 +327,6 @@
     #screen-welcome .py-7 { padding-top: 1.25rem !important; padding-bottom: 1.25rem !important; }
     /* Check-in form — full width, bigger service grid */
     #guests-container .grid-cols-4 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
-    /* Dashboard turns grid tighter */
-    #panel-turns .flex-shrink-0[style*="width:300px"] { width: 220px !important; }
     /* Modals: full width on small screens */
     .fixed.inset-0 > div[class*="max-w-"] { margin: 0.5rem !important; }
   }
@@ -302,7 +339,7 @@
     /* (#conn-text is already hidden from ≤1194 above — no need to repeat it here) */
   }
   @media (max-width: 768px) {
-    #panel-turns .flex-shrink-0[style*="width:380px"] { width: 260px !important; }
+    #panel-turns { --turns-side-w: 260px; }   /* default sidebar width on very narrow windows (a saved width still wins) */
     .w-\[165px\] { width: 130px !important; }
     .dash-tab { font-size: 11px !important; padding: 6px 10px !important; }
     .dash-tab .material-symbols-outlined { font-size: 15px !important; }
