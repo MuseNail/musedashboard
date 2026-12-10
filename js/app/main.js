@@ -149,6 +149,11 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.34', items: [
+    { icon: 'groups', t: 'A new look for the Turns board', d: 'Each technician is now one tidy row. The round picture shows their status — green for available, red for working now, amber for on a break, grey for off, blue for assigned — and tapping it still opens the status menu. Their turn count, a “?” when a service has no price yet (or “+b” bonus turns) and the add-on count sit in a small square beside their name, always in the same spot. The technician who is up next carries a “Next” mark, and you can drag the line beside the names to make that column wider or narrower.' },
+    { icon: 'view_list', t: 'One list of customers on the right', d: 'Waiting, In Service, and Done & Awaiting price now sit in a single list that scrolls together, with the amount billed today at the bottom. Press “Assign to” and a technician’s name to give a waiting customer to the suggested technician (the Assign & Price window opens right after), or drag the customer onto a technician’s box. Dragging near the top or bottom edge now scrolls the board for you, which helps when you have many technicians.' },
+    { icon: 'style', t: 'Clearer customer cards', d: 'Cards take their color from the service status, with a short word at the bottom right — Assigned, Pay, Price or Paid — so you can see the next step at a glance. Past days look the same way. Everything is explained under your name → Color key.' },
+  ] },
   { v: 'v6.33', items: [
     { icon: 'verified_user', t: 'A safety question before the time-clock station is replaced', d: 'In Settings → Pay Period, “Make this device the station” now asks you to confirm when a different device is already saved as the station — because replacing it means staff can clock in and out only on the new device. It also tells you if anyone is clocked in right now. Setting a station for the first time works exactly as before, with no extra step.' },
   ] },
