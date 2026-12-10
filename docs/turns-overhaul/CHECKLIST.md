@@ -1,6 +1,6 @@
 # Turns-board overhaul — the checklist (the contract)
 
-Status: **v2 — rewritten after three adversarial plan reviews (93 findings; triage in `REVIEW-TRIAGE.md`). DRAFT for owner sign-off: five answers needed (section 3). No Turns-board code is written until this is approved.**
+Status: **v2 — rewritten after three adversarial plan reviews (93 findings; triage in `REVIEW-TRIAGE.md`). SIGNED OFF by the owner 2026-12-09 (S15–S19 below: N1–N5 answered, Q5 = nothing else changed). Build may start, slice by slice.**
 Sources: `inventory-gemini-design.md` (368 rows, `G-001…G-368`) and `inventory-live-screen.md` (367 rows, `L-001…L-367`), both in this folder.
 
 **How this file is used.** Every inventory row belongs to exactly one line of the coverage map (section 4). A slice is "done" only when every line it owns is ticked with proof (screenshot, test, or a recorded click-through). Anything not built is either marked DROP here with a reason, or deferred by the owner in writing. Nothing is silently skipped.
@@ -27,6 +27,11 @@ Plain English: this is the shopping list for the rebuild. The two big lists say 
 | S12 | **Q2:** the counter-column resizer is DROPPED. (owner, 3rd round) |
 | S13 | **Q3:** the salon uses exactly ONE add-on counter (so Gemini's single add-on cell is enough). A half turn shows as "10.5t"-style text in the top-left cell; that cell is made wide enough for up to 3 digits (e.g. 10.5t) and then stays a **constant width** (never resizes). Default of mine accepted: a waiting guest whose services are all assigned shows no "Seat w/" button (the whole card opens Assign & Price). (owner, 3rd round) |
 | S14 | **Avatar = status indicator (new, owner changed it in the design):** instead of a black circle, the whole icon is tinted by status — e.g. Available = light-green fill with a dark-green outline. Applies to the initials avatar; a photo keeps the photo and gets the dark status-colour outline (a photo cannot be tinted). The status word under it stays, so colour is never the only cue. Replaces Gemini's black-avatar + coloured-ring (G-074–G-081). (owner, 3rd round) |
+| S15 | **N1 (owner):** the iPad is ALWAYS held in landscape, and **dragging is the owner's main way to make assignments** → NO portrait drawer is built; portrait only has to be "usable, nothing breaks"; touch drag (hold-to-drag, edge auto-scroll, finger-sized targets) is the top iPad priority. |
+| S16 | **N2 (owner):** the sidebar does NOT pin or reserve space for any section. Lists stay full (never truncated) and the **entire column is ONE vertical scroll**; section headers scroll with the content. Order = Gemini's (Waiting · In Service · Done & Awaiting Price). (Supersedes the pinned-headers / minimum-height idea.) |
+| S17 | **N3 (owner):** the button is labelled **"Assign to Lyn"**. |
+| S18 | **N4 (owner):** new colours on the Turns board only (Color key gets a separate Turns section); Barlow app-wide as its own release R1. |
+| S19 | **N5 (owner):** three releases after closing time (R0, R1, R2, R3 as in section 2). **Q5 (owner):** nothing else has changed in Gemini's design. |
 | — | Floor Plan untouched. Up to 15 technicians. Barlow font is its own step. v6.33 (station-replace confirm) rides with the first Turns release. |
 
 ## 2. Release plan and build slices (v2 — rewritten after the three plan reviews)
@@ -52,7 +57,7 @@ Plain English: this is the shopping list for the rebuild. The two big lists say 
 
 ### Slice 1 — sidebar (one column, three sections)
 - Keep `#turns-waiting-list` and `#turns-active-list` as the two list hosts (so every drag/touch/CSS selector keeps matching); In Service and Done & Awaiting Price are children of the active host. One shared class on all hosts for future selectors. Membership = today's `renderTurnsQueue` predicates verbatim (a ticket can legitimately be in Waiting AND In Service); "complete first" ordering written into the spec.
-- Pinned section headers with count pills; guaranteed minimum height per section so the pay list is always visible (see N2). Wording: "N waiting", "N in service", "N to pay".
+- Section headers with count pills that scroll with the content; the whole column is ONE vertical scroll, lists never truncated, no pinned headers and no reserved heights (S16). Wording: "N waiting", "N in service", "N to pay".
 - **Services billed today** bar: computed from assignments of ALL rostered technicians (not from rendered rows), same helper as the technician cell, `.turns-billed` on the whole bar, renders '' (not just CSS-hidden) when Totals is off, no `$` in any `title` / `aria-label`, hidden on a past day.
 - Width via CSS variable on `#panel-turns` (`--turns-side-w`), default 300 px, range 240–460, saved key unchanged and **clamped on read** (a saved 560 → 460); the three `style*="width:380px"` rules deleted in the same commit; thicker invisible hit area on the handle.
 - **Same commit** retires the iPad "Active list" hide: `applyTurnsHideActive`, `toggleTurnsActive`, `tmore-active-state`, the More-menu row, and CSS 273-277 (a stored `muse_turns_hide_active='1'` is then ignored AND has no code left to act on it).
@@ -87,13 +92,13 @@ Rebuilt on the new technician cell and card look from SHARED CSS ONLY — never 
 
 ### Slice 5 — iPad pass
 - Finger sizing keyed to `(max-width:1194px), (pointer:coarse)`; hover effects inside `@media (hover:hover)`; every former `title=` gets a touch-visible equivalent (Next up, "~", both "?", link chip, "price entered by tech", resize hints) — the Display popover carries a one-screen legend that also replaces the "ring key".
-- Landscape: sidebar beside the board. Portrait: pattern chosen by N1; it must keep drag-from-Waiting working, live inside `#panel-turns` (so the Totals privacy hide still applies), and never sit on top of the drop targets.
+- Landscape (the only orientation the owner uses, S15): sidebar beside the board; DRAG is the main way to assign, so hold-to-drag, edge auto-scroll and finger-sized targets are the priority. Portrait: no drawer — the same layout just has to be usable and break nothing (the sidebar narrows to its clamped minimum).
 - Hover spotlight: **desktop only** (class on the grid, never inline styles; suppressed while dragging; halo not clipped by the lane). The iPad tap-the-chip toggle is dropped (tiny target inside a card that is a button and a drag source).
 - A real-iPad pass with fixture B (scroll and drag smoothness) before R3 ships.
 
 ### Acceptance per slice (all must be checkable)
 - **0:** all new tests green; fixtures load in the preview; baselines stored.
-- **1:** member lists identical to old Waiting / Active on fixtures A and B; drags from all lists to empty slot and filled card behave as before; with 12 waiting guests the Done header and its first card are visible without scrolling; saved 560 clamps; handle works by finger; Floor-total equals the per-technician sum; `[data-checkin-ts]` still tick; Large enlarges the sidebar; no dead iPad toggle.
+- **1:** member lists identical to old Waiting / Active on fixtures A and B; drags from all lists to empty slot and filled card behave as before; the whole sidebar column is one scroller and no list is truncated; saved 560 clamps; handle works by finger; Floor-total equals the per-technician sum; `[data-checkin-ts]` still tick; Large enlarges the sidebar; no dead iPad toggle.
 - **2:** golden numbers identical (or the documented add-on roll-up); "10.5t" fits without growing the cell; `getTechStatusColor` output byte-identical; Floor Plan screenshot unchanged; status menu opens from both screens; exactly one Next row.
 - **3:** measured card/slot sizes per size; hit-test at centre and corners of every tile; scripted drag walk (3 sources × 2 targets + reorder + blocked cases + touch hold + scroll-vs-hold); click-swallow after drag; auto-scroll to next open slot after redraw; reminder at 29 / 30 / 31 min and late; contrast sweep.
 - **3b:** read-only on a past day (no drag / "+" / resizer / skip); role-gated edit.
@@ -102,10 +107,10 @@ Rebuilt on the new technician cell and card look from SHARED CSS ONLY — never 
 
 ## 3. Decisions (v2)
 
-### Settled (see section 1: S1–S14). The earlier D1–D13 are approved as recommended, with these refinements from the reviews:
-D1 Assigned = blue (Turns-local palette only) · D2 photo/initials (S11) · D3 total = billed Done+Paid, **renamed "Services billed today"** (default, see below) · D4 button without a station · D5 "Pref:" only · D6 New Entry removed from the Turns toolbar · D7 strip: Muse's destination, per-device on/off, default off · D8 Compact added, new additive storage key · D9 counter resizer dropped (S12) · D10 4-cell counters (S13) · D11 hover spotlight **desktop only** (iPad tap-chip dropped on review) · D12 portrait pattern → N1 · D13 retire "Tech/turn separation" and the iPad "Active list" hide, **with their code and CSS deleted in the same release**.
+### Settled (see section 1: S1–S19). The earlier D1–D13 are approved as recommended, with these refinements from the reviews:
+D1 Assigned = blue (Turns-local palette only) · D2 photo/initials (S11) · D3 total = billed Done+Paid, **renamed "Services billed today"** (default, see below) · D4 button without a station · D5 "Pref:" only · D6 New Entry removed from the Turns toolbar · D7 strip: Muse's destination, per-device on/off, default off · D8 Compact added, new additive storage key · D9 counter resizer dropped (S12) · D10 4-cell counters (S13) · D11 hover spotlight **desktop only** (iPad tap-chip dropped on review) · D12 portrait drawer → NOT built (S15) · D13 retire "Tech/turn separation" and the iPad "Active list" hide, **with their code and CSS deleted in the same release**.
 
-### Needs your answer (5)
+### Owner answers (all five ANSWERED 2026-12-09 — recorded as S15–S19 in section 1)
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -196,7 +201,7 @@ Treatments: **KEEP** works unchanged · **RESTYLE** same behaviour, new look · 
 | G-194–G-206 | Multi-service links | RESTYLE [3]; "1/2" numbers by assignment order |
 | G-207–G-216 | Party letter + outline | RESTYLE [3] (colours = Muse's GROUP_COLORS) |
 | G-217–G-227 | Hover spotlight | NEW [5]; D11 — desktop hover only (class on the grid, never inline style); iPad tap-chip dropped |
-| G-228–G-241 | Sidebar frame, resize, section order | NEW [1]; pinned section headers + guaranteed min heights (N2); width = `--turns-side-w` 240–460, key kept and clamped; D12/N1 for portrait |
+| G-228–G-241 | Sidebar frame, resize, section order | NEW [1]; one scroller for the whole column, headers scroll with content (S16); width = `--turns-side-w` 240–460, key kept and clamped; D12/N1 for portrait |
 | G-242–G-256 | Waiting section | RESTYLE [1]; D4, D5; keep party letter, star, note preview, timer, service lines (Gemini lacks them) |
 | G-257–G-264 | In Service section | NEW [1]; keep per-service lines |
 | G-265–G-276 | Done & Awaiting section | NEW [1]; "Set Price/Pay" are labels (S2) |
@@ -205,7 +210,7 @@ Treatments: **KEEP** works unchanged · **RESTYLE** same behaviour, new look · 
 | G-298–G-303 | ⋯ overflow (CSV, PDF) | RESTYLE [4] |
 | G-304–G-324 | Colour/status tokens | NEW — tokens defined on `:root` in slice 0 with TODAY's values; Turns-local palette flips in slices 2–3; `getTechStatusColor` / `serviceLineStyle` FROZEN; Color key + Guide updated with the release |
 | G-325–G-335 | Typography, numerals | Barlow = own release R1 (before slice 2 picks widths); tabular numerals RESTYLE; counter widths in `em`/`ch`, offline fallback tested |
-| G-336–G-346 | Responsive | NEW [5] iPad plan (S6, N1); finger sizing keyed to `(max-width:1194px), (pointer:coarse)` |
+| G-336–G-346 | Responsive | NEW [5] iPad plan (S6, S15 — landscape only, no drawer); finger sizing keyed to `(max-width:1194px), (pointer:coarse)` |
 | G-347–G-357, G-359–G-368 | Empty/edge states | RESTYLE; auto-scroll to next open slot = KEEP (L-124); widen counters for "10t"; names/long text truncation + title |
 
 ### Live rows (every one must still work)
