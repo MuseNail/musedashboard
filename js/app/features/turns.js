@@ -715,22 +715,10 @@ function applyTurnsApptStripVisibility() {
 function _turnsOffHidden(id, off) {
   return _turnsHideOff && off.includes(id) && !techHasPendingAssignment(id) && getActiveTechEntries(id).length === 0;
 }
-function _turnsHiddenOffCount() {
-  if (!_turnsHideOff || turnsViewingHistory) return 0;
-  const off = cfg().turns_off || [];
-  return getActiveTurnsOrder().filter(id => _turnsOffHidden(id, off)).length;
-}
-// The number on the Display button: how many settings are hiding something RIGHT NOW. "Hide Off techs"
-// counts only while it actually hides someone (today, with a tech Off). On a past day the cards never show
-// service time and the (today) sidebar has none, so "Service time" off hides nothing there. Hidden tech $
-// totals are NOT counted (owner, 2026-12-10): they are often kept hidden all day, which would leave a
-// permanent "1" staff learn to ignore — and the missing $ on the cells is its own cue.
-export function turnsDisplayHiddenCount({ offHidden, bubble, past = false } = {}) {
-  const b = bubble || {};
-  return (offHidden > 0 ? 1 : 0) + ((b.hideTime && !past) || b.hideTech || b.hideSvc ? 1 : 0);
-}
+// The Display button carries no number (v6.38, owner: it was unclear what it meant). The board's own cues
+// remain: the "N Off techs hidden" note, the missing $ on the cells, the missing card details.
 function _turnsDisplayState() {
-  return { totalsShow: _turnsTotalsShow, hideOff: _turnsHideOff, offHidden: _turnsHiddenOffCount(), apptShow: _turnsApptShow,
+  return { totalsShow: _turnsTotalsShow, hideOff: _turnsHideOff, apptShow: _turnsApptShow,
     large: turnsLarge(), past: !!turnsViewingHistory, bubble: getBubblePrefs() };
 }
 const _tdpOn = s => { const b = s.bubble || {};
@@ -757,18 +745,11 @@ export function toggleTurnsDisplayPref(key) {
   else if (key === 'appts') toggleTurnsApptStrip();
   _paintTurnsDisplay();
 }
-// The count on the Display button, its accessible name, both buttons' open state, and — while the pop-up is
-// open — its switches. Runs on every board render, so a card-info change synced from another device shows too.
+// Both buttons' open state and — while the pop-up is open — its switches. Runs on every board render, so a
+// card-info change synced from another device shows too.
 function _paintTurnsDisplay() {
   const s = _turnsDisplayState();
-  const n = turnsDisplayHiddenCount(s);
-  const c = document.getElementById('turns-display-count');
-  if (c) { c.textContent = String(n); c.classList.toggle('hidden', n === 0); }
-  const btn = document.getElementById('turns-display-btn');
-  if (btn) {
-    btn.setAttribute('aria-label', n ? `Display, ${n} setting${n === 1 ? '' : 's'} hiding information` : 'Display');
-    btn.setAttribute('aria-expanded', _turnsPopOpen('turns-display-pop') ? 'true' : 'false');
-  }
+  document.getElementById('turns-display-btn')?.setAttribute('aria-expanded', _turnsPopOpen('turns-display-pop') ? 'true' : 'false');
   document.getElementById('turns-export-btn')?.setAttribute('aria-expanded', _turnsPopOpen('turns-export-pop') ? 'true' : 'false');
   const rows = document.getElementById('turns-display-rows');
   if (!rows || !_turnsPopOpen('turns-display-pop')) return;

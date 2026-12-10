@@ -151,7 +151,7 @@ function goTo(screenId, param) {
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
   { v: 'v6.38', items: [
-    { icon: 'tune', t: 'Hidden $ totals no longer add to the Display number', d: 'The number on the Turns Display button now counts only hidden Off techs and hidden card details. Hiding the tech $ totals no longer adds to it, so if you keep totals hidden the number does not sit at “1” all day. Totals is still a switch inside Display.' },
+    { icon: 'tune', t: 'Display: no more number, nothing cut off', d: 'The number on the Turns Display button is gone — it wasn’t clear what it meant. The board still shows what is hidden: “2 Off techs hidden” under the last row, and missing $ totals or card details. The Display pop-up also no longer cuts off the Hide Off techs switch: a longer description now wraps onto a second line.' },
   ] },
   { v: 'v6.37', items: [
     { icon: 'tune', t: 'A calmer Turns toolbar', d: 'On the iPad (landscape) and the desk screen the Turns toolbar is now one row: the switcher and the date on the left, then Display, ⋯, Technicians and Quick Sale. On Turns, the Card info, Appointments, Totals and Off techs buttons are now switches inside Display (Totals is called “Tech $ totals”, Appointments “Upcoming appointments”), and text size moved there from Settings. A number on Display means a setting is hiding something right now. CSV and PDF are under ⋯. The New Entry button is gone: to add a guest, use the “+ Check In” button at the top. Floor Plan and Queue get the same look and keep their Card info button.' },

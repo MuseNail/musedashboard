@@ -22,20 +22,12 @@ const rowsOf = h => [...h.matchAll(/<button[^>]*role="switch"[^>]*>[\s\S]*?<\/bu
 const rowFor = (h, key) => rowsOf(h).find(r => r.includes("toggleTurnsDisplayPref('" + key + "')"));
 
 // ── Display: how many settings are silently hiding something ─────────────────
-test('Display count: hidden Off techs and hidden card details, one each; totals, strip and text size never count', () => {
-  const none = { hideTime: false, hideTech: false, hideSvc: false };
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 0, bubble: none }), 0, 'all defaults → nothing to flag');
-  // Owner 2026-12-10: tech $ totals are often kept hidden all day, so counting them would leave a permanent "1"
-  // that staff learn to ignore; the missing $ on the cells is its own cue.
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: false, offHidden: 0, bubble: none }), 0, 'hidden tech $ totals are not counted');
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 2, bubble: none }), 1, 'Off techs actually hidden (counts once)');
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, hideOff: true, offHidden: 0, bubble: none }), 0, 'Hide Off on but nobody is Off (or a past day) → nothing hidden');
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 0, bubble: { hideTime: true, hideTech: true, hideSvc: true } }), 1, 'card info counts ONCE however many boxes are off');
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: false, offHidden: 1, bubble: { hideTime: false, hideTech: true, hideSvc: false } }), 2, 'Off techs + card details; totals add nothing');
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 0, bubble: none, apptShow: true, large: true }), 0, 'strip on / Large are visible choices, not hidden information');
-  // A past day's cards never show service time and the sidebar has none, so "Service time" off hides nothing there.
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 0, past: true, bubble: { hideTime: true, hideTech: false, hideSvc: false } }), 0, 'past day: Service time off hides nothing');
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 0, past: true, bubble: { hideTime: true, hideTech: false, hideSvc: true } }), 1, 'past day: Service off still hides it in the (today) sidebar');
+test('the Display button carries no number (owner, 2026-12-10: unclear what it meant) — markup, code and CSS all gone', () => {
+  assert.ok(!html.includes('turns-display-count'), 'no count element in the toolbar');
+  assert.ok(!/turnsDisplayHiddenCount|_turnsHiddenOffCount|hiding information/.test(turnsSrc), 'no count logic or count wording left in turns.js');
+  assert.ok(!/\.tb-count\b/.test(css), 'no .tb-count style left');
+  const disp = (turnsPanel.match(/<button[^>]*id="turns-display-btn"[^>]*>[\s\S]*?<\/button>/) || [''])[0];
+  assert.match(disp, />\s*Display\s*</, 'the button just says Display');
 });
 
 // ── Display pop-up markup ─────────────────────────────────────────────────────
@@ -135,7 +127,7 @@ test('main.js: floor switcher gets its own modifier; Card info leaves the Turns 
 
 // ── Toolbar markup ────────────────────────────────────────────────────────────
 test('Turns toolbar: Display, ⋯, Technicians, Quick Sale — and none of the old buttons', () => {
-  for (const id of ['turns-display-btn', 'turns-display-count', 'turns-export-btn']) assert.match(turnsPanel, new RegExp('id="' + id + '"'), '#' + id);
+  for (const id of ['turns-display-btn', 'turns-export-btn']) assert.match(turnsPanel, new RegExp('id="' + id + '"'), '#' + id);
   const disp = (turnsPanel.match(/<button[^>]*id="turns-display-btn"[^>]*>/) || [''])[0];
   assert.match(disp, /aria-haspopup="dialog"/); assert.match(disp, /aria-expanded="false"/);
   assert.match((turnsPanel.match(/<button[^>]*id="turns-export-btn"[^>]*>/) || [''])[0], /aria-haspopup="dialog"/);
@@ -155,6 +147,14 @@ test('the three floor-group toolbars carry the scoped glass class; no global cla
   assert.match(globalBtn, /background-color: var\(--surface-container-lowest/, 'the global .btn-secondary rule is untouched');
 });
 
+test('Display rows wrap their words instead of pushing the switch out of the pop-up (the shared .switch is nowrap)', () => {
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = sel => (bare.match(new RegExp('(^|\\n)\\s*' + sel.replace(/\./g, '\\.') + ' \\{([^}]*)\\}')) || [])[2] || '';
+  assert.match(rule('.switch.tdp-row'), /white-space:\s*normal/, 'the row may wrap');
+  assert.match(rule('.tdp-label'), /min-width:\s*0/, 'the label can shrink below its one-line width');
+  assert.match(rule('.tdp-row .switch-track'), /flex-shrink:\s*0/, 'the switch itself never shrinks');
+});
+
 test('no .tb-glass rule sets display (it would outrank Tailwind .hidden and reveal hidden buttons such as Floor Plan Reset layout)', () => {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const offenders = [...bare.matchAll(/([^{}]*\.tb-glass[^{}]*)\{([^}]*)\}/g)].filter(m => /(^|[;\s])display\s*:/.test(m[2]) && !/:not\(\.hidden\)/.test(m[1])).map(m => m[1].trim());
@@ -165,7 +165,7 @@ test('every selector in the Slice 4 CSS section is scoped to the new classes (ot
   const sec = between(css, '/* ── Floor-group toolbars: Turns / Floor Plan / Queue (Slice 4', '/* iPad width: slimmer Queue filter chips').replace(/\/\*[\s\S]*?\*\//g, '');
   const sels = [...sec.matchAll(/([^{}]+)\{/g)].map(m => m[1].trim()).filter(s => s && !s.startsWith('@media')).flatMap(s => s.split(',').map(x => x.trim()));
   assert.ok(sels.length > 40, 'section found');
-  const scoped = /tb-glass|\.tb-btn|\.tb-count|subnav-seg--floor|subnav-qbadge|\.turns-|\.tdp-|\.tep-/;
+  const scoped = /tb-glass|\.tb-btn|subnav-seg--floor|subnav-qbadge|\.turns-|\.tdp-|\.tep-/;
   assert.deepEqual(sels.filter(s => !scoped.test(s)), []);
 });
 
@@ -190,7 +190,7 @@ test('hidden-Off note: nothing when none are hidden, singular / plural, one-tap 
 
 test('live board: with Hide Off on, the hidden Off tech is announced; the empty state names the new control', () => {
   hydrate(buildFixtureA());                   // Sarah H is Off and holds nobody → hidden by the filter
-  const dom = installFakeDom(['turns-tech-grid', 'turns-date-btn-val', 'turns-active-count', 'panel-turns', 'turns-display-count']);
+  const dom = installFakeDom(['turns-tech-grid', 'turns-date-btn-val', 'turns-active-count', 'panel-turns']);
   const before = localStorage.getItem('muse_turns_hide_off');
   try {
     if (!/turns-hidden-off/.test((T.renderTurnsTechGrid(), dom.el('turns-tech-grid').innerHTML))) T.toggleTurnsHideOff();
@@ -198,20 +198,17 @@ test('live board: with Hide Off on, the hidden Off tech is announced; the empty 
     const g = dom.el('turns-tech-grid').innerHTML;
     assert.match(g, /1 Off tech hidden/);
     assert.ok(!/data-tech-row="t-sarah"/.test(g), 'the Off tech row itself is hidden');
-    T.toggleTurnsHideOff(); T.toggleTurnsHideOff();   // repaint Display with Hide Off on
-    assert.equal(dom.el('turns-display-count').textContent, '1', 'Display counts the Off filter while it hides someone');
     T.toggleTurnsHideOff();
     assert.ok(!/turns-hidden-off/.test(dom.el('turns-tech-grid').innerHTML), 'showing them again removes the note');
-    assert.ok(dom.el('turns-display-count').classList.contains('hidden'), 'and the Display count goes away');
     assert.match(dom.el('turns-tech-grid').innerHTML, /data-tech-row="t-sarah"/);
   } finally { dom.restore(); before == null ? localStorage.removeItem('muse_turns_hide_off') : localStorage.setItem('muse_turns_hide_off', before); }
   assert.ok(!/Tap <strong>Off techs<\/strong>/.test(turnsSrc), 'the empty state no longer points at the removed Off techs button');
   assert.match(turnsSrc, /Show Off techs/, 'the all-hidden empty state offers a one-tap Show Off techs');
 });
 
-test('Totals switch flips its saved setting and the privacy class, and never raises the Display count', () => {
+test('Totals switch flips its saved setting and the privacy class', () => {
   hydrate(buildFixtureA());
-  const dom = installFakeDom(['panel-turns', 'turns-display-count', 'turns-billed-bar', 'turns-tech-grid', 'turns-date-btn-val', 'turns-active-count']);
+  const dom = installFakeDom(['panel-turns', 'turns-billed-bar', 'turns-tech-grid', 'turns-date-btn-val', 'turns-active-count']);
   // Flip only through the toggle and undo every flip, even if an assertion fails part-way.
   const flipStart = localStorage.getItem('muse_turns_totals') === '0';
   let flips = 0;
@@ -220,12 +217,9 @@ test('Totals switch flips its saved setting and the privacy class, and never rai
     T.toggleTurnsTotals(); flips++;
     assert.equal(localStorage.getItem('muse_turns_totals'), '0');
     assert.ok(dom.el('panel-turns').classList.contains('turns-hide-totals'), 'privacy class applied');
-    assert.equal(dom.el('turns-display-count').textContent, '0');
-    assert.ok(dom.el('turns-display-count').classList.contains('hidden'), 'hidden totals do not show a number on Display');
     T.toggleTurnsTotals(); flips++;
     assert.equal(localStorage.getItem('muse_turns_totals'), '1');
     assert.ok(!dom.el('panel-turns').classList.contains('turns-hide-totals'));
-    assert.ok(dom.el('turns-display-count').classList.contains('hidden'), 'still no number');
   } finally { if (flips % 2) T.toggleTurnsTotals(); if (flipStart) T.toggleTurnsTotals(); dom.restore(); }
 });
 
@@ -281,9 +275,9 @@ test('an open Display pop-up is updated in place (never re-rendered under the fi
   } finally { if (flips % 2) T.toggleTurnsTotals(); if (flipStart) T.toggleTurnsTotals(); dom.restore(); }
 });
 
-test('Hide Off never hides — or counts — an Off tech who holds a waiting guest', () => {
+test('Hide Off never hides an Off tech who holds a waiting guest', () => {
   hydrate(buildFixtureB());                   // b7 is Off and still holds a waiting customer; nobody else is Off
-  const dom = installFakeDom(['turns-tech-grid', 'turns-date-btn-val', 'turns-active-count', 'panel-turns', 'turns-display-count', 'turns-display-btn', 'turns-billed-bar']);
+  const dom = installFakeDom(['turns-tech-grid', 'turns-date-btn-val', 'turns-active-count', 'panel-turns', 'turns-display-btn', 'turns-billed-bar']);
   // Flip only through the toggles (they keep the saved key and the module state in step), and flip back after.
   const flipOff = localStorage.getItem('muse_turns_hide_off') !== '1', flipTotals = localStorage.getItem('muse_turns_totals') === '0';
   try {
@@ -293,7 +287,6 @@ test('Hide Off never hides — or counts — an Off tech who holds a waiting gue
     const g = dom.el('turns-tech-grid').innerHTML;
     assert.match(g, /data-tech-row="b7"/, 'the Off tech holding a guest stays on the board');
     assert.ok(!/turns-hidden-off/.test(g), 'and nothing is announced as hidden');
-    assert.ok(dom.el('turns-display-count').classList.contains('hidden'), 'and Display does not count the Off filter');
   } finally { if (flipOff) T.toggleTurnsHideOff(); if (flipTotals) T.toggleTurnsTotals(); dom.restore(); }
 });
 
@@ -350,7 +343,7 @@ test('strip: one-line chips that open the appointment, the empty line kept, and 
 test('stepping to a past day hides the Upcoming strip and repaints Display at once; back to today restores it', () => {
   hydrate(buildFixtureA());
   const ids = ['panel-turns', 'turns-tech-grid', 'turns-date-btn-val', 'turns-active-count', 'turns-waiting-list', 'turns-active-list',
-    'turns-billed-bar', 'turns-appts-strip', 'turns-appts-cards', 'turns-display-count', 'turns-display-btn', 'turns-side-panel'];
+    'turns-billed-bar', 'turns-appts-strip', 'turns-appts-cards', 'turns-display-btn', 'turns-side-panel'];
   const dom = installFakeDom(ids);
   const savedAppts = localStorage.getItem('muse_turns_appts_show'), prevFetch = globalThis.fetch, prevAppts = globalThis.apptsForTurns, prevSI = globalThis.setInterval;
   const fetches = [];
