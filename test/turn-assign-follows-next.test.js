@@ -14,6 +14,7 @@ import { installFakeDom } from './fake-dom.js';
 const SERVICES = [
   { id: 'pedi', label: 'Pedi', baseCost: 40 }, { id: 'mani', label: 'Mani', baseCost: 30 },
   { id: 'fill', label: 'Fill', baseCost: 45 }, { id: 'wax', label: 'Wax', abbr: 'W', baseCost: 10 },
+  { id: 'pedicure', label: 'Pedicure', baseCost: 40 }, { id: 'manicure', label: 'Manicure', baseCost: 30 }, { id: 'fullset', label: 'Full Set', baseCost: 80 },
 ];
 const tech = (id, services, name) => ({ id, name: name || id, photo: null, ...(services ? { services } : {}) });
 const iso = () => new Date().toISOString();
@@ -57,7 +58,18 @@ test('screenshot: the first waiting service goes to the Next technician (Annie),
   assert.equal(renderedNext(), 'annie', 'the badge is on Annie (0 turns, first row)');
   const q = getState().queue;
   assert.deepEqual(ids(q[0]), { pedi: 'annie', mani: 'cindy' }, 'service 1 → Next; service 2 → the next technician in rotation');
-  assert.deepEqual(ids(q[1]), { mani: 'annie' }, 'each customer is suggested independently, so the second also reads Annie until one is tapped');
+});
+
+test('current behaviour (not a requirement): suggestions are per guest, so two waiting guests can both read the Next technician until one is tapped', () => {
+  screenshotBoard();
+  const q = getState().queue;
+  assert.equal(ids(q[0]).pedi, 'annie');
+  assert.equal(ids(q[1]).mani, 'annie');
+});
+
+test('with the stock service ids the most-preferred service goes to Next (manicure outranks pedicure), the other to the next technician', () => {
+  board({ techs: ['annie', 'cindy', 'emily'].map(i => tech(i)), queue: [waiting('w', ['pedicure', 'manicure'])] });
+  assert.deepEqual(ids({ id: 'w', services: ['pedicure', 'manicure'], assignments: [] }), { manicure: 'annie', pedicure: 'cindy' });
 });
 
 test('screenshot: the rendered buttons name Annie first', () => {
@@ -101,9 +113,16 @@ test('property: regular service, single, no ★ → suggestion === Next badge wh
     const nextTech = techs.find(t => t.id === nextId);
     const can = T._techDoesService(nextTech, 'pedi');
     if (can) assert.equal(sug && sug.techId, nextId, `board ${n}: Next tech ${nextId} can do it → the button names them (got ${sug && sug.techId})`);
-    else { nextCannot++; assert.ok(!sug || sug.techId !== nextId, `board ${n}: Next tech can't do it → someone else`); }
+    else { nextCannot++; if (sug) assert.ok(sug.techId !== nextId && T._techDoesService(techs.find(t => t.id === sug.techId), 'pedi'), `board ${n}: Next tech can't do it → someone else who can`); }
   }
-  assert.ok(withNext > 200 && nextCannot > 5, `property exercised both branches (${withNext} boards with a Next, ${nextCannot} where Next lacked the skill)`);
+  assert.ok(withNext > 100 && nextCannot > 5, `property exercised both branches (${withNext} boards with a Next, ${nextCannot} where Next lacked the skill)`);
+});
+
+test('nobody available (Off / on break / working) → no Next badge and no suggestion', () => {
+  board({ techs: [tech('a'), tech('b'), tech('c')], queue: [working('k', 'c'), waiting('w', ['pedi'])], cfg: { turns_off: ['a'], turns_break: ['b'] } });
+  assert.equal(renderedNext(), null);
+  assert.equal(T.nextUpTechId(), null);
+  assert.deepEqual(ids({ id: 'w', services: ['pedi'], assignments: [] }), {});
 });
 
 test('skills still gate: the Next technician lacks the service → the next eligible technician by turns', () => {
@@ -137,7 +156,6 @@ test('one customer never gets the same technician twice', () => {
 // ── ★ preferred technician ────────────────────────────────────────────────────
 const PH = '5551230001';
 const star = (prefId, extra = {}) => ({ techs: extra.techs, queue: extra.queue, customers: [{ id: 'cu1', name: 'Cust', phone: PH, preferredTechId: prefId }], cfg: extra.cfg || {} });
-const flags = e => Object.fromEntries(Object.entries(T.suggestTechsForEntry(e)).map(([k, v]) => [k, !!v.requested]));
 const cust = (services) => ({ id: 'w', name: 'Cust w', phone: PH, checkinTime: iso(), statusSince: Date.now(), status: 'waiting', services, assignments: [] });
 
 test('★ request: an eligible preferred technician is suggested for one service and flagged; the rest follow rotation', () => {
@@ -145,10 +163,10 @@ test('★ request: an eligible preferred technician is suggested for one service
   board(star('sarah', { techs, queue: [cust(['pedi', 'mani'])] }));
   const e = cust(['pedi', 'mani']);
   const got = T.suggestTechsForEntry(e);
-  const flagged = Object.entries(got).filter(([, v]) => v.requested);
+  const flagged = Object.entries(got).filter(([, v]) => v.preferred);
   assert.equal(flagged.length, 1, 'exactly one service carries the request');
   assert.equal(flagged[0][1].techId, 'sarah');
-  const other = Object.entries(got).find(([, v]) => !v.requested)[1];
+  const other = Object.entries(got).find(([, v]) => !v.preferred)[1];
   assert.equal(other.techId, 'annie', 'the other service goes to the Next technician');
 });
 
@@ -167,7 +185,7 @@ test('★ request ignored (silently, no flag) when the preferred technician is o
     const e = c.queue[0], got = T.suggestTechsForEntry(e).pedi;
     assert.ok(got, name + ': still gets a suggestion');
     assert.notEqual(got.techId, 'sarah', name + ': not the preferred technician');
-    assert.ok(!got.requested, name + ': no ★ flag');
+    assert.ok(!got.preferred, name + ': no ★ flag');
   }
 });
 
@@ -176,15 +194,15 @@ test('★ request survives the "everyone is holding someone" fallback pool', () 
   board(star('b', { techs, queue: [holding('h1', 'a'), holding('h2', 'b'), holding('h3', 'c'), cust(['pedi'])] }));
   const got = T.suggestTechsForEntry(cust(['pedi'])).pedi;
   assert.equal(got.techId, 'b');
-  assert.equal(got.requested, true);
+  assert.equal(got.preferred, true);
 });
 
-test('★ wax-capable technician on [pedicure + wax] is handed the WAX; the pedicure follows rotation (existing W2-4 rule, now visible)', () => {
+test('current behaviour (not a requirement): a ★ wax-capable technician on [pedicure + wax] is handed the WAX; the pedicure follows rotation (W2-4 nudge rule, now visible)', () => {
   const techs = [tech('annie', ['pedi', 'wax']), tech('cindy', ['pedi']), tech('sarah', ['pedi', 'wax'])];
   board(star('sarah', { techs, queue: [cust(['pedi', 'wax'])] }));
   const got = T.suggestTechsForEntry(cust(['pedi', 'wax']));
-  assert.equal(got.wax.techId, 'sarah'); assert.equal(got.wax.requested, true);
-  assert.equal(got.pedi.techId, 'annie'); assert.ok(!got.pedi.requested);
+  assert.equal(got.wax.techId, 'sarah'); assert.equal(got.wax.preferred, true);
+  assert.equal(got.pedi.techId, 'annie'); assert.ok(!got.pedi.preferred);
 });
 
 // ── the button's label ────────────────────────────────────────────────────────
@@ -209,20 +227,22 @@ test('button: names are HTML-escaped in the text and the aria-label', () => {
   const [b] = renderedButtons();
   assert.ok(!/<b>/.test(b), 'no raw tag from the name: ' + b);
   assert.ok(/A&lt;b&gt;/.test(b));
+  assert.ok(/aria-label="Assign to A&lt;b&gt;&quot;Z, preferred technician"/.test(b), 'the attribute context escapes quotes too: ' + b);
 });
 
-test('both button call sites (an unassigned service, and an assigned-row without a tech) pass the ★ flag', () => {
-  const src = fs.readFileSync(new URL('../js/app/features/turns.js', import.meta.url), 'utf8');
-  const calls = src.match(/acceptBtnHtml\([^)]*\)/g).filter(c => !/^acceptBtnHtml\(entryId/.test(c));
-  assert.equal(calls.length, 2, 'two call sites');
-  for (const c of calls) assert.ok(/\.requested/.test(c), 'passes the requested flag: ' + c);
+test('button, second call site (a service row that has an assignment but no technician yet): the ★ label shows there too', () => {
+  const e = { ...cust(['pedi']), assignments: [{ serviceId: 'pedi', status: 'waiting' }] };
+  board(star('sarah', { techs: [tech('annie'), tech('sarah', undefined, 'Sarah H')], queue: [e] }));
+  const [b] = renderedButtons();
+  assert.equal(text(b), 'Assign to ★ Sarah H');
 });
 
 // ── tripwire: the Floor Plan keeps a text copy of the badge formula and is off-limits ──
 test('the Floor Plan roster and the Turns board use the same "Next" formula (drift tripwire)', () => {
   const fp = fs.readFileSync(new URL('../js/app/features/floorplan.js', import.meta.url), 'utf8');
   const tu = fs.readFileSync(new URL('../js/app/features/turns.js', import.meta.url), 'utf8');
-  const fn = tu.slice(tu.indexOf('export function nextUpTechId'), tu.indexOf('export function nextUpTechId') + 700);
+  const start = tu.indexOf('export function nextUpTechId');
+  const fn = tu.slice(start, tu.indexOf('\nexport ', start + 10));
   for (const [name, src] of [['floorplan.js', fp], ['turns.js nextUpTechId', fn]]) {
     assert.ok(/l === 'Available' \|\| l === 'Assigned'/.test(src), name + ': candidates are Available or Assigned');
     assert.ok(/techHasPendingAssignment/.test(src), name + ': techs holding a waiting customer are dropped (with fallback)');

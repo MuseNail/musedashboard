@@ -261,9 +261,9 @@ export function _dropHolders(ids, holdsFn) {
 }
 // Who the "Next" badge names: the Available/Assigned tech with the fewest turns; a tie goes to the higher row
 // (strictly-fewer scan top-down); techs holding a still-waiting customer are skipped unless that would leave
-// nobody. The ONE source for the Turns board badge, and what the "Assign to" button follows for regular
-// services. floorplan.js keeps an identical text copy (off-limits) — test/turn-assign-follows-next.test.js
-// pins that the two never drift.
+// nobody. This drives the Turns board badge. The "Assign to" button's regular-service ranking in
+// suggestTechsForEntry (`pick`) and floorplan.js's roster accent (off-limits) are separate copies of the same
+// rule; test/turn-assign-follows-next.test.js pins that all three agree — change one, change them all.
 export function nextUpTechId(order = getActiveTurnsOrder()) {
   const avail = _dropHolders((order || []).filter(sid => { const l = getTechStatusColor(sid).label; return l === 'Available' || l === 'Assigned'; }), techHasPendingAssignment);
   let nextId = null, fewest = Infinity;
@@ -330,8 +330,9 @@ export function suggestTechForService(serviceId) {
 // badge kept pointing at them).
 const SERVICE_PREF_ORDER = ['fullset','fill','dip','manicure','pedicure','polishchange','kidpedicure'];
 const servicePrefRank = id => { const i = SERVICE_PREF_ORDER.indexOf(id); return i === -1 ? SERVICE_PREF_ORDER.length : i; };
-// A limited bonus tech = a RESTRICTED menu that includes a bonus service (the
-// "only 1–2 can do wax" specialists). Generalists (empty menu) are not flagged.
+// A limited bonus tech = a RESTRICTED menu that includes a bonus service (a wax-capable specialist; a tech
+// with an empty menu does everything and is not flagged). Only the ★ preferred-tech nudge uses this now —
+// regular suggestions no longer keep these techs off regular work.
 function isLimitedBonusTech(id) {
   const st = staffById(id); if (!st) return false;
   const list = st.services || [];
@@ -358,10 +359,11 @@ export function nudgeDecision(prefId, need, { canDo, isBonusSvc, isLimitedBonus,
 }
 
 // For ONE customer: suggest a DIFFERENT tech for each still-waiting, unassigned service. A ★ preferred
-// tech (if eligible right now) gets one service first, flagged `requested`; bonus services then go out
+// tech (if eligible right now) gets one service first, flagged `preferred`; bonus services then go out
 // by fewest turns → fewest add-ons → order; regular services follow in preference order, each to the
-// fewest-turns tech — the tech nextUpTechId() names. No tech is reused within the customer.
-// Returns { serviceId: { techId, techName, requested? } }.
+// fewest-turns tech (the same ranking nextUpTechId uses for the badge). No tech is reused within the customer,
+// so a guest's 2nd/3rd service names the next technician in rotation, not "Next" again.
+// Returns { serviceId: { techId, techName, preferred? } }.
 export function suggestTechsForEntry(entry) {
   const out = {};
   if (!entry) return out;
@@ -401,7 +403,7 @@ export function suggestTechsForEntry(entry) {
       isLimitedBonus: isLimitedBonusTech(prefId),
       prefRank: servicePrefRank,
     });
-    if (nd) { used.add(nd.techId); out[nd.serviceId] = { techId: nd.techId, techName: staffById(nd.techId)?.name || '?', requested: true }; needList = needList.filter(s => s !== nd.serviceId); }
+    if (nd) { used.add(nd.techId); out[nd.serviceId] = { techId: nd.techId, techName: staffById(nd.techId)?.name || '?', preferred: true }; needList = needList.filter(s => s !== nd.serviceId); }
   }
   needList.filter(sid => isAlwaysBonusService(sid)).forEach(sid => assign(sid, true));
   needList.filter(sid => !isAlwaysBonusService(sid))
@@ -436,15 +438,16 @@ export function acceptSuggestion(entryId, serviceId) {
   dispatch('queue.upsert', { entry });
   showGroupAssignModal(String(entryId));
 }
-function acceptBtnHtml(entryId, serviceId, techName, requested) {
+function acceptBtnHtml(entryId, serviceId, techName, preferred) {
   // onpointerdown stop: otherwise the card's drag engine arms pendingEntry on this tap,
   // then hijacks the first scroll gesture inside the modal we open (freezes scrolling).
   // pointer-events:auto: the card body is pointer-events:none so the whole card is one drag/tap target.
   const who = escHtml(techName);
-  // A ★ preferred-technician pick says so: the gold star sits BEFORE the name (the button truncates from the right),
-  // and iPad has no hover, so the meaning is also in the spoken label.
-  const label = requested ? `Assign to <span class="turns-assign-star" aria-hidden="true">★</span> ${who}` : `Assign to ${who}`;
-  const a11y = requested ? ` title="Preferred technician" aria-label="Assign to ${who}, preferred technician"` : '';
+  // A ★ preferred-technician pick says so. The gold ★ (the same amber as the ★ chip beside the guest's name) is the
+  // visible cue — it sits BEFORE the name because the button truncates from the right. title (mouse hover) and
+  // aria-label (VoiceOver) are extras; a sighted iPad user has neither, so never rely on them.
+  const label = preferred ? `Assign to <span class="turns-assign-star" aria-hidden="true">★</span> ${who}` : `Assign to ${who}`;
+  const a11y = preferred ? ` title="Preferred technician" aria-label="Assign to ${who}, preferred technician"` : '';
   return ` <button type="button"${a11y} onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();acceptSuggestion('${entryId}','${serviceId}')" style="pointer-events:auto" class="turns-assign-btn">${label}</button>`;
 }
 
@@ -879,8 +882,8 @@ export function renderTurnsTechGrid() {
   const _nowMs = Date.now(), _upcoming = turnsUpcomingAppts();
   const nextApptFor = id => _upcoming.filter(a => a.techStaffId === id).sort((a,b) => a.startMs - b.startMs)[0] || null;
 
-  // Who gets the next walk-in (see nextUpTechId — it is also who the "Assign to" button names for regular
-  // services). Flagged in place — the row order itself never changes.
+  // Who gets the next walk-in (see nextUpTechId; the "Assign to" button mirrors this ranking for a guest's
+  // first regular service). Flagged in place — the row order itself never changes.
   const nextUpId = nextUpTechId(order);
 
   // Dynamic turn-card height: roomier when few techs, denser when many fit on screen
@@ -1031,7 +1034,7 @@ export function renderTurnsQueue() {
         <span class="min-w-0 flex-1 truncate">
           ${hideSvc ? '' : `<span class="font-semibold text-on-surface">${escHtml(s ? s.label : sid)}</span>`}
         </span>
-        <span class="text-[9px] font-bold px-1 rounded-full flex-shrink-0" style="background:${_lsW.pill.bg};color:${_lsW.pill.fg}">${_lsW.pill.label}</span>${sug ? acceptBtnHtml(e.id, sid, sug.techName, sug.requested) : ''}
+        <span class="text-[9px] font-bold px-1 rounded-full flex-shrink-0" style="background:${_lsW.pill.bg};color:${_lsW.pill.fg}">${_lsW.pill.label}</span>${sug ? acceptBtnHtml(e.id, sid, sug.techName, sug.preferred) : ''}
       </div>`; };
     let serviceContent;
     if (assignments.length > 0) {
@@ -1046,7 +1049,7 @@ export function renderTurnsQueue() {
         const arrow = hideSvc ? '' : '→ ';
         let techHtml = '', accept = '';
         if (tech) { if (!hideTech) techHtml = `<span class="text-on-surface-variant">${arrow}${escHtml(tech.name)}</span>`; }
-        else if (es[a.serviceId]) { accept = acceptBtnHtml(e.id, a.serviceId, es[a.serviceId].techName, es[a.serviceId].requested); }
+        else if (es[a.serviceId]) { accept = acceptBtnHtml(e.id, a.serviceId, es[a.serviceId].techName, es[a.serviceId].preferred); }
         const rowStyle = `border-left:${hot ? 3 : 2}px solid ${ls.bar};padding-left:4px;${ls.tint ? `background:${ls.tint};` : ''}${ls.rowOpacity < 1 ? `opacity:${ls.rowOpacity};` : ''}`;
         return `<div class="flex flex-wrap items-center gap-1 text-[10px] leading-tight rounded-r mt-0.5" style="${rowStyle}">
           <span style="display:inline-block;width:.8em;height:.8em;border-radius:50%;box-sizing:border-box;flex-shrink:0;${ls.dot}"></span>

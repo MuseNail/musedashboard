@@ -66,6 +66,13 @@ customers loaded with `hydrate(...)` because `preferredTechIdFor` memoizes on `s
 - Existing suites stay green; `turns-cards` "badge kind classes" is a known after-midnight fixture flake.
 
 ## 5. Risks / rollback / what the owner should expect
+- **The button is NOT always the badge** (honest scope): it matches for a guest's FIRST regular service. A guest's 2nd/3rd service goes to the
+  next technician in rotation (never the same tech twice), and on [pedicure + wax] the wax is handed out first (often to Next) so the
+  pedicure names the next tech. The guide and What's-new say so.
+- **Durable follow-ups:** (1) when the Floor Plan freeze lifts, make floorplan.js import `nextUpTechId` instead of its text copy (the
+  tripwire test guards it meanwhile); (2) `suggestTechForService` (single service) is now a third copy of the ordering and is used only by
+  tests — fold it into the engine later; (3) the ★ nudge gives a wax-capable preferred tech the WAX line rather than the pedicure — revisit now
+  that 5 of 11 techs are wax-capable; (4) a per-service "Next wax" marker (NL2) is the proper cure for the wax cases.
 - Wax-capable techs now take regular customers in rotation → more often all five are mid-service when a wax customer arrives;
   wax then waits (front desk can still drag it to anyone). Upside: the badge and the regular buttons finally agree.
 - Cheap safeguards NOT built (owner can ask): a Turns setting "reserve wax techs" (default off); a per-service "Next wax" marker (NL2).
