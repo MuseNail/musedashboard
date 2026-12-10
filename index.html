@@ -19,8 +19,10 @@
 <meta name="apple-mobile-web-app-title" content="Muse">
 <link rel="apple-touch-icon" href="/musedashboard/icons/icon-192.png">
 
+<link rel="preload" href="fonts/barlow-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlow-latin-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlow-latin-700.woff2" as="font" type="font/woff2" crossorigin>
 <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 <script>
 tailwind.config = {
@@ -53,8 +55,8 @@ tailwind.config = {
         "error-container": "var(--error-container, #e85a57)",
       },
       fontFamily: {
-        headline: ["Manrope"],
-        body: ["Inter"],
+        headline: "var(--font-sans)",
+        body: "var(--font-sans)",
       },
       borderRadius: {
         xl: "0.75rem",
@@ -65,7 +67,8 @@ tailwind.config = {
   }
 }
 </script>
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/styles.css">
 </head>
 <body class="bg-surface text-on-surface select-none">
 

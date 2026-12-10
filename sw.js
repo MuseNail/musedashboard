@@ -9,6 +9,19 @@ const PRECACHE_URLS = [
   '/musedashboard/staff.html',
   '/musedashboard/reports.html',
   '/musedashboard/css/styles.css',
+  '/musedashboard/css/fonts.css',
+  '/musedashboard/fonts/barlow-latin-300.woff2',
+  '/musedashboard/fonts/barlow-latin-400.woff2',
+  '/musedashboard/fonts/barlow-latin-500.woff2',
+  '/musedashboard/fonts/barlow-latin-600.woff2',
+  '/musedashboard/fonts/barlow-latin-700.woff2',
+  '/musedashboard/fonts/barlow-latin-800.woff2',
+  '/musedashboard/fonts/barlow-vietnamese-300.woff2',
+  '/musedashboard/fonts/barlow-vietnamese-400.woff2',
+  '/musedashboard/fonts/barlow-vietnamese-500.woff2',
+  '/musedashboard/fonts/barlow-vietnamese-600.woff2',
+  '/musedashboard/fonts/barlow-vietnamese-700.woff2',
+  '/musedashboard/fonts/barlow-vietnamese-800.woff2',
   '/musedashboard/manifest.json',
   '/musedashboard/manifest-staff.json',
   '/musedashboard/manifest-reports.json',
@@ -107,12 +120,21 @@ self.addEventListener('fetch', event => {
   if (!url.pathname.startsWith('/musedashboard/')) return;
   if (req.cache === 'no-store' || req.cache === 'no-cache') return;
 
+  // Font files never change under one filename (a new font = a new filename), so serve them from cache first.
+  // Network-first would re-request ~12 files every cold load (Pages sends max-age=600) for no benefit.
+  if (url.pathname.startsWith('/musedashboard/fonts/')) { event.respondWith(cacheFirst(req)); return; }
+
   // Network-first for EVERYTHING same-origin (shell, JS modules, CSS, assets):
   // when online, always serve the freshly-deployed files so a version bump applies
   // on a single reload (no stale cached modules); fall back to cache only when
   // offline. Keeps the PWA offline-capable without ever serving stale code.
   event.respondWith(networkFirst(req));
 });
+
+async function cacheFirst(req) {
+  const hit = await caches.match(req);
+  return hit || networkFirst(req);
+}
 
 async function networkFirst(req) {
   try {

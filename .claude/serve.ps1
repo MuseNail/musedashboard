@@ -24,6 +24,7 @@ while ($listener.IsListening) {
         '.png'  { 'image/png' }
         '.svg'  { 'image/svg+xml' }
         '.ico'  { 'image/x-icon' }
+        '.woff2' { 'font/woff2' }
         default { 'application/octet-stream' }
       }
       $bytes = [System.IO.File]::ReadAllBytes($file)

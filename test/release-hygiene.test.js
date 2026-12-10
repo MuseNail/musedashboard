@@ -46,7 +46,7 @@ test('every js/app/**/*.js and css/*.css file is in the service-worker PRECACHE'
 
 test('the PRECACHE does not list files that do not exist (a 404 there is a silent offline gap)', () => {
   const sw = read('sw.js');
-  const listed = [...sw.matchAll(/'\/musedashboard\/([^'/][^']*\.(?:js|css|html|json))'/g)].map(m => m[1]);
+  const listed = [...sw.matchAll(/'\/musedashboard\/([^'/][^']*\.(?:js|css|html|json|woff2))'/g)].map(m => m[1]);
   const gone = listed.filter(f => { try { statSync(new URL(f, root)); return false; } catch { return true; } });
   assert.deepEqual(gone, [], 'precache lists missing files: ' + gone.join(', '));
 });

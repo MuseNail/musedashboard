@@ -619,7 +619,7 @@ function _showCalcPop(el) {
   let pop = document.getElementById('amt-calc-pop');
   if (!pop) {
     pop = document.createElement('div'); pop.id = 'amt-calc-pop';
-    pop.style.cssText = 'position:fixed;z-index:300;pointer-events:none;background:var(--surface-container-lowest,#fff);border:1px solid var(--outline-variant,#c2cacd);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:7px 12px;font-family:Inter,sans-serif;font-variant-numeric:tabular-nums;text-align:right;min-width:110px';
+    pop.style.cssText = 'position:fixed;z-index:300;pointer-events:none;background:var(--surface-container-lowest,#fff);border:1px solid var(--outline-variant,#c2cacd);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:7px 12px;font-family:var(--font-sans);font-variant-numeric:tabular-nums;text-align:right;min-width:110px';
     document.body.appendChild(pop);
   }
   pop.innerHTML = steps.lines.map(l => `<div style="font-size:12px;color:var(--on-surface-variant,#5a6b70);line-height:1.55">${l}</div>`).join('')
