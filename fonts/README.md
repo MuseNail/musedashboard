@@ -4,14 +4,40 @@ Barlow by Jeremy Tribby, licensed under the SIL Open Font License 1.1 (`OFL.txt`
 google/fonts `ofl/barlow/OFL.txt`; Copyright 2017 The Barlow Project Authors, https://github.com/jpt/barlow).
 No Reserved Font Name is declared, and these files are used unmodified.
 
-## How these files were obtained (to refresh them, repeat exactly this)
+## What `size-adjust: 104%` is
+
+Barlow's letters are a little smaller than Inter/Manrope's at the same pixel size. `size-adjust` (set once in each
+`@font-face` block in `css/fonts.css`) scales ONLY Barlow — buttons, inputs and everything else included, icons and
+emoji untouched — so capitals and digits come out within 1% of the height they had before (owner decision D1-B,
+docs/barlow/PLAN.md). The number lives in all 18 blocks AND in `SIZE_ADJUST` in `test/fonts.test.js`; change them
+together, and re-compare screenshots first because it resizes every word in the app. Safari before 17 ignores it
+(text is then ~4% smaller than intended — harmless).
+
+## Where the font is wired
+
+- `css/fonts.css` — the 18 `@font-face` blocks (pure `@font-face`; no BOM; linked BEFORE `styles.css` in all three HTML files).
+- `css/styles.css` — `--font-sans` (use this in new code); `--font-body` / `--font-headline` are legacy aliases of the same font.
+- The three HTML files — Tailwind's `font-headline` / `font-body` both resolve to `var(--font-sans)`; three `preload` links (latin 400/600/700).
+- `sw.js` — precaches `css/fonts.css` + the latin and vietnamese files; serves `/fonts/` cache-first.
+
+## How these files were obtained
 
 - CSS: `https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700;800&display=swap`
 - Fetched with an **iPad Safari user agent** (`Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1`)
-  so Google serves the **unhinted** files (~181 KB for all 18 vs ~270 KB hinted; hinting is useless on iOS/Android).
-- Date: 2026-12-09 (font version 1.408, gstatic path v13). Each woff2 was downloaded into a scratch folder, checked
-  (`wOF2` header, declared length = size, GSUB contains `tnum`), then copied here.
-- `test/fonts.test.js` re-checks all of that on every run, so a corrupted or replaced file fails CI.
+  so Google serves the **unhinted** files (~181 KB for all 18 vs roughly 270 KB hinted; hinting is useless on iOS/Android).
+- Date: 2026-12-09 (font version 1.408, gstatic path v13). Each woff2 was downloaded into a scratch folder and checked
+  (`wOF2` header, declared length = file size, weight class matches the name, Barlow copyright, and — for the latin files —
+  a `tnum` feature in GSUB) before being copied here.
+- `test/fonts.test.js` re-runs those checks, so a corrupted, truncated or swapped file fails the test suite.
+
+## To refresh or replace a font file
+
+1. Download the new file(s) into a scratch folder with the same user agent; do NOT run or edit them.
+2. Copy them over the old ones (same filenames) and update the Bytes / SHA-256 / Source columns below.
+3. Run `node --test-force-exit --test test/fonts.test.js` — it re-checks length, weight, copyright, `tnum` and the hashes.
+4. **Bump the version trio** (`js/app/config.js`, `version.json`, `sw.js` CACHE_NAME). The service worker serves fonts
+   cache-first, so a same-named file only reaches devices when the cache name changes.
+5. After deploying, wait ~10 minutes (GitHub Pages caches for 10 min) before tapping Update on a device.
 
 ## Files
 
@@ -39,3 +65,12 @@ No Reserved Font Name is declared, and these files are used unmodified.
 Subsets: `latin` (basic Latin + punctuation + digits), `latin-ext`, `vietnamese` (needed for Vietnamese
 names: precomposed letters and the combining marks U+0300/0301). The browser downloads only the subsets/weights a page
 actually uses (`unicode-range`). The service worker precaches latin + vietnamese (`sw.js`).
+
+## What this does NOT fix (be honest in release notes)
+
+Only the lettering is self-hosted. These are still loaded from the internet on every page, and the service worker
+ignores cross-origin requests, so they are not available offline: the **Tailwind CDN script** (`cdn.tailwindcss.com` —
+without it every utility class is lost and the layout breaks), and the **Material Symbols icon font** (CSS from
+`fonts.googleapis.com` + the font file from `fonts.gstatic.com` — offline, icons show as their ligature words).
+Google therefore still sees every page load. The printed price menu / App Guide window loads its own Jost + Cormorant
+fonts from Google and is unchanged by this release.

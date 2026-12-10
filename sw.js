@@ -120,8 +120,9 @@ self.addEventListener('fetch', event => {
   if (!url.pathname.startsWith('/musedashboard/')) return;
   if (req.cache === 'no-store' || req.cache === 'no-cache') return;
 
-  // Font files never change under one filename (a new font = a new filename), so serve them from cache first.
-  // Network-first would re-request ~12 files every cold load (Pages sends max-age=600) for no benefit.
+  // Font files are served cache-first: the bytes behind a filename only change when someone refreshes them,
+  // and that always ships with a version bump (CACHE_NAME changes → this cache is rebuilt; see fonts/README.md).
+  // Network-first would add a round trip (+ a 304 every 10 min under Pages' max-age=600) for every font paint.
   if (url.pathname.startsWith('/musedashboard/fonts/')) { event.respondWith(cacheFirst(req)); return; }
 
   // Network-first for EVERYTHING same-origin (shell, JS modules, CSS, assets):
@@ -131,9 +132,14 @@ self.addEventListener('fetch', event => {
   event.respondWith(networkFirst(req));
 });
 
+// A "font" whose body is really an HTML page (captive portal, proxy) must never be served or kept: the browser
+// would reject it and the device would sit on system fonts until the next version bump.
+const isFontResponse = r => /font|octet-stream/i.test((r && r.headers && r.headers.get('content-type')) || '');
+
 async function cacheFirst(req) {
   const hit = await caches.match(req);
-  return hit || networkFirst(req);
+  if (hit && isFontResponse(hit)) return hit;
+  return networkFirst(req);
 }
 
 async function networkFirst(req) {
@@ -142,7 +148,7 @@ async function networkFirst(req) {
     // Only cache genuine successful same-origin responses — never a transient 404/500
     // (e.g. mid-deploy) or an opaque/redirected response, which would otherwise be
     // served from cache offline and leave a broken module stuck until the next online fetch.
-    if (res && res.ok && res.type === 'basic' && !res.redirected) {
+    if (res && res.ok && res.type === 'basic' && !res.redirected && (!new URL(req.url).pathname.startsWith('/musedashboard/fonts/') || isFontResponse(res))) {
       const cache = await caches.open(CACHE_NAME);
       cache.put(req, res.clone());
     }

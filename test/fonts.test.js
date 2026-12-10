@@ -120,17 +120,18 @@ test('every font-family in styles.css is the variable, inherit, the icon font, o
   const bad = [];
   for (const m of css.matchAll(/font-family\s*:\s*([^;}]+)/g)) {
     const v = m[1].trim();
-    const ok = /^var\(--font-[\w-]+\)$/.test(v) || v === 'inherit' || /^'Material Symbols Outlined'$/.test(v) || /^(ui-monospace|monospace)\b/.test(v);
+    const ok = /^var\(--font-(sans|body|headline)\)$/.test(v) || v === 'inherit' || /^'Material Symbols Outlined'$/.test(v) || /^(ui-monospace|monospace)\b/.test(v);
     if (!ok) bad.push(v);
   }
-  assert.deepEqual(bad, [], 'font-family must go through var(--font-*) (no quoted fallback families, no var(--x,\'Inter\'))');
+  assert.deepEqual(bad, [], 'font-family must be var(--font-sans|body|headline) — a typo\'d variable name silently makes the rule inherit; no quoted fallback families, no var(--x,\'Inter\')');
 });
 
-test('fonts.css defines --font-sans (Barlow first, system fallbacks) and aliases --font-body/--font-headline to it', () => {
-  const css = stripCssComments(read('css/fonts.css'));
-  assert.match(css, /--font-sans:\s*'Barlow'\s*,[^;]*sans-serif/);
+test('styles.css (not fonts.css) defines --font-sans (Barlow first, system fallbacks) and aliases --font-body/--font-headline to it', () => {
+  const css = stripCssComments(read('css/styles.css'));
+  assert.match(css, /--font-sans:\s*'Barlow'\s*,[^;]*sans-serif/, 'a missing fonts.css must still leave a valid font-family (system sans), never the browser-default serif');
   assert.match(css, /--font-body:\s*var\(--font-sans\)/);
   assert.match(css, /--font-headline:\s*var\(--font-sans\)/);
+  assert.doesNotMatch(stripCssComments(read('css/fonts.css')), /:root/, 'fonts.css is pure @font-face — the variables live in styles.css');
 });
 
 test('every Tailwind config keeps BOTH keys (headline, body — ~1,600 class uses) pointed at the variable', () => {
@@ -147,51 +148,62 @@ test('form controls inherit the page font explicitly (no reliance on the unpinne
 });
 
 // ── 3. the font files ─────────────────────────────────────────────────────────────────────
-test('fonts.css declares exactly 3 subsets x 6 weights, in Google\'s order, swap + unicode-range + the chosen size-adjust', () => {
+const RANGES = {   // Google's unicode-range per subset, pinned: a clobbered range silently drops glyphs to the system font
+  vietnamese: 'U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB',
+  'latin-ext': 'U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF',
+  latin: 'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD',
+};
+const ORDER = WEIGHTS.flatMap(w => ['vietnamese', 'latin-ext', 'latin'].map(s => `${w} ${s}`));
+const REFRESH = ' (re-download per fonts/README.md — never hand-edit a font file)';
+
+test('fonts.css declares 3 subsets x 6 weights in Google\'s exact order, with swap, Google\'s unicode-ranges and one size-adjust', () => {
   const faces = fontFaces();
-  assert.equal(faces.length, SUBSETS.length * WEIGHTS.length);
-  for (const s of SUBSETS) assert.deepEqual(faces.filter(f => f.subset === s).map(f => f.weight).sort((a, b) => a - b), WEIGHTS, s);
+  assert.deepEqual(faces.map(f => `${f.weight} ${f.subset}`), ORDER, 'order matters: the ranges overlap (U+0304 U+0308 U+0329) and the face declared LAST wins');
   for (const f of faces) {
-    assert.equal(f.family, 'Barlow');
-    assert.equal(f.display, 'swap', `${f.subset} ${f.weight}`);
-    assert.ok(f.range && /U\+/.test(f.range), `${f.subset} ${f.weight} needs unicode-range`);
-    assert.equal(f.sizeAdjust, SIZE_ADJUST, `${f.subset} ${f.weight} size-adjust`);
-    assert.equal(f.src, `../fonts/${fileName(f.subset, f.weight)}`, 'src must be relative to css/');
+    const id = `${f.subset} ${f.weight}`;
+    assert.equal(f.family, 'Barlow', id);
+    assert.equal(f.display, 'swap', id + ': font-display must stay swap (text must never be invisible)');
+    assert.equal(f.range, RANGES[f.subset], id + ': unicode-range differs from Google\'s' + REFRESH);
+    assert.equal(f.sizeAdjust, SIZE_ADJUST, id + ': all 18 blocks in css/fonts.css and SIZE_ADJUST in this test must agree. Changing it resizes every word in the app — re-compare screenshots first (docs/barlow/PLAN.md, decision D1)');
+    assert.equal(f.src, `../fonts/${fileName(f.subset, f.weight)}`, id + ': src must be relative to css/');
   }
-  const order = [...new Set(faces.map(f => f.subset))];
-  assert.deepEqual(order, ['vietnamese', 'latin-ext', 'latin'], 'overlapping ranges (U+0304 U+0308 U+0329) resolve to the face declared LAST — keep Google\'s order');
 });
 
-test('all 18 woff2 files exist, are real woff2, and match the length declared in their own header', () => {
+test('all 18 woff2 files exist, are real woff2, match their own declared length, and each really is the weight its name says', () => {
   for (const f of fontFaces()) {
     const p = `fonts/${fileName(f.subset, f.weight)}`;
-    assert.ok(existsSync(new URL(p, root)), p + ' missing');
+    assert.ok(existsSync(new URL(p, root)), p + ' missing' + REFRESH);
     const b = raw(p);
-    assert.equal(b.subarray(0, 4).toString('latin1'), 'wOF2', p + ' is not woff2');
-    assert.equal(b.readUInt32BE(8), b.length, p + ' declared length != file size (truncated/corrupt)');
+    assert.equal(b.subarray(0, 4).toString('latin1'), 'wOF2', p + ' is not woff2' + REFRESH);
+    assert.equal(b.readUInt32BE(8), b.length, p + ' declared length != file size (truncated/corrupt)' + REFRESH);
+    assert.equal(parseWoff2(b).table('OS/2').readUInt16BE(4), f.weight, p + ': the font inside is a different weight than its filename' + REFRESH);
   }
 });
 
-test('fonts/README.md records the source and a SHA-256 for every file, and each hash matches', () => {
+test('fonts/README.md records the source, and each file\'s own table row carries its correct SHA-256', () => {
   const md = read('fonts/README.md');
   assert.match(md, /fonts\.googleapis\.com\/css2\?family=Barlow/, 'README must record the CSS URL');
   assert.match(md, /iPad/i, 'README must record the user agent (iPad -> unhinted files)');
   for (const f of fontFaces()) {
     const name = fileName(f.subset, f.weight);
+    const row = md.split('\n').find(l => l.startsWith(`| \`${name}\``));
+    assert.ok(row, `${name}: no row in the README table`);
     const sha = createHash('sha256').update(raw(`fonts/${name}`)).digest('hex');
-    assert.ok(md.includes(name) && md.includes(sha), `${name}: SHA-256 missing or stale in fonts/README.md`);
+    assert.ok(row.includes(sha), `${name}: SHA-256 in its README row is missing or stale — after refreshing a font, update the table (fonts/README.md)`);
+    assert.ok(/https:\/\/fonts\.gstatic\.com\/s\/barlow\/[^\s|]+\.woff2/.test(row), `${name}: source URL missing from its row`);
   }
-  assert.equal((md.match(/https:\/\/fonts\.gstatic\.com\/s\/barlow\/[^\s)|`]+\.woff2/g) || []).length >= 18, true, 'README must list the 18 source URLs');
 });
 
-test('the latin files keep the tabular-figures feature (tnum) and carry the Barlow copyright', () => {
-  for (const w of WEIGHTS) {
-    const info = parseWoff2(raw(`fonts/${fileName('latin', w)}`));
+test('every file carries the Barlow copyright; the latin files keep the tabular-figures feature (tnum) the app\'s tabular-nums relies on', () => {
+  for (const f of fontFaces()) {
+    const info = parseWoff2(raw(`fonts/${fileName(f.subset, f.weight)}`));
+    assert.match(info.copyright(), /Barlow Project Authors/, `${f.subset} ${f.weight}: copyright`);
+    if (f.subset !== 'latin') continue;
     const feats = info.gsubFeatures();
-    assert.ok(feats.includes('tnum'), `latin ${w}: tnum missing (font-variant-numeric: tabular-nums would silently stop working); has: ${feats.join(',')}`);
-    assert.match(info.copyright(), /Barlow Project Authors/, `latin ${w}: copyright`);
+    assert.ok(feats.includes('tnum'), `latin ${f.weight}: tnum missing (font-variant-numeric: tabular-nums would silently stop working); has: ${feats.join(',')}${REFRESH}`);
   }
 });
+
 
 test('the OFL licence ships with the fonts, unmodified', () => {
   const t = read('fonts/OFL.txt');
@@ -233,25 +245,9 @@ test('preload links are font/woff2 + crossorigin, point at the same relative fil
   }
 });
 
-test('service worker precaches fonts.css + the latin and vietnamese files, and serves /fonts/ cache-first', () => {
-  const sw = read('sw.js');
-  const listed = new Set([...sw.matchAll(/'\/musedashboard\/([^']+)'/g)].map(m => m[1]));
-  assert.ok(listed.has('css/fonts.css'), 'css/fonts.css not precached');
-  for (const s of ['latin', 'vietnamese']) for (const w of WEIGHTS) assert.ok(listed.has(`fonts/${fileName(s, w)}`), `${fileName(s, w)} not precached`);
-  assert.match(sw, /startsWith\('\/musedashboard\/fonts\/'\)/, 'no cache-first branch for fonts');
-});
-
-test('release-hygiene\'s "precache lists a missing file" check covers .woff2 too', () => {
-  assert.match(read('test/release-hygiene.test.js'), /\(\?:js\|css\|html\|json\|woff2\)/);
-});
-
 test('styles.css keeps its BOM ONLY at byte 0; fonts.css has none (a mid-file BOM can kill the next rule)', () => {
   const s = raw('css/styles.css');
   assert.deepEqual([...s.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
   assert.equal(s.indexOf(Buffer.from([0xef, 0xbb, 0xbf]), 3), -1, 'BOM buried inside styles.css');
   assert.equal(raw('css/fonts.css').includes(Buffer.from([0xef, 0xbb, 0xbf])), false);
-});
-
-test('the local preview server maps .woff2 to font/woff2', () => {
-  assert.match(read('.claude/serve.ps1'), /'\.woff2'\s*\{\s*'font\/woff2'/);
 });

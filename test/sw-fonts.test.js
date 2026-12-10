@@ -12,10 +12,14 @@ const src = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const ORIGIN = 'https://musenail.github.io';
 const FONT = `${ORIGIN}/musedashboard/fonts/barlow-latin-600.woff2`;
 const CSS = `${ORIGIN}/musedashboard/css/styles.css`;
+const FONTS_CSS = `${ORIGIN}/musedashboard/css/fonts.css`;
+const typeOf = url => (/\.woff2$/.test(url) ? 'font/woff2' : /\.css$/.test(url) ? 'text/css' : 'text/html');
+const hdr = ct => ({ get: n => (n.toLowerCase() === 'content-type' ? ct : null) });
+const goodFont = tag => ({ ok: true, type: 'basic', headers: hdr('font/woff2'), tag });
 
-function boot({ online = true, cached = {} } = {}) {
+function boot({ online = true, cached = {}, netType = typeOf } = {}) {
   const listeners = {}, store = new Map(Object.entries(cached)), net = [];
-  const cache = { add: async u => { store.set(`${ORIGIN}${u}`, { precached: u }); }, put: async (req, res) => { store.set(req.url, res); } };
+  const cache = { add: async u => { store.set(`${ORIGIN}${u}`, { precached: u, headers: hdr(typeOf(u)) }); }, put: async (req, res) => { store.set(req.url, res); } };
   const caches = {
     open: async () => cache, keys: async () => [], delete: async () => true,
     match: async req => store.get(typeof req === 'string' ? req : req.url),
@@ -23,7 +27,7 @@ function boot({ online = true, cached = {} } = {}) {
   const fakeFetch = async req => {
     net.push(req.url);
     if (!online) throw new TypeError('offline');
-    const res = { ok: true, type: 'basic', redirected: false, tag: 'network:' + req.url };
+    const res = { ok: true, type: 'basic', redirected: false, headers: hdr(netType(req.url)), tag: 'network:' + req.url };
     res.clone = () => res;
     return res;
   };
@@ -38,7 +42,7 @@ function boot({ online = true, cached = {} } = {}) {
 }
 
 test('a font that is already cached is served from the cache with NO network request', async () => {
-  const cached = { precached: FONT };
+  const cached = goodFont('cached');
   const sw = boot({ cached: { [FONT]: cached } });
   assert.equal(await sw.request(FONT), cached);
   assert.deepEqual(sw.net, []);
@@ -60,11 +64,32 @@ test('everything else same-origin stays network-first (a cached stylesheet must 
 });
 
 test('offline: a cached font is still served; an uncached one fails cleanly (no hang)', async () => {
-  const cached = { precached: FONT };
+  const cached = goodFont('cached');
   const sw = boot({ online: false, cached: { [FONT]: cached } });
   assert.equal(await sw.request(FONT), cached);
   const other = `${ORIGIN}/musedashboard/fonts/barlow-latin-ext-500.woff2`;
   assert.deepEqual(await sw.request(other), { error: true });
+});
+
+test('a cached "font" that is really an HTML page (captive portal, proxy) is NOT served — it falls through to the network and is replaced', async () => {
+  const bad = { ok: true, type: 'basic', headers: hdr('text/html'), tag: 'portal' };
+  const sw = boot({ cached: { [FONT]: bad } });
+  const res = await sw.request(FONT);
+  assert.equal(res.tag, 'network:' + FONT);
+  assert.equal(sw.store.get(FONT), res, 'the bad entry must be replaced by the good response');
+});
+
+test('a font URL answered with a non-font body (captive portal) is passed through but never cached', async () => {
+  const sw = boot({ netType: () => 'text/html' });
+  const res = await sw.request(FONT);
+  assert.equal(res.tag, 'network:' + FONT);
+  assert.equal(sw.store.has(FONT), false, 'a non-font response must not be cached under a font URL');
+});
+
+test('css/fonts.css is NOT a font file: it stays network-first (a stale cached copy must not beat a fresh deploy)', async () => {
+  const sw = boot({ cached: { [FONTS_CSS]: { stale: true, headers: hdr('text/css') } } });
+  const res = await sw.request(FONTS_CSS);
+  assert.equal(res.tag, 'network:' + FONTS_CSS);
 });
 
 test('cross-origin requests (Tailwind CDN, Material Symbols, Google) are not intercepted', async () => {

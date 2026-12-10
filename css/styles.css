@@ -219,6 +219,11 @@
   .turns-drag-clone, .turns-drag-clone * { -webkit-user-select: none; user-select: none; }
 
   * { box-sizing: border-box; }
+  /* Fonts. Use var(--font-sans) in new code. --font-body / --font-headline are legacy aliases of the SAME font
+     (inline styles in js/app and the Tailwind font-body / font-headline classes still use them). Defined here, not
+     in css/fonts.css, so a missing or blocked fonts.css degrades to system sans instead of the browser's serif.
+     The Barlow files + their size-adjust live in css/fonts.css (see fonts/README.md). */
+  :root { --font-sans: 'Barlow', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; --font-body: var(--font-sans); --font-headline: var(--font-sans); }
   body { font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
   h1,h2,h3,.font-headline { font-family: var(--font-sans); }
   button, input, select, textarea, optgroup { font-family: inherit; }
@@ -704,7 +709,7 @@
      nothing — backgrounds fell back to transparent, which let scrolled data show through
      the sticky label column. Use the app's real --surface vars with concrete fallbacks so
      the sticky column (and section band) are OPAQUE and mask cells scrolling under them. */
-  .data-table { border-collapse: separate; border-spacing: 0; font-family: var(--font-body); font-size: 13px; color: var(--on-surface, #1c1b1f); width: max-content; min-width: 100%; }
+  .data-table { border-collapse: separate; border-spacing: 0; font-family: var(--font-sans); font-size: 13px; color: var(--on-surface, #1c1b1f); width: max-content; min-width: 100%; }
   .data-table th, .data-table td { padding: 5px 9px; border-bottom: 1px solid var(--outline-variant, #c8cfd2); white-space: nowrap; text-align: left; }
   .data-table thead th { position: sticky; top: 0; z-index: 2; background: #1a5252; color: #fff; font-weight: 700; font-size: 12px; }
   .data-table tbody tr:nth-child(even) td { background: var(--surface, #e8ecee); }
@@ -852,7 +857,7 @@
   /* Dedicated-column table. Wrap in `.mtable-wrap` (a `.glass` scroll box) so the sticky header
      sticks WITHIN the table. Its height comes from the panel's flex column (see #panel-giftcards). */
   .mtable-wrap { position: relative; z-index: 1; border-radius: 16px; overflow: auto; min-height: 160px; }
-  .mtable { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; font-family: var(--font-body); font-size: 13px; color: var(--on-surface, #1c1b1f); }
+  .mtable { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; font-family: var(--font-sans); font-size: 13px; color: var(--on-surface, #1c1b1f); }
   /* Sticky on TH (not THEAD — iOS Safari ignores sticky thead/tr). The header is a
      near-opaque frosted bar with NO backdrop-filter of its own (a blur on a sticky
      element smears on iOS and nested blurs don't stack). */
@@ -895,7 +900,7 @@
   .txn-row:focus-visible { outline: 2px solid var(--primary, #1a5252); outline-offset: -2px; }
   .txn-guest-cell { min-width: 188px; }
   .txn-guest-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .txn-name { font-family: var(--font-headline); font-weight: 700; color: var(--on-surface, #16302f); }
+  .txn-name { font-family: var(--font-sans); font-weight: 700; color: var(--on-surface, #16302f); }
   .txn-sub { font-size: 11px; color: var(--outline, #6b7577); margin-top: 2px; }
   .txn-sub-dot { color: var(--outline, #9aa3a5); font-weight: 700; margin-right: 2px; }
   .txn-neg { color: #c53030; }
@@ -921,7 +926,7 @@
   html[data-appearance="dark"] .txn-x-disc { color: #f0a58a; }
   html[data-appearance="dark"] .txn-x-fee { color: #e8c488; }
   /* Amount column */
-  .txn-amt { font-family: var(--font-headline); font-weight: 800; font-size: 15px; color: var(--on-surface, #16302f); }
+  .txn-amt { font-family: var(--font-sans); font-weight: 800; font-size: 15px; color: var(--on-surface, #16302f); }
   td.txn-neg .txn-amt { color: #c53030; }
   html[data-appearance="dark"] td.txn-neg .txn-amt { color: #ff8a80; }
   .txn-mismatch { font-size: 10px; font-weight: 700; color: #c53030; margin-top: 2px; }
@@ -958,9 +963,9 @@
   .gc-row--overdrawn td { background: rgba(197,48,48,.08); }
   html[data-appearance="dark"] .gc-row--redeemed td { background: rgba(120,130,135,.14); }
   html[data-appearance="dark"] .gc-row--overdrawn td { background: rgba(229,90,87,.14); }
-  .gc-amount { font-family: var(--font-headline); font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--on-surface, #16302f); }
+  .gc-amount { font-family: var(--font-sans); font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--on-surface, #16302f); }
   .gc-row--redeemed .gc-amount { color: var(--outline, #6b7480); }
-  .gc-bal { font-family: var(--font-headline); font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .gc-bal { font-family: var(--font-sans); font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
   .gc-bal--pos { color: var(--primary, #1a5252); }
   .gc-bal--zero { color: var(--outline, #6b7480); }
   .gc-bal--neg { color: #b02020; }
@@ -1353,7 +1358,7 @@
   .pm-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
   .pm-filter { flex:1; min-width:150px; }
   .pm-bar-btns { display:flex; gap:8px; flex-wrap:wrap; }
-  .pm-f { width:100%; background:var(--surface-container,#f1f0f4); border:1px solid var(--surface-container-high,#e2e1e6); border-radius:8px; padding:6px 8px; font-size:13px; font-family:var(--font-body); color:var(--on-surface,#1a1d27); outline:none; box-sizing:border-box; }
+  .pm-f { width:100%; background:var(--surface-container,#f1f0f4); border:1px solid var(--surface-container-high,#e2e1e6); border-radius:8px; padding:6px 8px; font-size:13px; font-family: var(--font-sans); color:var(--on-surface,#1a1d27); outline:none; box-sizing:border-box; }
   textarea.pm-f { resize:vertical; min-height:38px; line-height:1.4; }
   .pm-f:focus { border-color:var(--primary,#1a5252); }
   .pm-page { border:1px solid var(--surface-container-high,#e2e1e6); border-radius:14px; padding:12px; margin-bottom:14px; background:var(--surface-container-lowest,#fff); }

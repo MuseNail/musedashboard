@@ -1,8 +1,9 @@
 /* Barlow, self-hosted (R1, v6.35). Source, checksums and licence: fonts/README.md, fonts/OFL.txt.
    Kept OUT of styles.css on purpose: styles.css starts with a UTF-8 BOM, and text prepended above it would bury
-   the BOM inside the first token. Linked BEFORE styles.css in index.html / staff.html / reports.html.
+   the BOM inside the first token. Linked BEFORE styles.css in index.html / staff.html / reports.html. Pure @font-face: the
+   --font-sans variable lives in styles.css so a missing fonts.css degrades to system sans.
    size-adjust 104% scales ONLY Barlow (buttons and inputs included, icons/emoji untouched) so capitals and
-   digits are exactly as tall as the Inter/Manrope lettering they replace (docs/barlow/PLAN.md, decision D1-B).
+   digits are within 1% of the height of the Inter/Manrope lettering they replace (docs/barlow/PLAN.md, decision D1-B).
    Declaration order (vietnamese, latin-ext, latin) is Google's: the ranges overlap on U+0304 U+0308 U+0329 and
    the face declared LAST wins, so do not reorder. */
 /* vietnamese */
@@ -186,8 +187,3 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-:root {
-  --font-sans: 'Barlow', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-body: var(--font-sans);
-  --font-headline: var(--font-sans);
-}
