@@ -211,6 +211,6 @@ Differences from v3 above, decided while building (each verified in the preview)
 - Tests for: A → other group → back to A before it shows; sliding within a group does not restart the wait; a spotlight due after the panel was switched away never shows; a pointerout onto another element changes nothing by itself; the hover selector names the three hosts that exist in `index.html`.
 - Screenshots: `1440-link-spotlight.jpg` re-shot after round 1 (Emily's own sidebar card no longer rings); `1440-party-spotlight-notes-fade.jpg` shows the note cards faded. The others predate round 1 but show nothing it changed (fixture A has no appointments; the party ring includes the hovered member, as before).
 
-### Open — owner's call
-- **A match scrolled out of view still fades the board** (G-227: never scroll into view). With more lanes than fit on screen, a party member below the fold makes the board fade with nothing else lit. Options: (a) leave it; (b) fade only when a match is actually visible (measure on each hover change). Not built — see the v6.40 report.
-- **Empty "+ Assign / Skip" tiles stay at full strength** during a board spotlight (G-224), so on a busy board they become the brightest things after the group. Option: fade them a little (~.6).
+### Owner decisions after release (2026-12-10, v6.40 live)
+- **A match scrolled out of view still fades the board** (G-227: never scroll into view). With more lanes than fit on screen, a party member below the fold makes the board fade with nothing else lit. **Decided: (a) leave it** — the board may fade even when the other match is scrolled out of view (owner: "okay for the board to still fade").
+- **Empty "+ Assign / Skip" tiles stay at full strength** during a board spotlight (G-224), so on a busy board they become the brightest things after the group. Option: fade them a little (~.6). **Owner: fine for now — revisit later** (`PRIORITIES.md` §0).
