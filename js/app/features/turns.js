@@ -899,10 +899,164 @@ export function turnsQueueBadgeCount(queue) {
   return new Set([...waiting, ...inservice].map(e => e.id)).size;
 }
 
+// ── Card hover: lift + party / linked-services spotlight (v6.40) ─────────────────
+// Mouse only (docs/turns-overhaul/HOVER-PLAN.md). The state lives here and is written into the markup on every redraw,
+// so another device's change or the 1-minute tick never makes a resting card bob or flicker. The spotlight shows only
+// when it reveals something (turnsHoverFlags) and stays while the pointer rests on the card (owner: no timeout).
+const TURNS_SPOT_IN_MS = 180, TURNS_SPOT_OUT_MS = 120;
+const _TURNS_HOVER_HOSTS = ['turns-tech-grid', 'turns-waiting-list', 'turns-active-list'];
+const _TURNS_HOVER_SEL = _TURNS_HOVER_HOSTS.map(id => `#${id} [data-hk]`).join(', ');
+// The card under the pointer · the group spotlit now · the timer that will show _turnsSpotPending (null = clear it).
+let _turnsHoverKey = null, _turnsSpot = null, _turnsSpotTimer = null, _turnsSpotPending = null;
+const _turnsHoverSurface = hk => (String(hk).startsWith('s:') ? 'side' : 'board');
+
+// Every customer with 2+ services handed to technicians gets one link colour — the board's link chips and the
+// spotlight outline (board and sidebar) read the same map.
+export function turnsSplitColors(queue) {
+  const tags = new Map();
+  let n = 0;
+  (Array.isArray(queue) ? queue : []).forEach(e => {
+    if ((e.assignments || []).filter(a => a.techId).length >= 2) { tags.set(String(e.id), GROUP_COLORS[n % GROUP_COLORS.length]); n++; }
+  });
+  return tags;
+}
+
+// Party first (it holds every card a split customer has, and more), else linked services, else nothing.
+export function turnsSpotFor(card) {
+  if (card?.party) return { kind: 'party', id: String(card.party) };
+  if (card?.link) return { kind: 'link', id: String(card.link) };
+  return null;
+}
+export function turnsSpotMatches(spot, card) {
+  if (!spot || !card) return false;
+  const v = spot.kind === 'party' ? card.party : card.link;
+  return v != null && v !== '' && String(v) === spot.id;
+}
+// card = { hk, party, link, lane, entry }; hk starts "b:" on the board, "s:" in the sidebar. A match is worth a spotlight
+// only if it shows something the hovered card does not: on the board, a card in another lane (any board card, when
+// hovering from the sidebar); in the sidebar, another card — and, from the board, another customer.
+export function turnsHoverFlags(card, hoverKey, spot) {
+  const hover = !!card.hk && card.hk === hoverKey;
+  if (!turnsSpotMatches(spot, card)) return { hover, spot: false, useful: false };
+  const useful = _turnsHoverSurface(card.hk) === 'side'
+    ? card.hk !== spot.hk && (spot.src === 'side' || card.entry !== spot.entry)
+    : spot.src === 'side' || card.lane !== spot.lane;
+  return { hover, spot: true, useful };
+}
+
+// The classes + data attributes one card is drawn with; `seen` collects "the hovered card is here" / "worth showing".
+function _turnsHoverMarkup(card, color, seen) {
+  const f = turnsHoverFlags(card, _turnsHoverKey, _turnsSpot);
+  if (f.hover) seen.hovered = true;
+  if (f.useful) seen.useful = true;
+  const grouped = !!(card.party || card.link);
+  return {
+    cls: (f.hover ? 'is-hover ' : '') + (f.spot ? 'is-spot ' : ''),
+    attrs: ` data-hk="${escHtml(card.hk)}"` + (card.party ? ` data-party="${escHtml(String(card.party))}"` : '')
+      + (card.link ? ` data-link="${escHtml(card.link)}"` : '') + (grouped && color ? ` style="--spot-c:${escHtml(String(color))}"` : ''),
+  };
+}
+// After a surface ('board' | 'side') is redrawn: show its spotlight only if it is worth it. If the card under the
+// pointer is gone (paid, moved, removed on another device) drop the hover — the next pointer move decides again.
+function _turnsHoverFinish(surface, seen) {
+  if (_turnsHoverKey && _turnsHoverSurface(_turnsHoverKey) === surface && !seen.hovered) { turnsHoverReset(); return; }
+  _turnsHoverGate(surface, seen.useful);
+}
+function _turnsHoverGate(surface, on) {
+  const panel = document.getElementById('panel-turns');
+  if (!panel) return;
+  panel.classList.toggle('turns-spot-' + surface, !!(on && _turnsSpot));
+  panel.classList.toggle('turns-spot-link', !!(_turnsSpot && _turnsSpot.kind === 'link'));
+}
+const _turnsHoverCard = el => {
+  const d = el.dataset || {};
+  return { hk: d.hk || '', party: d.party || null, link: d.link || null, lane: d.techId || null, entry: d.entryId || null };
+};
+// A hover change between redraws: re-mark the cards already on screen (no re-render — that would re-scroll the lanes).
+function _turnsHoverPaint() {
+  const useful = { board: false, side: false };
+  _TURNS_HOVER_HOSTS.forEach(id => {
+    document.getElementById(id)?.querySelectorAll('[data-hk]').forEach(el => {
+      const card = _turnsHoverCard(el);
+      const f = turnsHoverFlags(card, _turnsHoverKey, _turnsSpot);
+      el.classList.toggle('is-hover', f.hover);
+      el.classList.toggle('is-spot', f.spot);
+      if (f.useful) useful[_turnsHoverSurface(card.hk)] = true;
+    });
+  });
+  _turnsHoverGate('board', useful.board);
+  _turnsHoverGate('side', useful.side);
+}
+function _turnsHoverCancelTimer() { clearTimeout(_turnsSpotTimer); _turnsSpotTimer = null; _turnsSpotPending = null; }
+export function turnsHoverReset() {
+  _turnsHoverCancelTimer();
+  _turnsHoverKey = null; _turnsSpot = null;
+  _turnsHoverPaint();
+}
+function _turnsHoverAllowed() {
+  const panel = document.getElementById('panel-turns');
+  return !!panel && panel.classList.contains('active') && !panel.classList.contains('turns-dragging');
+}
+// The pointer is now on `card` (null = on no card). The lift follows at once. A spotlight starts once the pointer rests on
+// a group (TURNS_SPOT_IN_MS) and ends a moment after it leaves (TURNS_SPOT_OUT_MS). Within the group on show it follows
+// the pointer at once; another group takes over only once the pointer rests on it, the old one staying up meanwhile —
+// so a sweep across the board neither flashes it back to full strength nor hops through every group it crosses.
+function _turnsHoverTo(card) {
+  const key = card ? card.hk : null;
+  let repaint = key !== _turnsHoverKey;
+  _turnsHoverKey = key;
+  const want = card && !turnsViewingHistory ? turnsSpotFor(card) : null;
+  const next = want && { ...want, src: _turnsHoverSurface(card.hk), lane: card.lane, entry: card.entry, hk: card.hk };
+  const sameGroup = (x, y) => !!x && !!y && x.kind === y.kind && x.id === y.id;
+  if (sameGroup(next, _turnsSpot)) {
+    _turnsHoverCancelTimer();
+    if (next.hk !== _turnsSpot.hk) { _turnsSpot = next; repaint = true; }
+  } else if (!next && !_turnsSpot) {
+    _turnsHoverCancelTimer();
+  } else if (_turnsSpotTimer && next && sameGroup(next, _turnsSpotPending)) {
+    _turnsSpotPending = next;                                   // already on its way
+  } else if (!_turnsSpotTimer || next || _turnsSpotPending) {   // (a clear already on its way is left to run)
+    _turnsHoverCancelTimer();
+    _turnsSpotPending = next;
+    _turnsSpotTimer = setTimeout(() => {
+      const pending = _turnsSpotPending;
+      _turnsSpotTimer = null; _turnsSpotPending = null;
+      if (!_turnsHoverAllowed()) { turnsHoverReset(); return; }
+      _turnsSpot = pending && !turnsViewingHistory ? pending : null;
+      _turnsHoverPaint();
+    }, next ? TURNS_SPOT_IN_MS : TURNS_SPOT_OUT_MS);
+  }
+  if (repaint) _turnsHoverPaint();
+}
+// Whatever the pointer lands on decides: off every card ends the hover. That also clears a card that was redrawn under
+// a resting pointer — the browser may never send that card a pointerout.
+export function turnsHoverOver(ev) {
+  if (ev.pointerType !== 'mouse') return;   // a finger or pen never lifts anything (and can never leave it stuck)
+  const el = ev.target?.closest?.(_TURNS_HOVER_SEL);
+  if (!el) _turnsHoverTo(null);
+  else if (_turnsHoverAllowed()) _turnsHoverTo(_turnsHoverCard(el));
+}
+// Only leaving the window needs this: every other move is followed by a pointerover, which decides.
+export function turnsHoverOut(ev) {
+  if (ev.pointerType === 'mouse' && !ev.relatedTarget) _turnsHoverTo(null);
+}
+// A finger or pen on the screen means the mouse is not in use: drop what it left (an iPad with a trackpad, a touch
+// laptop), or the board could stay faded under a hidden cursor. A mouse click never clears it (owner).
+export function turnsHoverPointerDown(ev) {
+  if (ev.pointerType !== 'mouse' && (_turnsHoverKey || _turnsSpot || _turnsSpotTimer)) turnsHoverReset();
+}
+// The drag engine picks a card up / puts it down. While dragging, nothing lifts or spotlights (the CSS keys on it too).
+function _turnsHoverDragStart() { document.getElementById('panel-turns')?.classList.add('turns-dragging'); turnsHoverReset(); }
+function _turnsHoverDragEnd() { document.getElementById('panel-turns')?.classList.remove('turns-dragging'); }
+document.addEventListener('pointerover', turnsHoverOver);
+document.addEventListener('pointerout', turnsHoverOut);
+document.addEventListener('pointerdown', turnsHoverPointerDown);
+
+// ── Board + sidebar render ───────────────────────────────────────────────────────
 export function renderTurnsTechGrid() {
   const grid = document.getElementById('turns-tech-grid');
   if (!grid) return;
-  if (turnsViewingHistory) { renderTurnsHistoryView(); return; }
+  if (turnsViewingHistory) { renderTurnsHistoryView(); _turnsHoverFinish('board', {}); return; }
   const { hideTime, hideSvc } = getBubblePrefs();   // W2-6 (tech is the column header here, so hideTech is N/A)
 
   const _db = document.getElementById('turns-date-btn-val'); if (_db) _db.textContent = dateBtnLabel(null);
@@ -915,20 +1069,17 @@ export function renderTurnsTechGrid() {
   // A single customer can show up as several cards in the grid — multiple services, whether
   // with the SAME tech or split across techs. Tag every one of that customer's slots with a
   // matching colored link chip so the front desk sees at a glance it's the same person.
-  const splitTags = new Map();   // entryId -> color
-  let _splitN = 0;
-  q().forEach(e => {
-    const assigned = (e.assignments || []).filter(a => a.techId).length;
-    if (assigned >= 2) { splitTags.set(String(e.id), GROUP_COLORS[_splitN % GROUP_COLORS.length]); _splitN++; }
-  });
+  const splitTags = turnsSplitColors(q());   // entryId -> color
   const hiddenOffN = _turnsHideOff ? getActiveTurnsOrder().length - order.length : 0;   // Off techs the Display filter is hiding
   let activeCount = 0;
+  const boardSeen = {};
   if (order.length === 0) {
     const allHiddenByOff = _turnsHideOff && getActiveTurnsOrder().length > 0;   // techs exist but the Off filter hid them all
     grid.innerHTML = allHiddenByOff
       ? '<div class="text-sm font-body text-on-surface-variant py-8 text-center"><span class="material-symbols-outlined text-4xl block mb-2 opacity-60">group</span><span>All technicians are Off right now, and Display is set to hide Off techs.</span><br><button type="button" class="turns-hidden-off-btn mt-3" onclick="toggleTurnsHideOff()">Show Off techs</button></div>'
       : '<div class="text-sm font-body text-on-surface-variant py-8 text-center opacity-60"><span class="material-symbols-outlined text-4xl block mb-2">swap_vert</span>No technicians added today.<br>Click <strong>Technicians</strong> to set up the turn order.</div>';
     const el = document.getElementById('turns-active-count'); if (el) el.textContent = '0';
+    _turnsHoverFinish('board', boardSeen);
     return;
   }
   // Next upcoming appt per tech (for the 30-min in-grid note), from the app-native store.
@@ -998,7 +1149,9 @@ export function renderTurnsTechGrid() {
         const inner = turnsCardInnerHtml({ e, a, key, tt, turnLabel, estimated, hideSvc, hideTime, live: true,
           partyLetter: e.groupId ? (partyLetters.get(e.groupId) || '•') : null, partyColor: e.groupColor, splitColor: splitTags.get(String(e.id)),
           metaHtml: `${timeStr} · ${statusTimeHtml(entryStatusSince(e), isPaidStatus(ss))}` });
-        return `<div class="flex-shrink-0 w-[150px] px-1 turns-filled-slot" data-entry-id="${e.id}" data-tech-id="${staffId}" data-slot="${slotIdx}">
+        const hv = _turnsHoverMarkup({ hk: `b:${e.id}:${(e.assignments || []).indexOf(a)}:${staffId}`, party: e.groupId || null,
+          link: splitTags.has(String(e.id)) ? String(e.id) : null, lane: staffId, entry: String(e.id) }, e.groupId ? (e.groupColor || '#e8a230') : splitTags.get(String(e.id)), boardSeen);
+        return `<div class="flex-shrink-0 w-[150px] px-1 ${hv.cls}turns-filled-slot" data-entry-id="${e.id}" data-tech-id="${staffId}" data-slot="${slotIdx}"${hv.attrs}>
           <button onclick="showGroupAssignModal('${e.id}')" class="turns-card tc-${key} w-full h-full rounded-xl px-2 py-1.5 text-left active:scale-95 transition-all text-xs font-body" style="min-height:${slotH}px${outline}">
             ${inner}
           </button></div>`;
@@ -1028,6 +1181,7 @@ export function renderTurnsTechGrid() {
   }).filter(Boolean).join('');
 
   grid.innerHTML = (rows || '<div class="text-sm text-on-surface-variant py-4 text-center">No active technicians.</div>') + turnsHiddenOffNoteHtml(hiddenOffN);
+  _turnsHoverFinish('board', boardSeen);
   const el = document.getElementById('turns-active-count'); if (el) el.textContent = activeCount;
   grid.querySelectorAll('.turns-slot-row').forEach(row => {
     row.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && row.scrollWidth > row.clientWidth) { row.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
@@ -1063,8 +1217,10 @@ export function renderTurnsQueue() {
   const { waiting, inservice, complete } = turnsSidebarMembers(q());
   const suggestions = buildSuggestions();
   const partyLetters = partyLetterMap(q());   // same party → same letter as the queue
+  const splitTags = turnsSplitColors(q());
+  const sideSeen = {};
 
-  function buildCard(e) {
+  function buildCard(e, sec) {
     const timeStr = new Date(e.checkinTime).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
     const groupDot = e.groupId ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:5px;background:${e.groupColor||'#888'};color:#fff;font-size:9px;font-weight:800;flex-shrink:0">${partyLetters.get(e.groupId) || '•'}</span>` : '';
     const groupLbl = e.groupLabel ? `<span class="text-[10px] font-body italic ml-0.5" style="color:${e.groupColor||'#888'}">${escHtml(e.groupLabel)}</span>` : '';
@@ -1122,18 +1278,21 @@ export function renderTurnsQueue() {
     // awaiting-aware status as the avatar bubble so an unpriced ticket is visually distinct from a
     // ready-to-pay "Done" one.
     const _kind = _es==='inservice' ? 'service' : _es==='awaiting' ? 'await' : _es==='complete' ? 'done' : 'wait';
-    return `<div class="turns-side-card turns-side-${_kind} px-3 py-2 cursor-grab transition-all select-none" data-entry-id="${e.id}" onclick="showGroupAssignModal('${e.id}')">
+    const hv = _turnsHoverMarkup({ hk: `s:${sec}:${e.id}`, party: e.groupId || null, link: splitTags.has(String(e.id)) ? String(e.id) : null, lane: null, entry: String(e.id) },
+      e.groupId ? (e.groupColor || '#e8a230') : splitTags.get(String(e.id)), sideSeen);
+    return `<div class="turns-side-card turns-side-${_kind} ${hv.cls}px-3 py-2 cursor-grab transition-all select-none" data-entry-id="${e.id}"${hv.attrs} onclick="showGroupAssignModal('${e.id}')">
       <div class="flex items-start gap-2 pointer-events-none">${avatar}
         <div class="min-w-0 flex-grow"><div class="flex items-center gap-1 flex-wrap leading-tight">${groupDot}<span class="font-headline font-semibold text-on-surface text-sm">${escHtml(e.name)}</span>${preferredTechBadgeHtml(e.phone, { fontSize: 10, iconOnly: true })}${groupLbl}<span class="text-[10px] font-body text-on-surface-variant ml-1">${timeStr} · <span data-checkin-ts="${entryStatusSince(e)}">${formatElapsed(entryStatusSince(e))}</span></span></div>${serviceContent}${cardNotePreview(e.phone, e.txnNote)}</div></div></div>`;
   }
   // One section = header (title + count pill) + its cards. The headers scroll away with the content (the whole
   // sidebar is ONE vertical scroller) and never carry data-entry-id, so the drag engine can only lift cards.
   const section = (key, title, pill, cards, empty) =>
-    `<section class="turns-sec turns-sec-${key}" data-sec="${key}"><div class="turns-sec-head"><span class="turns-sec-title">${title}</span><span class="turns-sec-pill">${pill}</span></div><div class="turns-sec-body">${cards.length ? cards.map(buildCard).join('') : `<div class="turns-sec-empty">${empty}</div>`}</div></section>`;
+    `<section class="turns-sec turns-sec-${key}" data-sec="${key}"><div class="turns-sec-head"><span class="turns-sec-title">${title}</span><span class="turns-sec-pill">${pill}</span></div><div class="turns-sec-body">${cards.length ? cards.map(e => buildCard(e, key)).join('') : `<div class="turns-sec-empty">${empty}</div>`}</div></section>`;
   const todayTag = turnsViewingHistory ? '<div class="turns-side-today"><span class="material-symbols-outlined" style="font-size:14px">today</span>Today</div>' : '';
   if (waitingList) waitingList.innerHTML = todayTag + section('waiting', 'Waiting', waiting.length + ' waiting', waiting, 'No one waiting');
   if (activeList) activeList.innerHTML = section('inservice', 'In Service', inservice.length + ' in service', inservice, 'No one in service')
     + section('done', 'Done &amp; Awaiting Price', complete.length + ' to pay', complete, 'No one to pay');
+  _turnsHoverFinish('side', sideSeen);
   renderTurnsBilledBar();
 }
 // "Services billed today" bar — hidden (empty, not just CSS-hidden) when Totals is off or on a past day.
@@ -1844,8 +2003,10 @@ export function turnsEdgeScrollDelta(y, top, bottom, band = 56, max = 16, x, lef
     dragMoved = false;
     lastPt = { x: rect.left + rect.width / 2, y: rect.top + 30 };
     if (!dragRaf) dragRaf = requestAnimationFrame(dragTick);
+    _turnsHoverDragStart();
   }
   function endDrag(e) {
+    _turnsHoverDragEnd();
     if (!isDragging) { pendingEntry = null; return; }
     isDragging = false; stopDragLoop();
     justDragged = true; setTimeout(() => { justDragged = false; }, 400);
@@ -1907,6 +2068,7 @@ export function turnsEdgeScrollDelta(y, top, bottom, band = 56, max = 16, x, lef
   });
   document.addEventListener('pointerup', function(e) { clearTimeout(longPressTimer); if (isDragging) endDrag(e); else pendingEntry = null; isDragging = false; longPressArmed = false; });
   document.addEventListener('pointercancel', function() {
+    _turnsHoverDragEnd();
     clearTimeout(longPressTimer); longPressArmed = false;
     isDragging = false; stopDragLoop(); if (dragClone) { dragClone.remove(); dragClone = null; }
     document.querySelectorAll('.turns-filled-slot, #turns-waiting-list [data-entry-id], #turns-active-list [data-entry-id]').forEach(c => { c.style.opacity=''; c.style.transform=''; });

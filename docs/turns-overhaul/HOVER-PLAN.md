@@ -20,8 +20,9 @@ Gemini's preview; a close-up screenshot verifies it here).
    also get a 2 px ring in the link colour (party cards already carry their party-colour outline).
    Matching SIDEBAR cards get the same ring (no fade, no zoom in the sidebar) — pointing at a Done card
    shows where the rest of the party is, for "pay together".
-3. It only appears when it shows something new: at least one OTHER matching card in a different lane
-   (from a board card) or on the board (from a sidebar card). Otherwise: lift only.
+3. It only appears when it shows something new (as built, §10): the board fades when a matching card sits
+   in ANOTHER lane (from a board card) or anywhere on the board (from a sidebar card); the sidebar rings when
+   it holds another matching card — from a board card, another CUSTOMER. Otherwise: lift only.
 4. It stays for as long as the mouse rests on the card (owner) and clears when the pointer leaves the card
    (including leaving the window) or a drag starts. A redraw (another device's change, the 1-minute tick)
    never clears, bobs or flickers it.
@@ -29,13 +30,16 @@ Gemini's preview; a close-up screenshot verifies it here).
 
 ## 2. Rules
 
+> Plan text (v3). Where it differs from the build — shadow on matching cards, the lane padding, the
+> reduced-motion override, the note cards — **§10 is authoritative**.
+
 - **One trigger rule everywhere: party first, else link.** (DEVIATION from Gemini G-216/G-217 "link first
   on the board": a split customer is one entry, so its cards are a subset of its party's; party-first shows
   the whole group, which is what the desk needs, and one rule for board + sidebar is easier to learn.)
 - Matching board cards: `scale 1.02` + raised shadow (G-221, kept by the owner); everything else on the
   board: opacity .4 (G-222). The hovered card also lifts 2 px.
-- Untouched (G-224): tech cells, counters, Assign/Skip tiles, skipped slots, the amber appointment note,
-  the Upcoming strip. Sidebar cards are NOT faded (DEVIATION: they get the ring when they match).
+- Untouched (G-224): tech cells, counters, Assign/Skip tiles, the Upcoming strip. (As built, §10: the
+  skipped-turn card and the amber appointment note in a lane DO fade with the other cards.) Sidebar cards are NOT faded (DEVIATION: they get the ring when they match).
 - One spotlight at a time, latest wins (G-225); never scrolls anything into view (G-227 — a match
   scrolled out of a lane is simply not visible; the fade still says "not this one" for the rest).
 - Hover only (G-226). Keyboard/screen-reader users get nothing new — a known, accepted exclusion (the
@@ -46,6 +50,9 @@ Gemini's preview; a close-up screenshot verifies it here).
 - `prefers-reduced-motion: reduce`: no movement/zoom; shadow/ring/fade apply without animation.
 
 ## 3. How (code)
+
+> Plan text (v3) with working names (`turns-spot` on the grid, `--spot-link`, `turnsSpotUseful`, the
+> `reduce` override, `padding-block` 5/8 px …). **§10 is authoritative** for names and mechanics.
 
 ### 3.1 Markup (`turns.js`)
 - Live board slot `.turns-filled-slot`: new attributes AFTER `data-slot` (the contract test keeps
@@ -116,7 +123,7 @@ Gemini's preview; a close-up screenshot verifies it here).
 `test/turns-cards.test.js` (sidebar hover pin), `docs/turns-overhaul/CHECKLIST.md` (§6 log, §4 row
 G-217–G-227 → done with deviations, Slice 5 bullet moved), `js/app/features/guide.js` (one Turns line),
 `CLAUDE.md` (Turns row mentions the hover), version trio + WHATS_NEW (v6.40). Screenshots →
-`docs/turns-overhaul/hover/`. NOT touched: `main.js`, Floor Plan (frozen), Queue, the drag engine's hit
+`docs/turns-overhaul/hover/`. NOT touched: `main.js` beyond WHATS_NEW, Floor Plan (frozen), Queue, the drag engine's hit
 testing/drop logic, shared classes. `DONE_SLICES` stays 1–4 (Slice 5's iPad pass is still pending).
 
 ## 5. Tests (TDD; per file: `node --test-force-exit --test test/turns-hover.test.js`)
@@ -178,3 +185,32 @@ next version.
 | Intent 120 ms too short (UX) | 180 ms in, 120 ms out, direct A→B swap (§2) |
 | Lane auto-scroll after a redraw can move another card under a still pointer (UX) | Existing behaviour; the lift follows the card's identity, so at worst the lifted card is not the one under the pointer until the mouse moves. Noted, not changed. |
 | Windows touch laptop at 1194 can't be emulated in the preview (completeness) | Covered by handler tests (`pointerType`); iPad-with-trackpad check added to the Slice 5 real-iPad pass |
+
+## 10. As built (v6.40)
+Differences from v3 above, decided while building (each verified in the preview):
+- **No extra shadow on matching, non-hovered cards** — a lane clips at its bottom edge (overflow-x ⇒ overflow-y), and a shadow there is cut off. Matching cards zoom 2 % and linked ones get the 2 px outline; the hovered card has the lift shadow.
+- **The ring is an `outline` (2 px, offset −1 px)**, the same style as the party outline, so it needs only 1 px outside the card.
+- **Lane room is top-only: `padding-top: 4px; margin-top: -4px`.** A bottom pair would have moved each lane's thin scrollbar down 6 px. Measured: nothing clipped (min. 0.2 px room at Large text).
+- **The sidebar keeps its lift on a past day** (it is today's live list); the spotlight is off on a past day.
+- **Reduced motion:** no movement and no zoom; the fades still animate (a fade is not motion). The movement lives in a `(prefers-reduced-motion: no-preference)` block — a `reduce` override lost on specificity (review round 1).
+- **A hovered card that vanishes in a redraw** (paid / moved / removed elsewhere) drops the hover and the spotlight at once; leftover `is-spot` marks are inert without the panel gate and gone by the next redraw.
+- **Names as built** (v3 §3 used working names): gates `turns-spot-board` / `turns-spot-side` / `turns-spot-link` on `#panel-turns` (not `turns-spot` on the grid); colour variable `--spot-c` = party OR link colour (not `--spot-link`); `turnsSpotUseful` → `turnsHoverFlags(...).useful`; the reset is `turnsHoverReset`; hover keys `b:<entry>:<assignment index>:<tech>` and `s:<section>:<entry>`. The body-level drag clone carries copied marks but sits outside the panel, so they do nothing.
+
+### Review round 1 (correctness / necessity / cosmetics) — what changed
+- **The pointer's landing spot decides.** Any `pointerover` that is not on a card ends the hover; `pointerout` only matters when the pointer leaves the window. Before, a card redrawn under a resting pointer (the 1-minute tick) could miss its `pointerout` and stay lifted with the board faded.
+- **Another group takes over only once the pointer rests on it** (180 ms); the old spotlight stays up meanwhile. Was: an immediate swap, which hopped through every group a sweep crossed. Within the same group it still follows at once; it never flashes back to full strength.
+- **The sidebar rings, from a board card, only for another customer.** A split customer's own Waiting card is not news, so it no longer turns the sidebar outline on (a party still rings all its members, the hovered one included).
+- **The card under the pointer is never faded** (it can sit outside the spotlit group for the 120 / 180 ms in between).
+- **The amber appointment note and the skipped-turn card fade with the other board cards** (they read as part of the group at full strength); 150 ms opacity ease to match. Empty Assign / Skip tiles stay.
+- **A lifted sidebar card keeps the strip it rose from** (`::after`, 3 px = 2 px lift + 1 px border): a sidebar card is its own pointer target, so a pointer resting at its bottom edge flickered it up and down. Verified by hit test: the original bottom row hits the card, half a pixel lower hits the list.
+- Sidebar party colour fallback = the board's party-outline amber (`#e8a230`).
+
+### Final senior review (round 2) — "ship after fixes", no blockers; what changed
+- **A finger or pen touching the screen drops a hover the mouse left** (document `pointerdown`, `turnsHoverPointerDown`): on an iPad with a trackpad, or a touch laptop, the board could otherwise stay faded under a hidden cursor while the user taps with a finger. A mouse click still never clears it (owner). The copy now says "tapping with a finger works as before" (the desk iPad may have a trackpad — real-iPad pass, Slice 5).
+- One DOM walk per pointer move (a move within the spotlit group used to repaint twice).
+- Tests for: A → other group → back to A before it shows; sliding within a group does not restart the wait; a spotlight due after the panel was switched away never shows; a pointerout onto another element changes nothing by itself; the hover selector names the three hosts that exist in `index.html`.
+- Screenshots: `1440-link-spotlight.jpg` re-shot after round 1 (Emily's own sidebar card no longer rings); `1440-party-spotlight-notes-fade.jpg` shows the note cards faded. The others predate round 1 but show nothing it changed (fixture A has no appointments; the party ring includes the hovered member, as before).
+
+### Open — owner's call
+- **A match scrolled out of view still fades the board** (G-227: never scroll into view). With more lanes than fit on screen, a party member below the fold makes the board fade with nothing else lit. Options: (a) leave it; (b) fade only when a match is actually visible (measure on each hover change). Not built — see the v6.40 report.
+- **Empty "+ Assign / Skip" tiles stay at full strength** during a board spotlight (G-224), so on a busy board they become the brightest things after the group. Option: fade them a little (~.6).

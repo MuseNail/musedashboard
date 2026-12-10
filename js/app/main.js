@@ -150,6 +150,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.40', items: [
+    { icon: 'mouse', t: 'Point at a Turns card to find its group', d: 'On the desk computer (with a mouse), a Turns card lifts a little when you point at it. Keep the mouse on a card with a party letter (A, B…) or a 1/2 chip: the rest of that group stands out and the other cards on the board fade. This works from the list on the right too. Move the mouse away and the board goes back to normal. Tapping with a finger works as before.' },
+  ] },
   { v: 'v6.39', items: [
     { icon: 'sync', t: 'The top bar stays still when you save', d: 'Saving a change — like a Card info switch in Display — briefly turned the “Live” sign into “Syncing · 1”, which nudged the whole top bar sideways for a moment. An everyday save now leaves the bar alone; “Syncing” appears only if a save is still going after about a second. Offline and save problems still show straight away.' },
   ] },
