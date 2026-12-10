@@ -1,13 +1,13 @@
 // ── Turns: rotation grid, drag-drop, tech status, turn classification ───────
 import { getState } from '../store.js';
 import { dispatch } from '../sync.js';
-import { showToast, todayStr, byName, localDateStr, formatElapsed, partyLetterMap, statusTimeHtml, escHtml, dateBtnLabel, money } from '../utils.js';
+import { showToast, todayStr, byName, localDateStr, formatElapsed, partyLetterMap, statusTimeHtml, escHtml, escAttrJs, dateBtnLabel, money } from '../utils.js';
 import { GROUP_COLORS } from '../config.js';
 import { canDo, getActiveUser } from '../session.js';
 import { getAssignmentStatus, isPaidStatus, entryStatusSince, applyAssignmentStatus, serviceLineStyle, effectiveServiceStatus, effectiveEntryStatus, isTechPriced } from './status.js';
 import { renderQueue, showGroupAssignModal, blockIfTicketOpenElsewhere } from './queue.js';
 import { serviceTimeInfo } from './servicetime.js';
-import { getBubblePrefs } from './bubble-prefs.js';
+import { getBubblePrefs, toggleBubblePref } from './bubble-prefs.js';
 import { cardNotePreview, preferredTechIdFor, preferredTechBadgeHtml } from './square-customers.js';
 import { normalizeNotesList, NOTE_MAX } from '../staff-notes-util.js';
 import { reportError } from '../reporter.js';
@@ -586,58 +586,35 @@ export function turnsColorKeyHtml() {
 // one broken region must not blank the rest of the board or abort the caller's own work.
 function _renderRegion(name, fn) { try { fn(); } catch (err) { console.error('[turns] ' + name + ' failed', err); reportError('turns:' + name, err); } }
 export function renderTurns() {
-  _renderRegion('prefs', () => { _applyTurnsTextSize(); _applyTurnsTotals(); _applyTurnsHideOffBtn(); _applyTurnsTechColW(); });
+  _renderRegion('prefs', () => { _applyTurnsTextSize(); _applyTurnsTotals(); _applyTurnsTechColW(); _paintTurnsDisplay(); });
   _renderRegion('grid', renderTurnsTechGrid);
   _renderRegion('sidebar', renderTurnsQueue);
   _renderRegion('strip', () => { applyTurnsApptStripVisibility(); startTurnsApptRefresh(); });
 }
 
-// ── Per-device "$ billed" totals show/hide (Turns toolbar) ────────────────────
+// ── Per-device "$ billed" totals show/hide (Display pop-up) ───────────────────
 // Device-local (like the text size) — hide each tech's billed dollar total on a
 // shared screen so staff don't compare earnings. Applied as a panel class; the
 // CSS hides .turns-billed. Turn counts stay visible.
 let _turnsTotalsShow = localStorage.getItem('muse_turns_totals') !== '0';
 function _applyTurnsTotals() {
   document.getElementById('panel-turns')?.classList.toggle('turns-hide-totals', !_turnsTotalsShow);
-  const btn = document.getElementById('turns-totals-toggle');
-  if (btn) {
-    btn.classList.toggle('bg-primary', _turnsTotalsShow);
-    btn.classList.toggle('text-on-primary', _turnsTotalsShow);
-    btn.classList.toggle('border-primary', _turnsTotalsShow);
-    btn.classList.toggle('text-on-surface-variant', !_turnsTotalsShow);
-    btn.classList.toggle('border-surface-container-high', !_turnsTotalsShow);
-    btn.title = _turnsTotalsShow ? 'Tech billed totals shown — tap to hide' : 'Tech billed totals hidden — tap to show';
-  }
-  const ic = document.getElementById('turns-totals-icon');
-  if (ic) ic.textContent = _turnsTotalsShow ? 'visibility' : 'visibility_off';
 }
 export function toggleTurnsTotals() {
   _turnsTotalsShow = !_turnsTotalsShow;
   localStorage.setItem('muse_turns_totals', _turnsTotalsShow ? '1' : '0');
   _applyTurnsTotals();
   renderTurnsBilledBar();
-  showToast(_turnsTotalsShow ? 'Tech totals shown (this device) ✓' : 'Tech totals hidden (this device) ✓');
+  _paintTurnsDisplay();
 }
 
 // NL5: hide/show clocked-out ("Off") technicians on the board (per device, like Totals/Appointments).
 let _turnsHideOff = localStorage.getItem('muse_turns_hide_off') === '1';
-function _applyTurnsHideOffBtn() {
-  const btn = document.getElementById('turns-hideoff-toggle');
-  if (!btn) return;
-  // Icon stays the static people glyph (distinct from the Totals eye); the highlight + title show state.
-  btn.classList.toggle('bg-primary', _turnsHideOff);
-  btn.classList.toggle('text-on-primary', _turnsHideOff);
-  btn.classList.toggle('border-primary', _turnsHideOff);
-  btn.classList.toggle('text-on-surface-variant', !_turnsHideOff);
-  btn.classList.toggle('border-surface-container-high', !_turnsHideOff);
-  btn.title = _turnsHideOff ? 'Off technicians hidden — tap to show' : 'Off technicians shown — tap to hide';
-}
 export function toggleTurnsHideOff() {
   _turnsHideOff = !_turnsHideOff;
   localStorage.setItem('muse_turns_hide_off', _turnsHideOff ? '1' : '0');
-  _applyTurnsHideOffBtn();
   renderTurnsTechGrid();
-  showToast(_turnsHideOff ? 'Off techs hidden (this device) ✓' : 'Off techs shown (this device) ✓');
+  _paintTurnsDisplay();
 }
 
 // ── Per-device resizable technician column (desktop) ──────────────────────────
@@ -692,137 +669,220 @@ export function turnsSeamResult(startW, moved) {
 // ── Per-device Turns text size (C8) ───────────────
 // Device-local (like muse_cal_hours) — the front-desk monitor can run Large while the
 // iPad stays Standard. Applied as a panel class; the size overrides live in styles.css.
+// Chosen in Display (Standard | Large). A smaller "Compact" size is a separate, later step.
 const turnsLarge = () => localStorage.getItem('muse_turns_large') === '1';
 function _applyTurnsTextSize() { document.getElementById('panel-turns')?.classList.toggle('turns-large', turnsLarge()); }
 export function setTurnsLarge(on) {
   localStorage.setItem('muse_turns_large', on ? '1' : '0');
-  _applyTurnsTextSize(); renderTurnsDisplaySettings();
-  showToast(on ? 'Turns board: large text (this device) ✓' : 'Turns board: standard text (this device) ✓');
-}
-export function renderTurnsDisplaySettings() {
-  const host = document.getElementById('turns-display-buttons');
-  const on  = 'flex-1 px-4 py-3 rounded-xl border font-body font-bold text-sm bg-primary text-on-primary border-primary';
-  const off = 'flex-1 px-4 py-3 rounded-xl border font-body font-semibold text-sm bg-surface-container-lowest text-on-surface border-surface-container-high hover:bg-surface-container';
-  if (host) host.innerHTML = `
-    <button onclick="setTurnsLarge(false)" class="${turnsLarge() ? off : on}">Standard</button>
-    <button onclick="setTurnsLarge(true)" class="${turnsLarge() ? on : off}">Large<span class="block text-[10px] font-normal opacity-80">easier to read from a distance</span></button>`;
-  renderTurnsSepSettings();
-}
-
-// ── Per-device Turns row separator (divider vs recessed lane) ──────────────────
-// Device-local (like the text size) — how the tech box is set apart from the turn
-// bubbles so they don't read as one merged block. 'divider' = a thin rule; 'lane' =
-// the bubbles sit in a tinted recessed track. Applied in renderTurnsTechGrid.
-const turnsSep = () => localStorage.getItem('muse_turns_sep') === 'lane' ? 'lane' : 'divider';
-export function setTurnsSep(mode) {
-  localStorage.setItem('muse_turns_sep', mode === 'lane' ? 'lane' : 'divider');
-  if (!turnsViewingHistory) renderTurnsTechGrid();
-  renderTurnsSepSettings();
-  showToast(mode === 'lane' ? 'Turns board: recessed lane (this device) ✓' : 'Turns board: divider line (this device) ✓');
-}
-function renderTurnsSepSettings() {
-  const host = document.getElementById('turns-sep-buttons'); if (!host) return;
-  const on  = 'flex-1 px-4 py-3 rounded-xl border font-body font-bold text-sm bg-primary text-on-primary border-primary';
-  const off = 'flex-1 px-4 py-3 rounded-xl border font-body font-semibold text-sm bg-surface-container-lowest text-on-surface border-surface-container-high hover:bg-surface-container';
-  const sep = turnsSep();
-  host.innerHTML = `
-    <button onclick="setTurnsSep('divider')" class="${sep === 'divider' ? on : off}">Divider line<span class="block text-[10px] font-normal opacity-80">a thin rule between</span></button>
-    <button onclick="setTurnsSep('lane')" class="${sep === 'lane' ? on : off}">Recessed lane<span class="block text-[10px] font-normal opacity-80">bubbles in a tinted track</span></button>`;
+  _applyTurnsTextSize(); _paintTurnsDisplay();
 }
 
 // ── Upcoming appointments on the Turns sheet ──────────────────────────────────
-// Strip = the "Next up" row (toggled by the Appointments button, device-local).
+// Strip = the "Upcoming" row (switched in Display, device-local).
 // In-grid note = an always-on amber card in a tech's next-turn slot when their next
 // upcoming appt is ≤30 min away. Data comes from window.apptsForTurns() (calendar.js),
 // which already filters to upcoming-only (not passed / no-show / checked-in).
 let _turnsApptTimer = null;
 let _turnsApptShow = localStorage.getItem('muse_turns_appts_show') === '1';
-const _tEsc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 function turnsUpcomingAppts() { try { return window.apptsForTurns?.() || []; } catch { return []; } }
 
 export function toggleTurnsApptStrip() {
   _turnsApptShow = !_turnsApptShow;
   localStorage.setItem('muse_turns_appts_show', _turnsApptShow ? '1' : '0');
   applyTurnsApptStripVisibility();
+  _paintTurnsDisplay();
 }
 function applyTurnsApptStripVisibility() {
-  const strip = document.getElementById('turns-appts-strip'), btn = document.getElementById('turns-appts-toggle');
+  const strip = document.getElementById('turns-appts-strip');
   const hide = !_turnsApptShow || !!turnsViewingHistory;
   if (strip) strip.classList.toggle('hidden', hide);
-  if (btn) {
-    btn.classList.toggle('bg-primary', _turnsApptShow);
-    btn.classList.toggle('text-on-primary', _turnsApptShow);
-    btn.classList.toggle('border-primary', _turnsApptShow);
-    btn.classList.toggle('text-on-surface-variant', !_turnsApptShow);
-    btn.classList.toggle('border-surface-container-high', !_turnsApptShow);
-  }
   if (!hide) renderTurnsApptStrip();
   // No height bookkeeping here: #panel-turns is a flex column (styles.css), so the board row below
   // absorbs the strip's height on its own and only the grid / side lists scroll.
 }
 
 
-// ── Turns toolbar "⋯ More" overflow (iPad ≤1194px) ────────────────────────────
-// On tablet the secondary toolbar controls collapse into one menu that reuses the
-// existing toggle/export handlers. It mirrors live state by reading the module vars
-// DIRECTLY — the three localStorage flags have different default rules, so a uniform
-// re-parse would mis-show Totals as hidden on a fresh device.
-export function renderTurnsMoreMenu() {
-  // "Shown" reads emphasized (teal, semibold), "Hidden" stays muted — the state must be glanceable
-  // since the on-bar button highlight is hidden on tablet. Off-techs are "Shown" when NOT hiding.
-  const set = (id, on) => {
-    const el = document.getElementById(id); if (!el) return;
-    el.textContent = on ? 'Shown' : 'Hidden';
-    el.style.color = on ? 'var(--primary)' : '';
-    el.style.fontWeight = on ? '600' : '';
-  };
-  set('tmore-appts-state',  _turnsApptShow);
-  set('tmore-totals-state', _turnsTotalsShow);
-  set('tmore-off-state',    !_turnsHideOff);
+// ── Toolbar pop-ups: Display ▾ and ⋯ (Slice 4) ────────────────────────────────
+// Display gathers the board's view settings: what the customer cards show (saved to the signed-in user and
+// synced, bubble-prefs.js) and — this device only — tech $ totals, Off techs, the Upcoming strip and the text
+// size. ⋯ holds the day exports. Both pop-ups are body-level dialogs, created `hidden`, and listed in main.js
+// MODAL_CLOSERS so Esc and a tab change close them; an outside tap closes them; opening one closes the other.
+// The switches carry their state in aria-checked / aria-pressed (CSS draws from those), so an open pop-up is
+// updated IN PLACE — never re-rendered — or a remote change landing mid-tap would swap the switch out from
+// under the finger and drop keyboard focus.
+
+// Off techs the Display filter is hiding: Off, and holding no live guest (a tech with a customer always shows).
+function _turnsOffHidden(id, off) {
+  return _turnsHideOff && off.includes(id) && !techHasPendingAssignment(id) && getActiveTechEntries(id).length === 0;
 }
-export function toggleTurnsMoreMenu() {
-  const m = document.getElementById('turns-more-menu');
-  if (!m) return;
-  if (m.classList.toggle('open')) renderTurnsMoreMenu();   // re-click closes; opening re-mirrors state
+function _turnsHiddenOffCount() {
+  if (!_turnsHideOff || turnsViewingHistory) return 0;
+  const off = cfg().turns_off || [];
+  return getActiveTurnsOrder().filter(id => _turnsOffHidden(id, off)).length;
 }
-export function closeTurnsMoreMenu() {
-  document.getElementById('turns-more-menu')?.classList.remove('open');
+// The number on the Display button: how many settings are hiding something RIGHT NOW. "Hide Off techs"
+// counts only while it actually hides someone (today, with a tech Off). On a past day the cards never show
+// service time and the (today) sidebar has none, so "Service time" off hides nothing there.
+export function turnsDisplayHiddenCount({ totalsShow, offHidden, bubble, past = false } = {}) {
+  const b = bubble || {};
+  return (totalsShow === false ? 1 : 0) + (offHidden > 0 ? 1 : 0) + ((b.hideTime && !past) || b.hideTech || b.hideSvc ? 1 : 0);
 }
-// Dismiss on an outside tap — same shape as the account menu (auth.js): ONE module-level
-// listener, no stopPropagation, so taps on the menu's own rows (inside #turns-more-wrap)
-// keep it open (toggle rows re-mirror; export rows close explicitly).
-document.addEventListener('click', (e) => {
-  const m = document.getElementById('turns-more-menu');
-  if (!m || !m.classList.contains('open')) return;
-  if (e.target.closest?.('#turns-more-wrap')) return;
-  m.classList.remove('open');
-});
+function _turnsDisplayState() {
+  return { totalsShow: _turnsTotalsShow, hideOff: _turnsHideOff, offHidden: _turnsHiddenOffCount(), apptShow: _turnsApptShow,
+    large: turnsLarge(), past: !!turnsViewingHistory, bubble: getBubblePrefs() };
+}
+const _tdpOn = s => { const b = s.bubble || {};
+  return { time: !b.hideTime, tech: !b.hideTech, svc: !b.hideSvc, totals: !!s.totalsShow, off: !!s.hideOff, appts: !!s.apptShow }; };
+const _tdpRow = (key, label, on, { help = '', past = false } = {}) =>
+  `<button type="button" class="switch tdp-row${past ? ' tdp-dim' : ''}" role="switch" data-pref="${key}" aria-checked="${on ? 'true' : 'false'}" onclick="toggleTurnsDisplayPref('${key}')"><span class="tdp-label">${label}${help ? `<small>${help}</small>` : ''}${past ? '<small>Not used on past days</small>' : ''}</span><span class="switch-track" aria-hidden="true"></span></button>`;
+export function turnsDisplayPopHtml(s) {
+  const on = _tdpOn(s);
+  return `<p class="turns-pop-head">Board display</p>
+    <p class="tdp-group tdp-group-first">Just you · on every device</p>
+    <p class="tdp-sub">Show on cards</p>
+    ${_tdpRow('time', 'Service time', on.time, { past: s.past })}${_tdpRow('tech', 'Technician', on.tech)}${_tdpRow('svc', 'Service', on.svc)}
+    <p class="tdp-group">This device · for everyone</p>
+    ${_tdpRow('totals', 'Tech $ totals', on.totals)}
+    ${_tdpRow('off', 'Hide Off techs', on.off, { help: 'A tech with a waiting or in-service guest still shows', past: s.past })}
+    ${_tdpRow('appts', 'Upcoming appointments', on.appts, { past: s.past })}
+    <p class="tdp-sub">Text size</p>
+    <div class="tdp-seg" role="group" aria-label="Text size"><button type="button" data-size="std" aria-pressed="${s.large ? 'false' : 'true'}" onclick="setTurnsLarge(false)">Standard</button><button type="button" data-size="large" aria-pressed="${s.large ? 'true' : 'false'}" onclick="setTurnsLarge(true)">Large</button></div>`;
+}
+export function toggleTurnsDisplayPref(key) {
+  if (key === 'time' || key === 'tech' || key === 'svc') toggleBubblePref(key);   // synced per user; the board re-renders from the store
+  else if (key === 'totals') toggleTurnsTotals();
+  else if (key === 'off') toggleTurnsHideOff();
+  else if (key === 'appts') toggleTurnsApptStrip();
+  _paintTurnsDisplay();
+}
+// The count on the Display button, its accessible name, both buttons' open state, and — while the pop-up is
+// open — its switches. Runs on every board render, so a card-info change synced from another device shows too.
+function _paintTurnsDisplay() {
+  const s = _turnsDisplayState();
+  const n = turnsDisplayHiddenCount(s);
+  const c = document.getElementById('turns-display-count');
+  if (c) { c.textContent = String(n); c.classList.toggle('hidden', n === 0); }
+  const btn = document.getElementById('turns-display-btn');
+  if (btn) {
+    btn.setAttribute('aria-label', n ? `Display, ${n} setting${n === 1 ? '' : 's'} hiding information` : 'Display');
+    btn.setAttribute('aria-expanded', _turnsPopOpen('turns-display-pop') ? 'true' : 'false');
+  }
+  document.getElementById('turns-export-btn')?.setAttribute('aria-expanded', _turnsPopOpen('turns-export-pop') ? 'true' : 'false');
+  const rows = document.getElementById('turns-display-rows');
+  if (!rows || !_turnsPopOpen('turns-display-pop')) return;
+  const on = _tdpOn(s);
+  rows.querySelectorAll?.('[data-pref]').forEach(el => el.setAttribute('aria-checked', on[el.dataset.pref] ? 'true' : 'false'));
+  rows.querySelectorAll?.('[data-size]').forEach(el => el.setAttribute('aria-pressed', (el.dataset.size === 'large') === s.large ? 'true' : 'false'));
+}
+
+export function turnsExportPopHtml() {
+  return `<p class="turns-pop-head">Export this day</p>
+    <button type="button" class="tep-item" onclick="turnsExportPick('csv')"><span class="material-symbols-outlined" aria-hidden="true">table_view</span>Export CSV</button>
+    <button type="button" class="tep-item" onclick="turnsExportPick('pdf')"><span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>Export PDF</button>`;
+}
+export function turnsExportPick(kind) {
+  closeTurnsExport();
+  if (kind === 'pdf') exportTurnsPDF(); else exportTurnsCSV();
+}
+
+const _turnsPopOpen = id => { const el = document.getElementById(id); return !!el && !el.classList.contains('hidden'); };
+function _turnsPopEl({ id, cardId, cardClass, label }) {
+  let el = document.getElementById(id);
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = id; el.className = 'turns-pop hidden';
+  el.innerHTML = `<div class="turns-pop-backdrop" data-pop-backdrop></div><div id="${cardId}" class="turns-pop-card glass-modal ${cardClass}" role="dialog" aria-label="${label}"></div>`;
+  el.querySelector('[data-pop-backdrop]').addEventListener('click', closeTurnsPopups);
+  document.body.appendChild(el);
+  return el;
+}
+// Right-aligned under its button, clamped to the window; scrolls inside when the window is short.
+function _placeTurnsPop(el, btn) {
+  const card = el.querySelector('.turns-pop-card');
+  const b = btn?.getBoundingClientRect?.();
+  const top = b ? Math.round(b.bottom + 6) : 64;
+  card.style.top = top + 'px';
+  card.style.maxHeight = Math.max(160, window.innerHeight - top - 12) + 'px';
+  const w = card.offsetWidth || 300;
+  const right = b ? b.right : window.innerWidth - 16;
+  card.style.left = Math.round(Math.max(8, Math.min(right - w, window.innerWidth - w - 8))) + 'px';
+}
+function _openTurnsPop(btn, pop, bodyHtml) {
+  // Focus follows the keyboard only: a tap or click leaves it alone, so no focus ring is left on the iPad.
+  let fromKeyboard = false; try { fromKeyboard = !!btn?.matches?.(':focus-visible'); } catch {}
+  const wasOpen = _turnsPopOpen(pop.id);
+  closeTurnsPopups();
+  if (wasOpen) return;
+  const el = _turnsPopEl(pop);
+  const card = document.getElementById(pop.cardId);
+  card.innerHTML = bodyHtml;
+  el.classList.remove('hidden');
+  _placeTurnsPop(el, btn);
+  btn?.setAttribute?.('aria-expanded', 'true');
+  if (fromKeyboard) card.querySelector('button')?.focus?.({ preventScroll: true });   // keyboard users land inside the pop-up
+}
+export function toggleTurnsDisplay(btn) {
+  _openTurnsPop(btn, { id: 'turns-display-pop', cardId: 'turns-display-rows', cardClass: 'tdp-card', label: 'Board display' }, turnsDisplayPopHtml(_turnsDisplayState()));
+}
+export function toggleTurnsExport(btn) {
+  _openTurnsPop(btn, { id: 'turns-export-pop', cardId: 'turns-export-menu', cardClass: 'tep-card', label: 'Export this day' }, turnsExportPopHtml());
+}
+function _closeTurnsPop(id, btnId) {
+  const el = document.getElementById(id);
+  const hadFocus = !!el && !el.classList.contains('hidden') && !!el.contains?.(document.activeElement);
+  if (el) { el.classList.add('hidden'); el.style.display = ''; }
+  const btn = document.getElementById(btnId);
+  btn?.setAttribute('aria-expanded', 'false');
+  if (hadFocus) btn?.focus?.({ preventScroll: true });   // Esc / a pick hands focus back to the button that opened it
+}
+export function closeTurnsDisplay() { _closeTurnsPop('turns-display-pop', 'turns-display-btn'); }
+export function closeTurnsExport() { _closeTurnsPop('turns-export-pop', 'turns-export-btn'); }
+export function closeTurnsPopups() { closeTurnsDisplay(); closeTurnsExport(); }
+// A rotation or window resize would leave the card hanging off its (moved) button — close instead.
+window.addEventListener?.('resize', () => { if (_turnsPopOpen('turns-display-pop') || _turnsPopOpen('turns-export-pop')) closeTurnsPopups(); });
+
+// ── Upcoming strip chips ──────────────────────────────────────────────────────
+// One line per booking: time · guest · tech(s) and a tag — Late · Nm (red), Soon · Nm within 30 minutes
+// (indigo, Muse's threshold), otherwise the first service (+N more). apptsForTurns gives the service
+// LABELS joined with ", " (there is no abbreviation in that data). `text` + `more` render apart so a long
+// service name is cut with an ellipsis while the "+N" stays readable; `label` is the whole tag in words.
+export function turnsStripTag(a, now = Date.now()) {
+  const mins = Math.round((a.startMs - now) / 60000);
+  const word = text => ({ text, more: '', label: text });
+  if (mins < 0) return { kind: 'late', ...word(`Late · ${-mins}m`) };
+  if (mins === 0) return { kind: 'soon', ...word('Due now') };
+  if (mins <= 30) return { kind: 'soon', ...word(`Soon · ${mins}m`) };
+  const svcs = String(a.svc || '').split(', ').filter(Boolean);
+  if (!svcs.length) return { kind: 'svc', ...word('Appointment') };
+  const more = svcs.length > 1 ? `+${svcs.length - 1}` : '';
+  return { kind: 'svc', text: svcs[0], more, label: svcs[0] + (more ? ' ' + more : '') };
+}
 
 export function renderTurnsApptStrip() {
   const host = document.getElementById('turns-appts-cards'); if (!host) return;
-  const sub = document.getElementById('turns-appts-sub');
-  // Collapse the per-tech entries back to one card per booking for the strip.
+  // apptsForTurns gives one entry per technician on a booking — collapse them back to one chip per booking.
   const seen = new Map();
-  turnsUpcomingAppts().forEach(a => { const k = a.startMs + '|' + a.name; if (!seen.has(k)) seen.set(k, { startMs: a.startMs, name: a.name, svc: a.svc, techs: new Set(), apptId: a.apptId, notes: a.notes }); if (a.techName) seen.get(k).techs.add(a.techName); });
+  turnsUpcomingAppts().forEach(a => {
+    const k = a.apptId || (a.startMs + '|' + a.name);
+    if (!seen.has(k)) seen.set(k, { startMs: a.startMs, name: a.name, svc: a.svc, techs: new Set(), apptId: a.apptId, notes: a.notes });
+    if (a.techStaffId && a.techName) seen.get(k).techs.add(a.techName);   // the calendar's "Unassigned" placeholder is not a tech
+  });
   const cards = [...seen.values()];
-  if (sub) sub.textContent = cards.length ? `· ${cards.length} upcoming` : '· nothing upcoming';
-  if (!cards.length) { host.innerHTML = `<div class="text-xs text-on-surface-variant py-3 px-1 opacity-70">No upcoming appointments today.</div>`; return; }
+  const count = document.getElementById('turns-appts-count');
+  if (count) { count.textContent = cards.length ? String(cards.length) : ''; count.hidden = !cards.length; }
   const now = Date.now();
-  const _tJs = s => String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, ' ').replace(/\r/g, '');
-  // Compact bubble matching a turn-grid slot: w-[150px], rounded-xl, soft fill
-  // (lavender = appointment, amber = ≤30 min). Two lines so the strip stays short.
-  host.innerHTML = cards.map(a => {
+  const html = !cards.length ? '<div class="turns-strip-empty">No upcoming appointments today.</div>' : cards.map(a => {
     const time = new Date(a.startMs).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
-    const mins = Math.round((a.startMs - now)/60000), late = mins < 0, soon = !late && mins <= 30;
-    const techLbl = [...a.techs].join(', ') || 'Unassigned';
-    const bg = late ? '#ffd9d9' : soon ? '#ffe0b2' : '#ede7f6', fg = late ? '#7a1a1a' : soon ? '#6d3200' : '#42306b';
-    const badge = late ? `<span class="text-[9px] font-bold flex-shrink-0" style="color:#b91c1c">${-mins}m late</span>`
-               : soon ? `<span class="text-[9px] font-bold flex-shrink-0" style="color:#9a4a00">${mins}m</span>` : '';
-    return `<div class="flex-shrink-0 w-[150px] px-0.5"><div onclick="calEventClick(event,'${_tJs(a.apptId)}')" class="w-full rounded-xl px-2 py-1 text-left text-xs font-body cursor-pointer active:scale-95 transition-transform" style="background:${bg};color:${fg}">
-      <div class="flex items-center gap-1"><span class="font-bold text-[11px] flex-shrink-0">${time}</span><span class="font-semibold text-[11px] truncate" style="flex:1;min-width:0">${_tEsc(a.name)}</span>${badge}</div>
-      <div class="text-[10px] leading-tight truncate" style="opacity:.8">${_tEsc(a.svc)} · ${_tEsc(techLbl)}</div>
-    </div></div>`;
+    const tag = turnsStripTag(a, now);
+    const techLbl = [...a.techs].join(', ') || 'No tech';
+    const icon = tag.kind === 'svc' ? '' : '<span class="material-symbols-outlined" aria-hidden="true">schedule</span>';
+    return `<button type="button" class="turns-strip-chip" title="${escHtml(`${time} · ${a.name} · ${techLbl} · ${tag.label}`)}" onclick="calEventClick(event,'${escAttrJs(a.apptId)}')"><span class="turns-strip-main"><span class="turns-strip-time">${escHtml(time)}</span><span class="turns-strip-name">${escHtml(a.name)}</span><span class="turns-strip-tech">· ${escHtml(techLbl)}</span></span><span class="turns-strip-tag ${tag.kind}">${icon}<span class="turns-strip-tag-txt">${escHtml(tag.text)}</span>${tag.more ? `<span class="turns-strip-tag-more">${tag.more}</span>` : ''}</span></button>`;
   }).join('');
+  if (host.innerHTML === html) return;
+  // Rebuilt on every store change and every minute: keep the sideways scroll where staff left it.
+  const x = host.scrollLeft;
+  host.innerHTML = html;
+  host.scrollLeft = x;
 }
 export function turnsDueNoteCard(a, mins, slotH) {
   const time = new Date(a.startMs).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
@@ -830,8 +890,8 @@ export function turnsDueNoteCard(a, mins, slotH) {
   const label = late ? 'Late appt' : 'Next appt', when = late ? `${-mins}m late` : `in ${mins}m`;
   return `<div class="flex-shrink-0 w-[150px] px-1"><div class="turns-appt-card${late ? ' is-late' : ''} w-full rounded-xl px-2 py-1.5 text-left text-xs font-body" style="min-height:${slotH || 66}px">
     <div class="flex items-center justify-between gap-0.5" style="margin-bottom:2px"><div class="flex items-center gap-1 min-w-0"><span class="turns-appt-card-sub material-symbols-outlined" style="font-size:13px">notifications_active</span><span class="turns-appt-card-sub text-[9px] font-bold uppercase tracking-wide">${label}</span></div><span class="turns-appt-card-sub font-bold text-[11px]">${when}</span></div>
-    <div class="font-semibold text-[11px] truncate">${_tEsc(time)} · ${_tEsc(a.name)}</div>
-    <div class="turns-appt-card-sub text-[10px] leading-tight truncate">${_tEsc(a.svc)}</div>
+    <div class="font-semibold text-[11px] truncate">${escHtml(time)} · ${escHtml(a.name)}</div>
+    <div class="turns-appt-card-sub text-[10px] leading-tight truncate">${escHtml(a.svc)}</div>
   </div></div>`;
 }
 function startTurnsApptRefresh() {
@@ -844,6 +904,18 @@ function startTurnsApptRefresh() {
   }, 60000);
 }
 
+// "N Off techs hidden · Show" under the board while the Display filter hides someone (a filter that removes
+// rows must never be silent).
+export function turnsHiddenOffNoteHtml(n) {
+  if (!(n > 0)) return '';
+  return `<div class="turns-hidden-off"><span class="material-symbols-outlined" aria-hidden="true">visibility_off</span><span>${n} Off tech${n === 1 ? '' : 's'} hidden</span><button type="button" class="turns-hidden-off-btn" aria-label="Show Off techs" onclick="toggleTurnsHideOff()">Show</button></div>`;
+}
+// Queue count on the floor switcher: guests waiting or in service — exactly the Turns sidebar's two lists.
+export function turnsQueueBadgeCount(queue) {
+  const { waiting, inservice } = turnsSidebarMembers(queue);
+  return new Set([...waiting, ...inservice].map(e => e.id)).size;
+}
+
 export function renderTurnsTechGrid() {
   const grid = document.getElementById('turns-tech-grid');
   if (!grid) return;
@@ -854,10 +926,8 @@ export function renderTurnsTechGrid() {
 
   // NL5: optionally hide clocked-out ("Off") techs from the board (per device) — but NEVER hide one who
   // still holds a live guest (a waiting or in-service customer), or that customer vanishes from the board.
-  const order = getActiveTurnsOrder().filter(id => {
-    if (!(_turnsHideOff && (cfg().turns_off || []).includes(id))) return true;
-    return techHasPendingAssignment(id) || getActiveTechEntries(id).length > 0;
-  });
+  const _off = cfg().turns_off || [];
+  const order = getActiveTurnsOrder().filter(id => !_turnsOffHidden(id, _off));
   const partyLetters = partyLetterMap(q());   // same party letter as the queue/side cards
   // A single customer can show up as several cards in the grid — multiple services, whether
   // with the SAME tech or split across techs. Tag every one of that customer's slots with a
@@ -868,12 +938,12 @@ export function renderTurnsTechGrid() {
     const assigned = (e.assignments || []).filter(a => a.techId).length;
     if (assigned >= 2) { splitTags.set(String(e.id), GROUP_COLORS[_splitN % GROUP_COLORS.length]); _splitN++; }
   });
-  const sep = turnsSep();
+  const hiddenOffN = _turnsHideOff ? getActiveTurnsOrder().length - order.length : 0;   // Off techs the Display filter is hiding
   let activeCount = 0;
   if (order.length === 0) {
     const allHiddenByOff = _turnsHideOff && getActiveTurnsOrder().length > 0;   // techs exist but the Off filter hid them all
     grid.innerHTML = allHiddenByOff
-      ? '<div class="text-sm font-body text-on-surface-variant py-8 text-center opacity-60"><span class="material-symbols-outlined text-4xl block mb-2">group</span>All technicians are Off right now.<br>Tap <strong>Off techs</strong> to show them.</div>'
+      ? '<div class="text-sm font-body text-on-surface-variant py-8 text-center"><span class="material-symbols-outlined text-4xl block mb-2 opacity-60">group</span><span>All technicians are Off right now, and Display is set to hide Off techs.</span><br><button type="button" class="turns-hidden-off-btn mt-3" onclick="toggleTurnsHideOff()">Show Off techs</button></div>'
       : '<div class="text-sm font-body text-on-surface-variant py-8 text-center opacity-60"><span class="material-symbols-outlined text-4xl block mb-2">swap_vert</span>No technicians added today.<br>Click <strong>Technicians</strong> to set up the turn order.</div>';
     const el = document.getElementById('turns-active-count'); if (el) el.textContent = '0';
     return;
@@ -971,10 +1041,10 @@ export function renderTurnsTechGrid() {
     const addon = dedPlan.merge ? { abbr: techDed[0].abbr, n: turns.dedicated[techDed[0].id] || 0, label: techDed[0].label } : null;
     const counters = turnsCountersHtml({ total: turns.total, unknown: turns.unknown, bonus: generalBonus, addon });
     const techCell = turnsTechCellHtml({ staffId, st, pal, isNextUp, billed, counters });
-    return `<div class="turns-tech-row${isNextUp ? ' turns-next-row' : ''} turns-sep-${sep}" data-tech-row="${staffId}">${techCell}<div class="turns-seam" aria-hidden="true" title="Drag to resize (double-click to reset)"></div>${slotRow}</div>`;
+    return `<div class="turns-tech-row${isNextUp ? ' turns-next-row' : ''}" data-tech-row="${staffId}">${techCell}<div class="turns-seam" aria-hidden="true" title="Drag to resize (double-click to reset)"></div>${slotRow}</div>`;
   }).filter(Boolean).join('');
 
-  grid.innerHTML = rows || '<div class="text-sm text-on-surface-variant py-4 text-center">No active technicians.</div>';
+  grid.innerHTML = (rows || '<div class="text-sm text-on-surface-variant py-4 text-center">No active technicians.</div>') + turnsHiddenOffNoteHtml(hiddenOffN);
   const el = document.getElementById('turns-active-count'); if (el) el.textContent = activeCount;
   grid.querySelectorAll('.turns-slot-row').forEach(row => {
     row.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && row.scrollWidth > row.clientWidth) { row.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
@@ -1522,7 +1592,7 @@ export function loadTurnsHistory(dateStr) {
   if (!dateStr || dateStr === today) { clearTurnsHistory(); return; }
   turnsViewingHistory = dateStr;
   const btn = document.getElementById('turns-date-btn-val'); if (btn) btn.textContent = dateBtnLabel(dateStr);
-  renderTurnsTechGrid(); renderTurnsQueue();
+  renderTurns();   // the whole board: the Upcoming strip hides and Display repaints its past-day state too
 }
 export function clearTurnsHistory() {
   turnsViewingHistory = null;
@@ -1582,7 +1652,6 @@ function renderTurnsHistoryView() {
   if (order.length === 0) order = getActiveTurnsOrder();
   Object.keys(byTech).forEach(tid => { if (tid !== '__unassigned__' && !order.includes(tid)) order.push(tid); });
 
-  const sep = turnsSep();
   const canAdd = canDo('historicalEntry');
   const addBtn = canAdd
     ? `<button onclick="showHistoricalEntryModal(null,'${dateStr}')" class="ml-auto flex items-center gap-1 bg-primary text-on-primary px-3 py-1.5 rounded-lg text-xs font-headline font-bold active:scale-95 transition-all"><span class="material-symbols-outlined" style="font-size:16px">add</span> Add turn to this day</button>`
@@ -1639,7 +1708,7 @@ function renderTurnsHistoryView() {
         </button></div>`;
     }).join('');
 
-    return `<div class="turns-tech-row turns-sep-${sep}">${techCell}<div class="turns-divider" aria-hidden="true"></div>
+    return `<div class="turns-tech-row">${techCell}<div class="turns-divider" aria-hidden="true"></div>
       <div class="turns-slot-row flex gap-1.5 overflow-x-auto pb-0.5" style="min-width:0;flex:1;scrollbar-width:thin">${slotHtml}</div></div>`;
   };
 

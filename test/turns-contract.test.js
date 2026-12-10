@@ -22,7 +22,7 @@ const floor = read('js/app/features/floorplan.js');
 const utils = read('js/app/utils.js');
 
 // Slices already shipped in this branch. Add a number here in the SAME commit that finishes a slice.
-const DONE_SLICES = new Set([1, 2, 3]);
+const DONE_SLICES = new Set([1, 2, 3, 4]);
 
 // ── FROZEN: static ids in index.html ─────────────────────────────────────────
 const REQUIRED_IDS = [
@@ -38,7 +38,7 @@ test('every frozen Turns id exists exactly once in index.html', () => {
 });
 
 test('Turns pop-ups stay registered for Esc / tab-change close (MODAL_CLOSERS)', () => {
-  for (const id of ['tech-status-menu', 'turns-assign-modal', 'turns-tech-modal', 'day-picker-modal', 'bubble-info-popover']) {
+  for (const id of ['tech-status-menu', 'turns-assign-modal', 'turns-tech-modal', 'day-picker-modal', 'bubble-info-popover', 'turns-display-pop', 'turns-export-pop']) {
     assert.ok(main.includes("['" + id + "'"), id + ' missing from MODAL_CLOSERS');
   }
 });
@@ -99,7 +99,7 @@ test('Large text keys, Totals privacy hook and the live ticker hook are intact',
 });
 
 test('window.renderTurns and the Floor Plan / staff-app entry points are still exported', () => {
-  for (const fn of ['renderTurns', 'renderTurnsQueue', 'renderTurnsTechGrid', 'showTechStatusMenu', 'getTechStatusColor', 'getTechTurns', 'getActiveTurnsOrder', 'getTurnConfig', 'acceptSuggestion', 'openTurnsAssign', 'removeTurnSkip', 'showTurnsTechSelector', 'exportTurnsCSV', 'exportTurnsPDF', 'shiftTurnsDate', 'openTurnsHistoryPicker']) {
+  for (const fn of ['renderTurns', 'renderTurnsApptStrip', 'renderTurnsQueue', 'renderTurnsTechGrid', 'showTechStatusMenu', 'getTechStatusColor', 'getTechTurns', 'getActiveTurnsOrder', 'getTurnConfig', 'acceptSuggestion', 'openTurnsAssign', 'removeTurnSkip', 'showTurnsTechSelector', 'exportTurnsCSV', 'exportTurnsPDF', 'shiftTurnsDate', 'openTurnsHistoryPicker']) {
     assert.match(turns, new RegExp('export (?:async )?function ' + fn + '\\b'), fn + ' must stay exported from turns.js');
   }
 });
@@ -165,7 +165,7 @@ const RETIRED = [
   { slice: 3, name: 'inline card fills + inline pill colours + amber reminder + the descendant 130px rule', where: { 'turns.js': turns, 'styles.css': css },
     patterns: [/turnPillStyle/, /background:#ffe9c4/, /background:#d8ecdf/, /#fff7e6/, /\.turns-slot-row \.flex-shrink-0\s*\{/] },
   { slice: 4, name: 'iPad More menu', where: { 'turns.js': turns, 'styles.css': css, 'index.html': html }, patterns: [/turns-more-menu/, /turns-more-wrap/, /toggleTurnsMoreMenu/, /renderTurnsMoreMenu/, /closeTurnsMoreMenu/, /tmore-/] },
-  { slice: 4, name: 'Tech/turn separation setting + Settings leaf', where: { 'turns.js': turns, 'index.html': html }, patterns: [/turns-sep-buttons/, /setTurnsSep/, /muse_turns_sep/] },
+  { slice: 4, name: 'Tech/turn separation setting + Settings leaf', where: { 'turns.js': turns, 'index.html': html }, patterns: [/turns-sep-buttons/, /setTurnsSep/, /muse_turns_sep/, /turnsSep\b/, /turns-sep-/, /renderTurnsDisplaySettings/, /settings-turnsdisplay-section/] },
 ];
 
 for (const r of RETIRED) {

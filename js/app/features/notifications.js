@@ -132,7 +132,7 @@ export function closeNotifPanel() {
   document.getElementById('notif-panel')?.classList.remove('open');
   document.getElementById('notif-bell-btn')?.setAttribute('aria-expanded', 'false');
 }
-// Dismiss on outside click (mirror the Turns ⋯ More pattern: one listener, no stopPropagation).
+// Dismiss on outside click (one listener, no stopPropagation).
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     const p = document.getElementById('notif-panel');

@@ -155,6 +155,7 @@ No server-side logic in the front end, no dynamic routes, no build artifacts —
 | Status flow | `js/app/features/status.js` |
 | Queue + Assign & Price modal | `js/app/features/queue.js` |
 | Turns / rotation | `js/app/features/turns.js` |
+| Turns toolbar (v6.37): **Display ▾** pop-up (card info + device-only totals / Off techs / Upcoming strip / text size), **⋯** export pop-up, Upcoming strip chips, "N Off techs hidden" note; floor-group switcher Queue count | `js/app/features/turns.js` (`turnsDisplayPopHtml`, `toggleTurnsDisplay`, `turnsStripTag`, `turnsQueueBadgeCount`) + `js/app/main.js` (`renderDashSubnav`, `updateFloorQueueBadge`, MODAL_CLOSERS). The glass look of the Turns / Floor Plan / Queue toolbars is scoped CSS only (`.tb-glass`, `.subnav-seg--floor`) — never restyle the shared `.btn-secondary` / `.subnav-seg`, and never set `display` in a `.tb-glass` rule (it beats Tailwind `.hidden`) |
 | Reports, transactions, payroll, refunds, historical edit | `js/app/features/reports.js` |
 | Gift cards | `js/app/features/giftcards.js` |
 | Cash register / drawer (open/close count, cash in/out, reconcile, PDF) | `js/app/features/cashdrawer.js` |

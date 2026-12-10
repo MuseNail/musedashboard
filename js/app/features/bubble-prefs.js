@@ -45,7 +45,7 @@ const _anyHidden = () => { const p = getBubblePrefs(); return p.hideTime || p.hi
 export function bubbleInfoButtonHtml() {
   const on = _anyHidden();
   return `<button id="bubble-info-btn" onclick="openBubbleInfoPopover(this)" title="Show or hide details on the customer cards" class="btn-secondary" style="position:relative">
-    <span class="material-symbols-outlined" style="font-size:16px">view_agenda</span> Card info
+    <span class="material-symbols-outlined" aria-hidden="true">view_agenda</span> Card info
     <span id="bubble-info-dot" style="position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--primary,#1a5252);${on ? '' : 'display:none'}"></span>
   </button>`;
 }

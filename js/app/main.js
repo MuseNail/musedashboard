@@ -93,6 +93,7 @@ const MODAL_CLOSERS = [
   ['whatsnew-modal', () => closeWhatsNew()],
   ['numpad-modal', utils.numpadConfirm],
   ['bubble-info-popover', bubblePrefs.closeBubbleInfoPopover],   // W2-6: dismiss on nav/Esc so it never floats mis-anchored
+  ['turns-display-pop', turns.closeTurnsDisplay], ['turns-export-pop', turns.closeTurnsExport],   // Turns toolbar pop-ups (Slice 4)
 ];
 // Generic force-hide on navigation (does NOT invoke each modal's close fn, so a programmatic/
 // back nav isn't gated). User-initiated closes (Esc, backdrop tap, the X button) still run the
@@ -149,6 +150,12 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.37', items: [
+    { icon: 'tune', t: 'A calmer Turns toolbar', d: 'On the iPad (landscape) and the desk screen the Turns toolbar is now one row: the switcher and the date on the left, then Display, ⋯, Technicians and Quick Sale. On Turns, the Card info, Appointments, Totals and Off techs buttons are now switches inside Display (Totals is called “Tech $ totals”, Appointments “Upcoming appointments”), and text size moved there from Settings. A number on Display means a setting is hiding something right now. CSV and PDF are under ⋯. The New Entry button is gone: to add a guest, use the “+ Check In” button at the top. Floor Plan and Queue get the same look and keep their Card info button.' },
+    { icon: 'event_upcoming', t: 'Upcoming appointments on one line', d: 'The Upcoming row shows each booking on one line: time, guest, technician and a tag (red “Late · 12m”, blue “Soon · 8m”, otherwise the service). Tap one to open the appointment. The number beside “Upcoming” says how many are left today.' },
+    { icon: 'counter_5', t: 'A count on the Queue tab', d: 'The Queue tab in the switcher shows how many guests are waiting or in service (guests waiting to pay are not counted). You see it on Turns, Floor Plan and Queue.' },
+    { icon: 'visibility_off', t: 'You always know when Off techs are hidden', d: 'When Display hides Off techs, the board says “2 Off techs hidden” under the last row, with a one-tap Show. The “recessed lane” look was retired, so every iPad now shows the divider line.' },
+  ] },
   { v: 'v6.36', items: [
     { icon: 'groups', t: '“Assign to” now follows “Next”', d: 'On the Turns board, the “Assign to” button on a waiting customer now names the technician who carries the “Next” mark, so the two finally agree. Before, regular services skipped technicians who have waxing on their service list, so “Next” kept pointing at someone the button never picked. Those technicians now take regular customers in turn like everyone else — so a wax customer may now wait a little longer when all the waxing technicians are busy. Several waiting customers can show the same name: that is whoever is Next, and as soon as you assign one, the others move on to the next technician. The button still names someone else when the customer’s preferred technician is free, when the “Next” technician doesn’t do that service, for a customer’s second and later services (each gets a different technician), and for waxing and other add-ons (the free technician who can do it with the fewest turns, then the fewest add-ons). You can always change it in the Assign & Price window.' },
     { icon: 'star', t: 'A gold ★ on the button means a preferred technician', d: 'When the button is naming the customer’s preferred technician it now reads “Assign to ★ Sarah H”, with the same gold ★ you see beside their name on the card.' },
@@ -704,15 +711,30 @@ function renderDashSubnav(grp, activePanel) {
   document.querySelectorAll('.subnav-slot').forEach(s => { if (s.innerHTML) s.innerHTML = ''; });
   const global = document.getElementById('dash-subnav');
   if (!grp) { if (global) { global.classList.add('hidden'); global.innerHTML = ''; } return; }
-  const seg = '<div class="subnav-seg">' + NAV_GROUPS[grp].panels.map(([id, icon, label]) =>
-    `<button class="subnav-btn${id === activePanel ? ' on' : ''}" onclick="showDashPanel('${id}')"><span class="material-symbols-outlined" style="font-size:17px">${icon}</span><span class="subnav-label">${label}</span></button>`).join('') + '</div>';
-  // W2-6: the "Card info" button rides the floor-group switcher so it sits in the same spot on Turns/Floor/Queue.
-  const html = grp === 'floor'
+  // The floor group (Turns / Floor Plan / Queue) wears its own glass tray (subnav-seg--floor) and a Queue count;
+  // every other switcher keeps the shared look.
+  const floor = grp === 'floor';
+  const seg = `<div class="subnav-seg${floor ? ' subnav-seg--floor' : ''}">` + NAV_GROUPS[grp].panels.map(([id, icon, label]) =>
+    `<button class="subnav-btn${id === activePanel ? ' on' : ''}"${floor ? ` aria-label="${label}" title="${label}"${id === activePanel ? ' aria-current="page"' : ''}` : ''} onclick="showDashPanel('${id}')"><span class="material-symbols-outlined" style="font-size:17px"${floor ? ' aria-hidden="true"' : ''}>${icon}</span><span class="subnav-label">${label}</span>${floor && id === 'queue' ? '<span class="subnav-qbadge" hidden></span>' : ''}</button>`).join('') + '</div>';
+  // W2-6: the "Card info" button rides the floor-group switcher on Floor Plan / Queue. On Turns those
+  // switches live inside the toolbar's Display pop-up (Slice 4).
+  const html = floor && activePanel !== 'turns'
     ? `<div class="flex items-center gap-2 flex-wrap">${seg}${bubblePrefs.bubbleInfoButtonHtml()}</div>`
     : seg;
   const slot = document.getElementById('subnav-slot-' + activePanel);
   if (slot) { slot.innerHTML = html; if (global) { global.classList.add('hidden'); global.innerHTML = ''; } }
   else if (global) { global.classList.remove('hidden'); global.innerHTML = html; }   // fallback row (Customers)
+  updateFloorQueueBadge();
+}
+// Queue count on the Turns / Floor Plan / Queue switcher: guests waiting or in service (the Turns sidebar's
+// two lists). Only the badge's text is written — the switcher itself is rebuilt on a tab change, not per op.
+function updateFloorQueueBadge() {
+  try {
+    const b = document.querySelector('.subnav-qbadge'); if (!b) return;
+    const n = turns.turnsQueueBadgeCount(store.getState().queue);
+    b.textContent = String(n); b.hidden = n === 0;
+    b.closest('.subnav-btn')?.setAttribute('aria-label', n ? `Queue, ${n} waiting or in service` : 'Queue');
+  } catch (e) { reporter.reportError?.('floor:qbadge', e); }   // cosmetic — never let it abort a render or a tab switch
 }
 
 function showDashPanel(panel) {
@@ -923,6 +945,7 @@ function onStateChange(state, changed) {
   renderSyncBanner(state);   // loud banner on the same triggers (incl. connection) — debounced inside
   notifications.refreshNotifBell?.();   // bell recompute on EVERY op incl. connection/task/chat (debounced inside)
   if (changed === 'connection') return;
+  updateFloorQueueBadge();   // before the desk gate: the count stays right while Floor Plan / Queue is showing
   if (changed === 'chat.append') chat.onChatSync();   // a new chat message — refresh the open panel + badge (its own op, not 'config')
   if (changed === 'hydrate') { applySquarePaidFlag(); runDayRolloverIfNeeded(); helcim.checkUnfinalizedCharges?.(); _purgeStrayConfigX(); }   // apply pending Square auto-paid + roll over the day; catch any unfinalized Helcim charge (throttled)
   if (changed === 'hydrate' || (changed && changed.startsWith('config'))) {

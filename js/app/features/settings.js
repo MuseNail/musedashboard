@@ -472,7 +472,6 @@ const SETTINGS_NAV = [
     { label:'Commission & Refunds', sub:'Whether refunds reduce tech commission', content:'settings-commission-section', render:'renderCommissionSettings', adminOnly:true, icon:'paid' },
     { label:'Numpad Entry', sub:'Cents or whole dollars', content:'settings-numpad-section', render:'renderNumpadSettings', icon:'dialpad' },
     { label:'Checkout Rebooking', sub:'Offer to book the next appointment after each sale', content:'settings-rebook-section', render:'renderRebookSettings', adminOrManager:true, icon:'event_upcoming' },
-    { label:'Turns Board Display', sub:'Text size & tech/turn separation (divider or lane) — set per device', content:'settings-turnsdisplay-section', render:'renderTurnsDisplaySettings', icon:'format_size' },
     { label:'Calendar Hours', sub:'Visible time range', content:'settings-calhours-section', icon:'schedule' },
   ]},
   { id:'integrations', title:'Integrations', desc:'Payments & messaging', items:[
