@@ -51,6 +51,28 @@ export function syncPillModel(state = {}) {
   }
 }
 
+// The header pill, held on routine saves. A normal save is answered in well under a second; flipping the
+// pill from "Live" to "Syncing · 1" for that blink resized it and nudged the whole desktop header on every
+// save (owner, v6.39). So from Live the pill turns to Syncing only if a write is STILL pending after the
+// hold — one hold, armed by the first write and never restarted, so a stalled backlog always shows within
+// it; when it ends the pill paints the state at that moment. Anything else (offline, failed, sign-in,
+// back to Live, a count change while already Syncing) paints at once. 800 ms = the banner's own delay for
+// "syncing" (main.js renderSyncBanner); the banner's timer restarts on every change and this one never
+// does, so the pill can never still read Live while the banner already says it is syncing.
+export const SYNC_PILL_HOLD_MS = 800;
+export function makeSyncPillPainter(paint, readModel, { setTimer = setTimeout, clearTimer = clearTimeout, holdMs = SYNC_PILL_HOLD_MS } = {}) {
+  let shown = null, timer = null;
+  const show = m => { shown = m.state; paint(m); };
+  return function update(m) {
+    if (m.state === 'syncing' && shown === 'live') {
+      if (timer == null) timer = setTimer(() => { timer = null; show(readModel()); }, holdMs);
+      return;
+    }
+    if (timer != null) { clearTimer(timer); timer = null; }
+    show(m);
+  };
+}
+
 export function syncBannerModel(state = {}, surface = 'desk') {
   const connected = !!state.connected;
   const n = state.pendingCount || 0;

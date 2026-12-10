@@ -51,7 +51,7 @@ import * as support from './features/support.js';
 import * as bubblePrefs from './features/bubble-prefs.js';
 import * as notifications from './features/notifications.js';
 import * as rebook from './features/rebook.js';
-import { syncBannerModel, syncBannerIcon, syncPillModel } from './features/sync-banner.js';
+import { syncBannerModel, syncBannerIcon, syncPillModel, makeSyncPillPainter } from './features/sync-banner.js';
 
 // Expose every module's exports for inline onclick= handlers + cross-module glue.
 [utils, auth, photos, catalog, sqCust, sqCat, sqPos, staff, checkin, statusMod, queue, turns, reports, giftcards, settings, calendar, floorplan, theme, servicetime, chat, apptReminders, recovery, audit, cashdrawer, sms, timeclock, fdSchedule, helcim, quicksale, search, boSync, guide, receipt, diagnostics, waiver, pricemenuEditor, support, bubblePrefs, notifications, rebook]
@@ -150,6 +150,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.39', items: [
+    { icon: 'sync', t: 'The top bar stays still when you save', d: 'Saving a change — like a Card info switch in Display — briefly turned the “Live” sign into “Syncing · 1”, which nudged the whole top bar sideways for a moment. An everyday save now leaves the bar alone; “Syncing” appears only if a save is still going after about a second. Offline and save problems still show straight away.' },
+  ] },
   { v: 'v6.38', items: [
     { icon: 'tune', t: 'Display: no more number, nothing cut off', d: 'The number on the Turns Display button is gone — it wasn’t clear what it meant. The board still shows what is hidden: “2 Off techs hidden” under the last row, and missing $ totals or card details. The Display pop-up also no longer cuts off the Hide Off techs switch: a longer description now wraps onto a second line.' },
   ] },
@@ -890,24 +893,31 @@ function checkSquarePending() {
 }
 
 // ── Store subscription → re-render the active panel on (remote) changes ───────
-function updateSyncIndicator(state) {
-  const pill = document.getElementById('sync-pill');
-  if (!pill) return;
-  // All wording/priority lives in the pure syncPillModel (tested); the colours live in css, keyed
-  // off data-state — so the pill and the banner can't drift apart.
-  const m = syncPillModel({
+// All wording/priority lives in the pure syncPillModel (tested); the colours live in css, keyed off
+// data-state — so the pill and the banner can't drift apart. Painted through makeSyncPillPainter, which
+// holds a routine save's brief "Syncing" back so the header doesn't jump on every save (v6.39).
+function syncPillModelFor(state) {
+  return syncPillModel({
     connected: state.connected, pendingCount: state.pendingCount,
     failedCount: (sync.failedOps?.() || []).length, authNeeded: state.authNeeded,
   });
+}
+const paintSyncPill = makeSyncPillPainter(m => {
+  const pill = document.getElementById('sync-pill'); if (!pill) return;
   pill.dataset.state = m.state;
   pill.title = m.title;
   const ico = document.getElementById('conn-ico'); if (ico) ico.textContent = m.icon;
   const text = document.getElementById('conn-text'); if (text) text.textContent = m.text;
+}, () => syncPillModelFor(store.getState()));
+function updateSyncIndicator(state) {
+  if (!document.getElementById('sync-pill')) return;
+  paintSyncPill(syncPillModelFor(state));
 }
 // ── Loud offline / unsynced banner (safeguard #2) ────────────────────────────
 // A bar above the header, shown when offline / syncing a backlog / a write failed / sign-in
 // needed, so staff KNOW their work is saved and don't re-enter customers. Debounced so a write burst or
-// a brief wifi blip can't flicker it or jump the board (the small pill stays instant). Reads the same
+// a brief wifi blip can't flicker it or jump the board (the pill holds a routine save's "Syncing" for the
+// same 800 ms — makeSyncPillPainter — and shows every other state at once). Reads the same
 // state as updateSyncIndicator via the pure syncBannerModel.
 let _sbTimer = null;
 function renderSyncBanner(state) {

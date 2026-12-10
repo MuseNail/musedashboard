@@ -41,15 +41,35 @@ function photoUrlFor(type, id) {
 }
 
 // ── Logo ──────────────────────────────────────────
+// Runs on every settings change (main.js onStateChange), so it only touches an image whose logo actually
+// changed. It used to un-hide and re-assign every time: with no logo set, the empty <img> showed its alt
+// box for a frame until onerror hid it again, nudging the whole header on each save (v6.39).
 export function setLogo() {
   const logoSrc = cfg().logo || LOGO_PATH;
-  ['logo-welcome','logo-checkin','logo-desk'].forEach(id => {
+  [['logo-welcome', 'logo-text-welcome'], ['logo-checkin', 'logo-text-checkin'], ['logo-desk', null]].forEach(([id, textId]) => {
     const el = document.getElementById(id);
     if (!el) return;
+    const text = textId && document.getElementById(textId);
+    if (!logoSrc) {                 // no logo: the image stays hidden and the welcome/check-in screens show the name
+      el.style.display = 'none';
+      el.removeAttribute('src');
+      if (text) text.style.display = 'block';
+      return;
+    }
+    if (el.getAttribute('src') === logoSrc) {         // unchanged — leave it alone
+      // ...unless an earlier load failed (its onerror hid it, e.g. the iPad booted offline): retry
+      // off-screen and show it only once it has loaded, so a retry can never flash the header.
+      if (el.style.display === 'none' && !el._logoRetry && typeof Image === 'function') {
+        const probe = el._logoRetry = new Image();
+        probe.onload = () => { el._logoRetry = null; el.style.display = ''; el.src = logoSrc; if (text) text.style.display = 'none'; };
+        probe.onerror = () => { el._logoRetry = null; };
+        probe.src = logoSrc;
+      }
+      return;
+    }
     el.style.display = '';
     el.src = logoSrc;
-    if (id === 'logo-welcome') { const t = document.getElementById('logo-text-welcome'); if (t) t.style.display = 'none'; }
-    if (id === 'logo-checkin') { const t = document.getElementById('logo-text-checkin'); if (t) t.style.display = 'none'; }
+    if (text) text.style.display = 'none';
   });
   const preview   = document.getElementById('logo-settings-preview');
   const recropBtn = document.getElementById('logo-recrop-btn');
