@@ -5,6 +5,7 @@
 // The NUMBERS are not touched — turns-golden.test.js pins them; these tests pin the new structure.
 // Run: node --test-force-exit --test test/turns-techcell.test.js
 import './setup-globals.js';
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hydrate, getState } from '../js/app/store.js';
@@ -150,8 +151,8 @@ test('grid: an Off technician and a photo-less technician still render a bubble 
 });
 
 // ── technician-column width ──
-test('technician column: min 176, max 280, default 216; garbage → default', () => {
-  assert.deepEqual([T._clampTechColW(50), T._clampTechColW(999), T._clampTechColW(231.6), T._clampTechColW('abc')], [176, 280, 232, 216]);
+test('technician column: min 208, max 280, default 224; garbage → default', () => {
+  assert.deepEqual([T._clampTechColW(50), T._clampTechColW(999), T._clampTechColW(231.6), T._clampTechColW('abc')], [208, 280, 232, 224]);
 });
 
 // ── touch-drag edge auto-scroll (pure maths; the rAF loop that applies it lives in the drag IIFE) ──
@@ -167,4 +168,34 @@ test('turnsEdgeScrollDelta: 0 in the middle, ramps toward the edge, signed, capp
   assert.equal(T.turnsEdgeScrollDelta(900, top, bottom), 16);
   assert.equal(T.turnsEdgeScrollDelta(NaN, top, bottom), 0, 'garbage never scrolls');
   assert.equal(T.turnsEdgeScrollDelta(120, 100, 130), 0, 'a grid shorter than two bands never scrolls (no thrash)');
+});
+
+test('turnsEdgeScrollDelta: only scrolls the board while the pointer is OVER the board (x in range)', () => {
+  const rect = { left: 20, right: 800, top: 100, bottom: 700 };
+  assert.ok(T.turnsEdgeScrollDelta(690, rect.top, rect.bottom, undefined, undefined, 400, rect.left, rect.right) > 0, 'over the board near the bottom → scrolls');
+  assert.equal(T.turnsEdgeScrollDelta(690, rect.top, rect.bottom, undefined, undefined, 900, rect.left, rect.right), 0, 'over the sidebar (x past the board) → does not scroll');
+  assert.equal(T.turnsEdgeScrollDelta(690, rect.top, rect.bottom, undefined, undefined, 5, rect.left, rect.right), 0, 'left of the board → does not scroll');
+  assert.ok(T.turnsEdgeScrollDelta(690, rect.top, rect.bottom) > 0, 'x omitted keeps the old behaviour');
+});
+
+test('the status word is its own element that can ellipsize (text-overflow does nothing on a flex container)', () => {
+  const css = fs.readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
+  const html = T.turnsTechCellHtml({ staffId: 't-x', st: { name: 'Lyn' }, pal: T.turnsTechPalette('In Service'), isNextUp: false, billed: 0, counters: '' });
+  assert.ok(/<span class="turns-status"><span class="turns-dot"><\/span><span class="turns-status-word">Working now<\/span><\/span>/.test(html));
+  const rule = (css.match(/\.turns-status-word\s*\{[^}]*\}/) || [''])[0];
+  assert.ok(/min-width:\s*0/.test(rule) && /overflow:\s*hidden/.test(rule) && /text-overflow:\s*ellipsis/.test(rule), 'word span truncates with an ellipsis');
+});
+
+test('turnsSeamResult: a plain click (no movement) never writes the saved width; a drag clamps', () => {
+  assert.deepEqual(T.turnsSeamResult(224, 0), { persist: false, width: 224 });
+  assert.deepEqual(T.turnsSeamResult(224, 40), { persist: true, width: 264 });
+  assert.deepEqual(T.turnsSeamResult(224, -500), { persist: true, width: 208 });
+  assert.deepEqual(T.turnsSeamResult(224, NaN), { persist: false, width: 224 });
+});
+
+test('seam CSS: vertical swipes still scroll the board (pan-y); hover/active styles only where a pointer can hover', () => {
+  const css = fs.readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
+  assert.ok(/\.turns-seam\s*\{[^}]*touch-action:\s*pan-y/.test(css), 'touch-action: pan-y');
+  assert.ok(!/\.turns-seam\s*\{[^}]*touch-action:\s*none/.test(css));
+  assert.ok(!/(^|\n)\s*\.turns-seam:hover/.test(css), 'seam hover must sit inside @media (hover:hover)');
 });

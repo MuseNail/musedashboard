@@ -231,7 +231,7 @@ test('past day: the sidebar says "Today" and the Services-billed bar is hidden',
 // ── Color key / App guide (release rule: any colour or wording change updates both in the SAME release) ──
 test('Color key "Turns board" section is built from the real classes + palette, so it cannot drift', () => {
   const html = T.turnsColorKeyHtml();
-  for (const w of ['Available', 'Working now', 'On break', 'Off', 'Assigned']) assert.ok(html.includes('>' + w + '<'), 'technician status "' + w + '"');
+  for (const w of ['Available', 'Working now', 'On break', 'Off', 'Assigned']) assert.ok(new RegExp('>' + w + '[ <]').test(html), 'technician status "' + w + '"');
   for (const k of ['tc-wait', 'tc-service', 'tc-done', 'tc-await', 'tc-paid']) assert.ok(html.includes(k), 'card state ' + k);
   for (const k of ['k-count', 'k-half', 'k-bonus', 'k-est', 'k-q']) assert.ok(html.includes(k), 'badge kind ' + k);
   for (const w of ['Waiting', 'In service', 'Done', 'Awaiting price', 'Paid']) assert.ok(html.includes(w), 'state word ' + w);
@@ -257,4 +257,116 @@ test('App guide describes the new Turns board (both the full guide and the quick
 test('a counted badge is never colourless: the legend wraps it in a state class and the CSS has a fallback', () => {
   assert.ok(/tc-service[^>]*>\s*<span class="turns-bdg k-count/.test(T.turnsColorKeyHtml()), 'legend counted badge sits inside a state class');
   assert.ok(/\.turns-bdg\.k-count\s*\{\s*background:\s*var\(--tc-badge,\s*#/.test(css), 'fallback colour when no card state wraps it');
+});
+
+// ── Review round 1 fixes ──
+const HOSTILE = '<img src=x onerror=alert(1)>';
+const sidebarHtml = snap => {
+  hydrate(snap);
+  const dom = installFakeDom(['turns-waiting-list', 'turns-active-list', 'turns-billed-bar', 'turns-side-panel', 'turns-date-btn-val']);
+  try { T.renderTurnsQueue(); return dom.el('turns-waiting-list').innerHTML + dom.el('turns-active-list').innerHTML; } finally { dom.restore(); }
+};
+
+test('sidebar: a kiosk-typed party label / name / service never reaches innerHTML raw', () => {
+  const snap = buildFixtureA();
+  const e = snap.state.queue.find(x => x.name === 'Emily Torres');
+  e.groupId = 'g-x'; e.groupColor = '#0f766e'; e.groupLabel = HOSTILE + ' (primary)';
+  e.name = HOSTILE + ' name';
+  const html = sidebarHtml(snap);
+  assert.ok(!html.includes('<img src=x'), 'raw markup reached the sidebar');
+  assert.ok(html.includes('&lt;img'), 'the text is still shown, escaped');
+});
+
+test('sidebar: a waiting ticket with a missing name does not blank the whole sidebar', () => {
+  const snap = buildFixtureA();
+  snap.state.queue.find(x => x.name === 'Pat Lo').name = undefined;
+  const html = sidebarHtml(snap);
+  assert.ok(html.includes('Emily Torres') && html.includes('Maya Lin'), 'other cards still render');
+});
+
+test('"+" slot picker (openTurnsAssign): customer name, service label and technician name are escaped', () => {
+  const snap = buildFixtureA();
+  const e = snap.state.queue.find(x => x.name === 'Sophia R.');
+  e.name = HOSTILE;
+  snap.state.config.services.find(s => s.id === 'wped').label = '<b>WPedi</b>';
+  snap.state.config.staff.find(s => s.id === 't-lee').name = '<i>Lee</i>';
+  hydrate(snap);
+  const dom = installFakeDom(['turns-assign-list', 'turns-assign-label', 'turns-assign-modal']);
+  const modal = dom.el('turns-assign-modal');
+  try {
+    T.openTurnsAssign('t-lee', 0);
+    const html = dom.el('turns-assign-list').innerHTML + dom.el('turns-assign-label').textContent;
+    assert.ok(!html.includes('<img src=x') && !html.includes('<b>WPedi</b>'), 'raw name / service reached the picker');
+    assert.ok(html.includes('&lt;img'), 'name shown escaped');
+  } finally { dom.restore(); }
+});
+
+test('card: with a party letter AND a "1/2" chip the chip moves to the meta line (the name keeps its room); without a party it stays by the name', () => {
+  const snap = buildFixtureA();
+  const e = snap.state.queue.find(x => x.name === 'Emily Torres');
+  const nameRow = c => (c.match(/<div class="flex items-center justify-between gap-0\.5 mb-0\.5">[\s\S]*?<\/span><\/div>/) || [''])[0];
+  let html = render(snap);
+  const plain = cards(html).find(c => c.includes('>Emily Torres</span>'));
+  assert.ok(/turns-link/.test(nameRow(plain)), 'no party: chip stays beside the name');
+  e.groupId = 'g-t'; e.groupColor = '#0f766e';
+  html = render(snap);
+  const both = cards(html).find(c => c.includes('>Emily Torres</span>'));
+  assert.ok(/turns-party/.test(nameRow(both)) && !/turns-link/.test(nameRow(both)), 'party letter stays by the name, chip is gone from the name row');
+  assert.ok(/turns-link[^>]*>\d\/2</.test(both), 'chip still on the card (meta line)');
+});
+
+test('Appt pill is a CLASS (Large text can scale it), not an inline 8px style', () => {
+  const snap = buildFixtureA(); snap.state.queue.find(x => x.name === 'Wendy Ratcliffe').isAppointment = true;
+  const c = cardOf(render(snap), 'Wendy Ratcliffe');
+  assert.ok(/<span class="turns-appt" title="Booked appointment">/.test(c), 'pill carries the class and no inline style');
+  assert.ok(!/font-size:8px/.test(c));
+});
+
+test('Large text also scales the chips that carry no text-[Npx] class', () => {
+  for (const sel of ['.turns-link', '.turns-party', '.turns-appt', '.turns-ctr-q']) assert.ok(new RegExp('#panel-turns\\.turns-large\\s+' + sel.replace('.', '\\.') + '\\s*\\{').test(css), sel + ' has a Large-text rule');
+});
+
+test('touch: Assign button is finger-sized on coarse pointers; skip ✕ is labelled and padded; hover styles only on real pointers', () => {
+  assert.ok(/@media \(pointer: coarse\) \{ \.turns-assign-btn \{ min-height: (4\d|[5-9]\d)px; \} \}/.test(css), 'assign button ≥40px on touch');
+  assert.ok(/@media \(pointer: coarse\) \{ \.turns-skip-x \{ padding: 10px; \} \}/.test(css));
+  const snap = buildFixtureA(); snap.state.config.turns_skips = [{ id: 'skip-1', techId: 't-lee', at: new Date().toISOString() }];
+  const html = render(snap);
+  assert.ok(/class="turns-skip-x"[^>]*>|aria-label="Remove skipped turn" class="turns-skip-x"/.test(html) && /aria-label="Remove skipped turn"/.test(html));
+  assert.ok(!/hover:opacity-70/.test(html), 'no Tailwind hover utility on the ✕');
+  for (const sel of ['.turns-assign-btn:hover', '.turns-skip-x:hover', '.turns-seam:hover::after', '.turns-side-card:hover']) {
+    const re = new RegExp('(^|\\n)\\s*' + sel.replace(/[.:]/g, m => '\\' + m));
+    assert.ok(!re.test(css), sel + ' must live inside @media (hover: hover)');
+    assert.ok(css.includes('@media (hover: hover) { ' + sel), sel + ' is wrapped in the hover media query');
+  }
+});
+
+test('the sidebar card no longer uses a Tailwind hover utility (it could stay dimmed after a tap on iOS)', () => {
+  assert.ok(!/hover:brightness-95/.test(turnsSrc));
+});
+
+test('Totals OFF hides the billed bar on the LIVE board too (privacy wiring, not just the helper)', () => {
+  const prev = localStorage.getItem('muse_turns_totals');
+  try {
+    localStorage.setItem('muse_turns_totals', '0');
+    const off = T.turnsBilledBarHtml(591, { show: false });
+    assert.equal(off, '');
+    const src = turnsSrc.replace(/\r/g, '');
+    assert.ok(/turnsBilledBarHtml\(turnsBilledTodayTotal\(\), \{ show: _turnsTotalsShow && !turnsViewingHistory \}\)/.test(src), 'the live bar is gated by the Totals flag AND the past-day flag');
+    assert.ok(/let _turnsTotalsShow = localStorage\.getItem\('muse_turns_totals'\) !== '0'/.test(src), 'the flag is read from the saved device setting');
+  } finally { prev == null ? localStorage.removeItem('muse_turns_totals') : localStorage.setItem('muse_turns_totals', prev); }
+});
+
+test('Color key: card words are in the rows, the counter square and the Next mark are explained, and the "?" chip has a state to read its colours from', () => {
+  const html = T.turnsColorKeyHtml();
+  for (const w of ['“Assigned”', '“Pay”', '“Price”', '“Paid”', 'has a waiting customer', 'whose turn is next', 'The small square beside a technician', 'Skipped']) assert.ok(html.includes(w), 'legend mentions ' + w);
+  assert.ok(/tc-paid[^>]*>\s*<span class="turns-bdg k-q/.test(html), '"?" badge sits inside a state class');
+  assert.ok(!/colour/i.test(html), 'American spelling (the dialog is titled "Color key")');
+});
+
+test('guide wording: no false promise of dropping on the whole row, no "next technician", American spelling', () => {
+  const guide = fs.readFileSync(new URL('../js/app/features/guide.js', import.meta.url), 'utf8');
+  assert.ok(!/onto a technician's row/.test(guide), 'only the boxes accept a drop');
+  assert.ok(!/to the next technician/.test(guide));
+  assert.ok(!/coloured|rose <em>/.test(guide), 'American spelling, and "red" not "rose"');
+  assert.ok(!/The same dot\/pill\/accent appears identically on Queue, Turns, and Floor cards/.test(guide));
 });

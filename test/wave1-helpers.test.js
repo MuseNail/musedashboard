@@ -9,18 +9,18 @@ import { _clampFpTechColW } from '../js/app/features/floorplan.js';
 import { _clampPmListFrac } from '../js/app/features/pricemenu-editor.js';
 import { _visitLines } from '../js/app/features/reports.js';
 
-// ── _clampTechColW(px) — min 176, max 280, default 216 (the cell now holds the 2×2 counter square) ──
+// ── _clampTechColW(px) — min 208, max 280, default 224 (the cell now holds the 2×2 counter square) ──
 test('_clampTechColW clamps below the minimum', () => {
-  assert.equal(_clampTechColW(50), 176);
+  assert.equal(_clampTechColW(50), 208);
 });
 test('_clampTechColW clamps above the maximum', () => {
   assert.equal(_clampTechColW(999), 280);
 });
 test('_clampTechColW passes a value in range (rounded)', () => {
-  assert.equal(_clampTechColW(200.6), 201);
+  assert.equal(_clampTechColW(240.6), 241);
 });
 test('_clampTechColW falls back to the default on a non-number', () => {
-  assert.equal(_clampTechColW('abc'), 216);
+  assert.equal(_clampTechColW('abc'), 224);
 });
 
 // ── _clampFpTechColW(px) — floor-plan tech column: min 140, max 320, default 185 ──

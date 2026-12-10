@@ -4,9 +4,11 @@
 // breaks legibility fails here instead of on the iPad. The fill is composited over the glass row (panel colour
 // over the palette's canvas) — an approximation of the page backdrop, but the worst case of its light areas.
 // Run: node --test-force-exit --test test/turns-card-contrast.test.js
+import './setup-globals.js';
 import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as T from '../js/app/features/turns.js';
 
 const css = fs.readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
 const themeSrc = fs.readFileSync(new URL('../js/app/features/theme.js', import.meta.url), 'utf8');
@@ -61,3 +63,37 @@ for (const p of palettes) {
     assert.deepEqual(fails, [], 'low contrast under ' + p.id + ':\n  ' + fails.join('\n  '));
   });
 }
+
+// ── Review round 1: the technician cell, counters and sidebar pills (small text → 4.5:1 too) ──
+const decl = (sel, prop) => {
+  const m = css.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ +/g, '\\s+') + '\\s*\\{([^}]*)\\}'));
+  assert.ok(m, 'CSS rule not found: ' + sel);
+  const d = m[1].match(new RegExp('(?:^|[;\\s])' + prop + ':\\s*([^;]+)'));
+  assert.ok(d, sel + ' has no ' + prop);
+  return d[1].trim();
+};
+for (const p of palettes) {
+  test(`contrast ≥ ${MIN}:1 on the technician cell, counters and sidebar pills — ${p.id}`, () => {
+    const row = over(p.panel, parse(p.canvas).c);
+    const fails = [];
+    const need = (label, fg, bg) => { const r = ratio(parse(fg).c, bg); if (r < MIN) fails.push(`${label}: ${r.toFixed(2)}`); };
+    for (const k of ['Available', 'In Service', 'On Break', 'Off', 'Assigned']) {
+      const pal = T.turnsTechPalette(k);
+      need('status chip ' + k, pal.text, over(pal.chip, row));
+      need('avatar initials ' + k, pal.text, over(pal.fill, row));   // .turns-av uses var(--tp-text)
+    }
+    for (const sec of ['waiting', 'inservice', 'done']) need('sidebar pill ' + sec, decl('.turns-sec-' + sec + ' .turns-sec-pill', 'color'), over(decl('.turns-sec-' + sec + ' .turns-sec-pill', 'background'), row));
+    need('bonus cell', decl('.turns-ctr-bonus', 'color'), over(decl('.turns-ctr-bonus', 'background'), row));
+    need('add-on cell', decl('.turns-ctr-addon', 'color'), over(decl('.turns-ctr-addon', 'background'), row));
+    need('"?" mark', decl('.turns-ctr-q', 'color'), row);
+    need('Next badge', decl('.turns-next-badge', 'color'), row);
+    assert.deepEqual(fails, [], 'low contrast under ' + p.id + ':\n  ' + fails.join('\n  '));
+  });
+}
+
+test('the timer colours the board really prints (turnsTimerColor) are the tokens the contrast test checks', () => {
+  assert.equal(T.turnsTimerColor('#2a7a4f'), tok['t-green']);
+  assert.equal(T.turnsTimerColor('#b07a1a'), tok['t-amber']);
+  assert.equal(T.turnsTimerColor('#c0392b'), tok['t-red']);
+  assert.equal(T.turnsTimerColor('#6b7280'), tok['t-grey']);
+});

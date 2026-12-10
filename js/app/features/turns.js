@@ -443,9 +443,9 @@ function acceptBtnHtml(entryId, serviceId, techName) {
 // replaces the old inline avPres; getTechStatusColor (Floor Plan / Queue / staff app / status menu) is untouched.
 // The words never change: "Working now" must not share a word with the green card state "In Service".
 const TURNS_TECH_PALETTE = {
-  'Available':  { key: 'avail',    word: 'Available',   line: '#047857', fill: 'rgba(16,185,129,0.16)',  chip: 'rgba(16,185,129,0.14)',  text: '#047857' },
-  'In Service': { key: 'service',  word: 'Working now', line: '#be123c', fill: 'rgba(225,29,72,0.12)',   chip: 'rgba(225,29,72,0.10)',   text: '#be123c' },
-  'On Break':   { key: 'break',    word: 'On break',    line: '#b45309', fill: 'rgba(245,158,11,0.20)',  chip: 'rgba(245,158,11,0.16)',  text: '#b45309' },
+  'Available':  { key: 'avail',    word: 'Available',   line: '#047857', fill: 'rgba(16,185,129,0.16)',  chip: 'rgba(16,185,129,0.14)',  text: '#065f46' },
+  'In Service': { key: 'service',  word: 'Working now', line: '#be123c', fill: 'rgba(225,29,72,0.12)',   chip: 'rgba(225,29,72,0.10)',   text: '#9f1239' },
+  'On Break':   { key: 'break',    word: 'On break',    line: '#b45309', fill: 'rgba(245,158,11,0.20)',  chip: 'rgba(245,158,11,0.16)',  text: '#92400e' },
   'Off':        { key: 'off',      word: 'Off',         line: '#71717a', fill: 'rgba(161,161,170,0.20)', chip: 'rgba(161,161,170,0.18)', text: '#52525b' },
   'Assigned':   { key: 'assigned', word: 'Assigned',    line: '#1e5aa8', fill: 'rgba(59,125,216,0.14)',  chip: 'rgba(59,125,216,0.12)',  text: '#1e5aa8' },
 };
@@ -470,12 +470,12 @@ export function turnsCountersHtml({ total = 0, unknown = 0, bonus = 0, addon = n
 }
 // The whole top block (avatar + status word + billed $) is ONE button → a finger-sized target; the status
 // menu positions itself from event.currentTarget, so the onclick stays on this same element.
-function turnsTechCellHtml({ staffId, st, pal, isNextUp, billed, counters }) {
+export function turnsTechCellHtml({ staffId, st, pal, isNextUp, billed, counters }) {
   const name = escHtml(st.name || '');
   const avatar = st.photo ? `<img src="${escHtml(st.photo)}" class="turns-av-img" alt="">` : `<span class="turns-av-ini">${escHtml(turnsInitials(st.name))}</span>`;
   const nextBadge = isNextUp ? `<span class="turns-next-badge"><span class="material-symbols-outlined">arrow_upward</span>Next</span>` : '';
   return `<div class="turns-tech-cell" style="--tp-line:${pal.line};--tp-fill:${pal.fill};--tp-chip:${pal.chip};--tp-text:${pal.text}">
-    <button type="button" class="turns-tech-top" onclick="showTechStatusMenu(event,'${staffId}','turns')" aria-label="${name}, ${pal.word} — open status menu"><span class="turns-av">${avatar}</span><span class="turns-tech-meta">${nextBadge}<span class="turns-status"><span class="turns-dot"></span>${pal.word}</span><span class="turns-billed turns-tech-billed">$${billed.toFixed(0)}</span></span></button>
+    <button type="button" class="turns-tech-top" onclick="showTechStatusMenu(event,'${staffId}','turns')" aria-label="${name}, ${pal.word} — open status menu"><span class="turns-av">${avatar}</span><span class="turns-tech-meta">${nextBadge}<span class="turns-status"><span class="turns-dot"></span><span class="turns-status-word">${pal.word}</span></span><span class="turns-billed turns-tech-billed">$${billed.toFixed(0)}</span></span></button>
     <div class="turns-tech-name" title="${name}">${name}</div>
     ${counters}
   </div>`;
@@ -520,12 +520,14 @@ function turnsCardInnerHtml({ e, a, key, tt, turnLabel, estimated, hideSvc, hide
   const act = live ? turnsActionLabel(key) : '';
   const actHtml = act ? `<span class="turns-card-act text-[10px] font-bold">${act}</span>` : '';
   const r3 = timer || actHtml ? `<div class="flex items-center justify-between gap-1 leading-tight">${timer || '<span></span>'}${actHtml}</div>` : '';
-  const appt = live && e.isAppointment ? `<span class="turns-appt" title="Booked appointment" style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0;font-size:8px;font-weight:700;line-height:1;padding:2px 5px;border-radius:999px"><span class="material-symbols-outlined" style="font-size:9px;font-variation-settings:'FILL' 1">event</span>Appt</span>` : '';
+  const appt = live && e.isAppointment ? `<span class="turns-appt" title="Booked appointment"><span class="material-symbols-outlined">event</span>Appt</span>` : '';
+  // Worst case (party letter + "1/2" chip + a wide badge) leaves the name ~30px: the link chip then moves to the meta line.
+  const linkInMeta = !!(party && link);
   const detail = [hideSvc ? null : svcLabel, a.station || null, costStr || null].filter(Boolean).map(escHtml).join(' · ');
-  return `<div class="flex items-center justify-between gap-0.5 mb-0.5"><div class="flex items-center gap-0.5 min-w-0">${party}${link}<span class="font-semibold text-[11px] truncate" title="${escHtml(e.name)}">${escHtml(e.name)}</span></div>${bdg}</div>
+  return `<div class="flex items-center justify-between gap-0.5 mb-0.5"><div class="flex items-center gap-0.5 min-w-0">${party}${linkInMeta ? '' : link}<span class="font-semibold text-[11px] truncate" title="${escHtml(e.name)}">${escHtml(e.name)}</span></div>${bdg}</div>
             <div class="text-[10px] leading-tight">${detail}</div>
             ${r3}
-            <div class="flex items-center gap-1"><span class="turns-card-sub text-[9px]" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${metaHtml}</span>${appt}</div>`;
+            <div class="flex items-center gap-1">${linkInMeta ? link : ''}<span class="turns-card-sub text-[9px]" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${metaHtml}</span>${appt}</div>`;
 }
 
 // The Turns-board part of the Color key (account menu → Color key). Built from the same classes and palette the
@@ -535,22 +537,30 @@ export function turnsColorKeyHtml() {
   const note = t => `<div class="text-[12px] font-body text-on-surface-variant mb-2.5" style="line-height:1.35">${t}</div>`;
   const row = (sw, text) => `<div class="inline-flex items-center gap-2 min-w-0">${sw}<span>${text}</span></div>`;
   const dot = key => { const p = turnsTechPalette(key); return `<span style="width:22px;height:22px;border-radius:50%;box-sizing:border-box;border:2px solid ${p.line};background:${p.fill};display:inline-block;flex-shrink:0"></span>`; };
-  const tech = ['Available', 'In Service', 'On Break', 'Off', 'Assigned'].map(k => row(dot(k), turnsTechPalette(k).word)).join('');
-  const chip = (cls, txt) => `<span class="${cls}" style="display:inline-block;flex-shrink:0;min-width:74px;text-align:center;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600">${txt}</span>`;
-  const states = [['tc-wait', 'Waiting', 'not started'], ['tc-service', 'In service', 'being worked on'], ['tc-done', 'Done', 'finished, not paid'], ['tc-await', 'Awaiting price', 'technician will price'], ['tc-paid', 'Paid', 'sale finished']]
+  const sub = t => ` <span class="text-on-surface-variant" style="font-size:12px">${t}</span>`;
+  const techNote = { Assigned: '— has a waiting customer' };
+  const tech = ['Available', 'In Service', 'On Break', 'Off', 'Assigned'].map(k => row(dot(k), turnsTechPalette(k).word + (techNote[k] ? sub(techNote[k]) : ''))).join('');
+  const chip = (cls, txt) => `<span class="${cls}" style="display:inline-block;flex-shrink:0;min-width:84px;text-align:center;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600">${txt}</span>`;
+  const states = [['tc-wait', 'Waiting', 'not started — the card says “Assigned”'], ['tc-service', 'In service', 'being worked on — a timer runs'], ['tc-done', 'Done', 'finished, not paid — “Pay”'], ['tc-await', 'Awaiting price', 'technician will price — “Price”'], ['tc-paid', 'Paid', 'sale finished — “Paid”']]
     .map(([c, w, m]) => row(chip('turns-card ' + c, w), m)).join('');
   const bdg = (k, txt) => `<span class="turns-bdg k-${k} text-[11px] font-headline font-bold" style="margin-left:0">${txt}</span>`;
-  const badges = [[`<span class="tc-service" style="display:inline-flex">${bdg('count', '3')}</span>`, 'turn number (takes the card’s colour)'], [bdg('half', '0.5'), 'half turn'], [bdg('bonus', 'Bonus'), 'bonus service'], [bdg('est', '~2'), 'estimate — no price entered yet'], [bdg('q', '?'), 'needs a price']]
+  // The counted and "?" badges take their colours from a card state, so the legend wraps them in one.
+  const inState = (cls, html) => `<span class="${cls}" style="display:inline-flex">${html}</span>`;
+  const badges = [[inState('tc-service', bdg('count', '3')), 'turn number (takes the card’s color)'], [bdg('half', '0.5'), 'half turn'], [bdg('bonus', 'Bonus'), 'bonus service'], [bdg('est', '~2'), 'estimate — no price entered yet'], [inState('tc-paid', bdg('q', '?')), 'needs a price']]
     .map(([b, m]) => row(b, m)).join('');
   const letter = `<span class="turns-party" style="background:#0f766e;margin-right:0">A</span>`;
   const link = `<span class="turns-link" style="background:#b45309;margin-right:0">1/2</span>`;
-  const appt = (c, t) => `<span class="turns-appt-card${c}" style="display:inline-block;flex-shrink:0;min-width:74px;text-align:center;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600">${t}</span>`;
+  const appt = (c, t) => `<span class="turns-appt-card${c}" style="display:inline-block;flex-shrink:0;min-width:84px;text-align:center;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600">${t}</span>`;
   const extras = [row(letter, 'same party (matching outline)'), row(link, 'same customer, service 1 of 2'),
+    row(chip('turns-skip-card', 'Skipped'), 'a turn passed with no customer'),
     row(appt('', 'Next appt'), 'appointment coming up'), row(appt(' is-late', 'Late appt'), 'appointment is late')].join('');
+  const next = `<span class="turns-next-badge"><span class="material-symbols-outlined">arrow_upward</span>Next</span>`;
   return `<div class="border-t border-surface-container-high pt-4">${head('Turns board')}
     ${note('The round picture shows the technician’s status — tap it to change it.')}
-    <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm font-body text-on-surface mb-4">${tech}</div>
-    ${note('Customer cards take their colour from the service status; a word at the bottom right tells you the next step.')}
+    <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm font-body text-on-surface mb-3">${tech}</div>
+    <div class="grid grid-cols-1 gap-y-2.5 text-sm font-body text-on-surface mb-3">${row(next, 'whose turn is next')}</div>
+    ${note('The small square beside a technician’s name: <b>turns</b> · a <b>?</b> when a service has no price yet (or <b>+Nb</b> bonus turns) · the add-on count. Each number always sits in the same spot.')}
+    ${note('Customer cards take their color from the service status; the word at the bottom right says where it stands.')}
     <div class="grid grid-cols-1 gap-y-2.5 text-sm font-body text-on-surface mb-4">${states}</div>
     ${note('On a card')}
     <div class="grid grid-cols-1 gap-y-2.5 text-sm font-body text-on-surface mb-4">${badges}</div>
@@ -622,7 +632,9 @@ export function toggleTurnsHideOff() {
 // right edge is draggable. Clamped so it can't collapse or swallow the board. Device-local (like
 // the text size) and applied as a CSS var on #panel-turns so a live resize never rebuilds the grid
 // (a rebuild would reset every lane's horizontal scroll).
-const TURNS_TECHCOL_MIN = 176, TURNS_TECHCOL_MAX = 280, TURNS_TECHCOL_DEFAULT = 216;   // default fits the avatar + "Working now" + the 2×2 counter square; the min lets the status word ellipsize
+// Default fits the avatar + "Working now" (88.8px measured at 10.5px) + the 2×2 counter square with ~8px to spare; at the minimum only
+// "Working now" truncates (with an ellipsis — the word is the colour-blind backstop for the avatar tint).
+const TURNS_TECHCOL_MIN = 208, TURNS_TECHCOL_MAX = 280, TURNS_TECHCOL_DEFAULT = 224;
 export function _clampTechColW(px) {
   const n = Math.round(Number(px));
   return Number.isFinite(n) ? Math.max(TURNS_TECHCOL_MIN, Math.min(TURNS_TECHCOL_MAX, n)) : TURNS_TECHCOL_DEFAULT;
@@ -633,6 +645,12 @@ function setTurnsTechColW(px) { localStorage.setItem('muse_turns_techcol_w', Str
 // One in-flow seam per row (every row's seam resizes the one shared column). A single delegated listener —
 // no per-render handlers and no pixel arithmetic. Dragging sets the CSS var live (no grid rebuild, so no
 // lane loses its horizontal scroll); release saves; double-click resets.
+// What releasing the seam does: no movement → nothing is saved (and the live preview is re-applied from storage);
+// a real drag → clamp and save. Pure so it can be tested.
+export function turnsSeamResult(startW, moved) {
+  if (!Number.isFinite(moved) || moved === 0) return { persist: false, width: _clampTechColW(startW) };
+  return { persist: true, width: _clampTechColW(startW + moved) };
+}
 (function initTurnsSeam() {
   let drag = null;
   document.addEventListener('pointerdown', e => {
@@ -649,7 +667,8 @@ function setTurnsTechColW(px) { localStorage.setItem('muse_turns_techcol_w', Str
     if (!drag) return;
     const moved = Number(e && e.clientX) ? e.clientX - drag.x : 0;
     const startW = drag.w; drag = null; document.body.style.userSelect = '';
-    setTurnsTechColW(startW + moved);
+    const r = turnsSeamResult(startW, moved);
+    if (r.persist) setTurnsTechColW(r.width); else _applyTurnsTechColW();   // a plain click must not freeze today's default into storage
   };
   document.addEventListener('pointerup', end);
   document.addEventListener('pointercancel', end);
@@ -898,7 +917,7 @@ export function renderTurnsTechGrid() {
         const ts = new Date(item.skip.at).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
         const tl = Number.isInteger(turnCounter) ? turnCounter : turnCounter.toFixed(1);
         return `<div class="flex-shrink-0 w-[150px] px-1"><div class="turns-skip-card w-full h-full rounded-xl px-2 py-1.5 text-left text-xs font-body relative" style="min-height:${slotH}px">
-          <button onclick="event.stopPropagation();removeTurnSkip('${item.skip.id}')" title="Remove skipped turn" style="position:absolute;top:2px;right:3px;line-height:1" class="turns-skip-x hover:opacity-70"><span class="material-symbols-outlined" style="font-size:15px">close</span></button>
+          <button onclick="event.stopPropagation();removeTurnSkip('${item.skip.id}')" title="Remove skipped turn" aria-label="Remove skipped turn" class="turns-skip-x"><span class="material-symbols-outlined" style="font-size:15px">close</span></button>
           <div class="flex items-center gap-1 pr-4"><span class="material-symbols-outlined" style="font-size:14px">skip_next</span><span class="font-semibold text-[11px]">Skipped</span><span class="text-[11px] font-headline font-bold ml-auto">${tl}</span></div>
           <div class="text-[10px] leading-tight" style="margin-top:2px">Turn passed · no customer</div>
           <div class="text-[9px]" style="margin-top:2px">${ts}</div>
@@ -989,7 +1008,7 @@ export function renderTurnsQueue() {
   function buildCard(e) {
     const timeStr = new Date(e.checkinTime).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
     const groupDot = e.groupId ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:5px;background:${e.groupColor||'#888'};color:#fff;font-size:9px;font-weight:800;flex-shrink:0">${partyLetters.get(e.groupId) || '•'}</span>` : '';
-    const groupLbl = e.groupLabel ? `<span class="text-[10px] font-body italic ml-0.5" style="color:${e.groupColor||'#888'}">${e.groupLabel}</span>` : '';
+    const groupLbl = e.groupLabel ? `<span class="text-[10px] font-body italic ml-0.5" style="color:${e.groupColor||'#888'}">${escHtml(e.groupLabel)}</span>` : '';
     // Avatar bubble is STATUS-colored + consistent for everyone (green in service · blue done ·
     // violet awaiting-price · amber waiting), so it reads at a glance and party members no longer get
     // a different-colored bubble. Party grouping still shows via the small letter badge (groupDot).
@@ -997,7 +1016,7 @@ export function renderTurnsQueue() {
     // it doesn't look identical to a ready-to-pay "Done" ticket.
     const _es = effectiveEntryStatus(e);
     const _av = serviceLineStyle(_es).pill;
-    const avatar = `<div class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-headline font-bold" style="background:${_av.bg};color:${_av.fg}">${escHtml(e.name.charAt(0).toUpperCase())}</div>`;
+    const avatar = `<div class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-headline font-bold" style="background:${_av.bg};color:${_av.fg}">${escHtml(String(e.name || '').charAt(0).toUpperCase())}</div>`;
     const assignments = (e.assignments||[]).filter(a => a.techId || a.serviceId);
     const es = suggestions[e.id] || {};
     // Unassigned-service row (shared): used for a fully-unassigned entry AND for the services of a MIXED
@@ -1044,7 +1063,7 @@ export function renderTurnsQueue() {
     // awaiting-aware status as the avatar bubble so an unpriced ticket is visually distinct from a
     // ready-to-pay "Done" one.
     const _kind = _es==='inservice' ? 'service' : _es==='awaiting' ? 'await' : _es==='complete' ? 'done' : 'wait';
-    return `<div class="turns-side-card turns-side-${_kind} px-3 py-2 cursor-grab hover:brightness-95 transition-all select-none" data-entry-id="${e.id}" onclick="showGroupAssignModal('${e.id}')">
+    return `<div class="turns-side-card turns-side-${_kind} px-3 py-2 cursor-grab transition-all select-none" data-entry-id="${e.id}" onclick="showGroupAssignModal('${e.id}')">
       <div class="flex items-start gap-2 pointer-events-none">${avatar}
         <div class="min-w-0 flex-grow"><div class="flex items-center gap-1 flex-wrap leading-tight">${groupDot}<span class="font-headline font-semibold text-on-surface text-sm">${escHtml(e.name)}</span>${preferredTechBadgeHtml(e.phone, { fontSize: 10, iconOnly: true })}${groupLbl}<span class="text-[10px] font-body text-on-surface-variant ml-1">${timeStr} · <span data-checkin-ts="${entryStatusSince(e)}">${formatElapsed(entryStatusSince(e))}</span></span></div>${serviceContent}${cardNotePreview(e.phone, e.txnNote)}</div></div></div>`;
   }
@@ -1127,14 +1146,14 @@ export function openTurnsAssign(techId, slotIndex) {
     });
   });
   const list = document.getElementById('turns-assign-list');
-  if (options.length === 0) list.innerHTML = `<div class="text-sm font-body text-on-surface-variant text-center py-4">No waiting services ${tech?.name || 'this tech'} can take</div>`;
+  if (options.length === 0) list.innerHTML = `<div class="text-sm font-body text-on-surface-variant text-center py-4">No waiting services ${escHtml(tech?.name || 'this tech')} can take</div>`;
   else {
     const byCustomer = {};
     options.forEach(o => { const k = String(o.entry.id); if (!byCustomer[k]) byCustomer[k] = { entry: o.entry, svcs: [] }; byCustomer[k].svcs.push(o); });
     list.innerHTML = Object.values(byCustomer).map(({ entry: e, svcs }) => {
       const timeStr = new Date(e.checkinTime).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
-      const svcButtons = svcs.map(({ serviceId, svcLabel }) => `<button onclick="assignServiceFromTurns('${e.id}','${serviceId}')" class="w-full flex items-center gap-3 px-4 py-2 hover:bg-surface-container transition-colors text-left border-t border-surface-container-high"><div class="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0"></div><span class="text-sm font-body font-semibold text-on-surface">${svcLabel}</span></button>`).join('');
-      return `<div class="border border-surface-container-high rounded-xl mb-2 overflow-hidden"><div class="px-4 py-2 bg-surface-container flex items-center justify-between"><span class="font-headline font-semibold text-on-surface text-sm">${e.name}</span><span class="text-[11px] font-body text-on-surface-variant">${timeStr}</span></div>${svcButtons}</div>`;
+      const svcButtons = svcs.map(({ serviceId, svcLabel }) => `<button onclick="assignServiceFromTurns('${e.id}','${serviceId}')" class="w-full flex items-center gap-3 px-4 py-2 hover:bg-surface-container transition-colors text-left border-t border-surface-container-high"><div class="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0"></div><span class="text-sm font-body font-semibold text-on-surface">${escHtml(svcLabel)}</span></button>`).join('');
+      return `<div class="border border-surface-container-high rounded-xl mb-2 overflow-hidden"><div class="px-4 py-2 bg-surface-container flex items-center justify-between"><span class="font-headline font-semibold text-on-surface text-sm">${escHtml(e.name)}</span><span class="text-[11px] font-body text-on-surface-variant">${timeStr}</span></div>${svcButtons}</div>`;
     }).join('');
   }
   const m = document.getElementById('turns-assign-modal'); m.classList.remove('hidden'); m.style.display = 'flex';
@@ -1403,10 +1422,10 @@ export function showTurnsTechSelector() {
   const allForDisplay = [...currentOrder.map(id => activeOnly.find(s => s.id === id)).filter(Boolean), ...remaining];
   list.innerHTML = allForDisplay.map(st => {
     const inOrder = currentOrder.includes(st.id), orderIdx = currentOrder.indexOf(st.id);
-    const photo = st.photo ? `<img src="${st.photo}" class="w-9 h-9 rounded-full object-cover flex-shrink-0">` : `<div class="w-9 h-9 rounded-full bg-surface-container-high flex items-center justify-center flex-shrink-0"><span class="text-xs font-headline font-bold text-on-surface">${st.name.charAt(0)}</span></div>`;
+    const photo = st.photo ? `<img src="${escHtml(st.photo)}" class="w-9 h-9 rounded-full object-cover flex-shrink-0">` : `<div class="w-9 h-9 rounded-full bg-surface-container-high flex items-center justify-center flex-shrink-0"><span class="text-xs font-headline font-bold text-on-surface">${escHtml(String(st.name || '').charAt(0))}</span></div>`;
     return `<div class="flex items-center gap-3 p-3 rounded-xl mb-1 cursor-pointer select-none tech-order-item ${inOrder ? 'bg-primary/10 border border-primary/30' : 'bg-surface-container border border-transparent'}" data-staff-id="${st.id}" data-in-order="${inOrder}" onclick="toggleTurnsTechOrder('${st.id}')">
       <span class="material-symbols-outlined text-outline-variant cursor-grab tech-drag-handle" style="font-size:20px" onpointerdown="startTechReorder(event)">drag_indicator</span>${photo}
-      <div class="flex-grow"><div class="font-headline font-semibold text-on-surface text-sm">${st.name}</div>${inOrder ? `<div class="text-[11px] font-body text-primary">Turn order: #${orderIdx+1}</div>` : '<div class="text-[11px] font-body text-on-surface-variant">Not in today\'s rotation</div>'}</div>
+      <div class="flex-grow"><div class="font-headline font-semibold text-on-surface text-sm">${escHtml(st.name)}</div>${inOrder ? `<div class="text-[11px] font-body text-primary">Turn order: #${orderIdx+1}</div>` : '<div class="text-[11px] font-body text-on-surface-variant">Not in today\'s rotation</div>'}</div>
       <div class="w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${inOrder ? 'bg-primary border-primary' : 'border-outline-variant'}">${inOrder ? '<span class="material-symbols-outlined text-on-primary" style="font-size:14px;font-variation-settings:\'FILL\' 1">check</span>' : ''}</div></div>`;
   }).join('');
   const m = document.getElementById('turns-tech-modal'); m.classList.remove('hidden'); m.style.display = 'flex';
@@ -1589,7 +1608,7 @@ function renderTurnsHistoryView() {
     // Same technician look as the live board, built ONLY from the shared classes — no status button, no
     // resizer, no drop / drag hooks: a past day is a record, not a live surface.
     const avatar = (!isUnassigned && st.photo) ? `<img src="${escHtml(st.photo)}" class="turns-av-img" alt="">` : `<span class="turns-av-ini">${isUnassigned ? '?' : escHtml(turnsInitials(name))}</span>`;
-    const techCell = `<div class="turns-tech-cell" style="--tp-line:${accent};--tp-fill:${accentFill}">
+    const techCell = `<div class="turns-tech-cell" style="--tp-line:${accent};--tp-fill:${accentFill};--tp-text:${isUnassigned ? '#52525b' : '#1a5252'}">
       <div class="turns-tech-top is-static"><span class="turns-av">${avatar}</span><span class="turns-tech-meta"><span class="turns-tech-billed turns-billed">$${billed.toFixed(0)} billed</span></span></div>
       <div class="turns-tech-name" title="${escHtml(name)}">${escHtml(name)}</div>
       ${turnsCountersHtml({ total: full + half, unknown: 0, bonus, addon: null })}
@@ -1716,7 +1735,10 @@ export function exportTurnsPDF() {
 // Pure edge-scroll maths for a live drag: a finger/pointer within 56px of the grid's top or bottom edge scrolls it
 // (signed px per frame, faster nearer the edge, capped at 16). With 12–15 technicians the target row is often
 // off-screen, and a touch drag can't also scroll the page — so the board must scroll itself.
-export function turnsEdgeScrollDelta(y, top, bottom, band = 56, max = 16) {
+// x/left/right are optional: when given, the board only scrolls while the pointer is over it — the sidebar shares
+// the board's vertical extent, so lifting its lowest card must not scroll the lanes away.
+export function turnsEdgeScrollDelta(y, top, bottom, band = 56, max = 16, x, left, right) {
+  if (Number.isFinite(x) && Number.isFinite(left) && Number.isFinite(right) && (x < left || x > right)) return 0;
   if (!Number.isFinite(y) || !Number.isFinite(top) || !Number.isFinite(bottom) || bottom - top < band * 2) return 0;
   if (y < top + band) return -Math.min(max, Math.max(1, Math.round(max * (top + band - y) / band)));
   if (y > bottom - band) return Math.min(max, Math.max(1, Math.round(max * (y - (bottom - band)) / band)));
@@ -1731,7 +1753,7 @@ export function turnsEdgeScrollDelta(y, top, bottom, band = 56, max = 16) {
     dragRaf = 0;
     if (!isDragging || !lastPt) return;
     const grid = document.getElementById('turns-tech-grid');
-    if (grid) { const r = grid.getBoundingClientRect(); const dy = turnsEdgeScrollDelta(lastPt.y, r.top, r.bottom); if (dy) grid.scrollTop += dy; }
+    if (grid) { const r = grid.getBoundingClientRect(); const dy = turnsEdgeScrollDelta(lastPt.y, r.top, r.bottom, undefined, undefined, lastPt.x, r.left, r.right); if (dy) grid.scrollTop += dy; }
     const pt = document.elementFromPoint(lastPt.x, lastPt.y);
     const empty = pt?.closest?.('.turns-empty-slot') || null;
     const filled = pt?.closest?.('.turns-filled-slot') || null;
