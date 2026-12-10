@@ -10,6 +10,7 @@ import { serviceTimeInfo } from './servicetime.js';
 import { getBubblePrefs } from './bubble-prefs.js';
 import { cardNotePreview, preferredTechIdFor, preferredTechBadgeHtml } from './square-customers.js';
 import { normalizeNotesList, NOTE_MAX } from '../staff-notes-util.js';
+import { reportError } from '../reporter.js';
 
 const cfg = () => getState().config;
 const q   = () => getState().queue;
@@ -221,6 +222,14 @@ export function getTechTurns(techId) {
   return { full, half, bonus, total: full + half, unknown, dedicated };
 }
 
+// Billed today = a tech's assignment costs for work PERFORMED (Complete OR Paid): the tech earns the
+// turn when the work is done, regardless of payment. ONE helper so the technician cell and the
+// sidebar's "Services billed today" bar can never disagree.
+export function billedFromAssignments(items) {
+  return (items || []).reduce((sum, it) => { const ast = getAssignmentStatus(it.entry, it.assignment); return sum + ((ast === 'complete' || isPaidStatus(ast)) ? (it.assignment.cost || 0) : 0); }, 0);
+}
+export function techBilledToday(techId) { return billedFromAssignments(getTechAllAssignments(techId)); }
+
 // ── Item 3: don't recommend a tech holding a still-waiting (assigned, not-started) customer ──
 // A tech reads "Available" while a customer is assigned-but-waiting; these keep such a tech out of the
 // suggestions AND the "Next up" badge — but if EVERY available tech is holding someone, the pool falls
@@ -408,7 +417,16 @@ function acceptBtnHtml(entryId, serviceId, techName) {
 }
 
 // ── Render ────────────────────────────────────────
-export function renderTurns() { _applyTurnsTextSize(); _applyTurnsTotals(); _applyTurnsHideOffBtn(); _applyTurnsTechColW(); _applyTurnsTotalColW(); renderTurnsTechGrid(); renderTurnsQueue(); applyTurnsApptStripVisibility(); startTurnsApptRefresh(); }
+// renderTurns is called from checkout, status, check-in, calendar and photo code (often while this tab is
+// hidden), so it must NEVER throw: each region is isolated and a failure is reported, not propagated —
+// one broken region must not blank the rest of the board or abort the caller's own work.
+function _renderRegion(name, fn) { try { fn(); } catch (err) { console.error('[turns] ' + name + ' failed', err); reportError('turns:' + name, err); } }
+export function renderTurns() {
+  _renderRegion('prefs', () => { _applyTurnsTextSize(); _applyTurnsTotals(); _applyTurnsHideOffBtn(); _applyTurnsTechColW(); _applyTurnsTotalColW(); });
+  _renderRegion('grid', renderTurnsTechGrid);
+  _renderRegion('sidebar', renderTurnsQueue);
+  _renderRegion('strip', () => { applyTurnsApptStripVisibility(); startTurnsApptRefresh(); });
+}
 
 // ── Per-device "$ billed" totals show/hide (Turns toolbar) ────────────────────
 // Device-local (like the text size) — hide each tech's billed dollar total on a
@@ -732,9 +750,7 @@ export function renderTurnsTechGrid() {
     if (!st) return '';
     const turns = getTechTurns(staffId);
     const allAssign = getTechAllAssignments(staffId);
-    // Billed today = this tech's assignment costs for work performed (Complete OR
-    // Paid) — the tech earns the turn when the work is done, regardless of payment.
-    const billed = allAssign.reduce((sum, it) => { const ast = getAssignmentStatus(it.entry, it.assignment); return sum + ((ast === 'complete' || isPaidStatus(ast)) ? (it.assignment.cost || 0) : 0); }, 0);
+    const billed = billedFromAssignments(allAssign);
     if (allAssign.some(a => getAssignmentStatus(a.entry, a.assignment) === 'inservice')) activeCount++;
     const sc = getTechStatusColor(staffId);
     const isNextUp = staffId === nextUpId;
@@ -942,14 +958,23 @@ export function renderTurnsTechGrid() {
   }
 }
 
+// Who is listed where in the right-hand sidebar. A ticket can legitimately appear in BOTH Waiting and
+// In Service (one service started, another still waiting). `active` lists completed tickets (awaiting
+// payment) FIRST, then in-service — the desk's "who still has to pay" comes first.
+export function turnsSidebarMembers(queue) {
+  const list = Array.isArray(queue) ? queue : [];
+  const waiting = list.filter(e => { if (isPaidStatus(e.status)) return false; if (!e.assignments || e.assignments.length === 0) return e.status === 'waiting'; return e.assignments.some(a => getAssignmentStatus(e, a) === 'waiting'); });
+  const inservice = list.filter(e => { if (!e.assignments || e.assignments.length === 0) return e.status === 'inservice'; return e.assignments.some(a => getAssignmentStatus(e, a) === 'inservice'); });
+  const complete = list.filter(e => e.status === 'complete');   // service done, payment pending
+  return { waiting, inservice, complete, active: [...complete, ...inservice] };
+}
+
 export function renderTurnsQueue() {
   const waitingList = document.getElementById('turns-waiting-list');
   const activeList  = document.getElementById('turns-active-list');
-  if (!waitingList || !activeList) return;
+  if (!waitingList && !activeList) return;   // each list renders on its own: a missing host must not blank the other
   const { hideTech, hideSvc } = getBubblePrefs();   // W2-6 (no per-service time on these cards, so hideTime is a no-op here)
-  const waiting = q().filter(e => { if (isPaidStatus(e.status)) return false; if (!e.assignments || e.assignments.length === 0) return e.status === 'waiting'; return e.assignments.some(a => getAssignmentStatus(e, a) === 'waiting'); });
-  const inservice = q().filter(e => { if (!e.assignments || e.assignments.length === 0) return e.status === 'inservice'; return e.assignments.some(a => getAssignmentStatus(e, a) === 'inservice'); });
-  const complete = q().filter(e => e.status === 'complete');   // service done, payment pending
+  const { waiting, inservice, complete, active: activeCards } = turnsSidebarMembers(q());
   const wLabel = document.getElementById('turns-waiting-label'); if (wLabel) wLabel.textContent = waiting.length + ' in queue';
   const aLabel = document.getElementById('turns-active-label'); if (aLabel) aLabel.textContent = (complete.length ? complete.length + ' complete · ' : '') + inservice.length + ' in service';
   const suggestions = buildSuggestions();
@@ -1020,9 +1045,8 @@ export function renderTurnsQueue() {
       <div class="flex items-start gap-2 pointer-events-none">${avatar}
         <div class="min-w-0 flex-grow"><div class="flex items-center gap-1 flex-wrap leading-tight">${groupDot}<span class="font-headline font-semibold text-on-surface text-sm">${escHtml(e.name)}</span>${preferredTechBadgeHtml(e.phone, { fontSize: 10, iconOnly: true })}${groupLbl}<span class="text-[10px] font-body text-on-surface-variant ml-1">${timeStr} · <span data-checkin-ts="${entryStatusSince(e)}">${formatElapsed(entryStatusSince(e))}</span></span></div>${serviceContent}${cardNotePreview(e.phone, e.txnNote)}</div></div></div>`;
   }
-  waitingList.innerHTML = waiting.length === 0 ? '<div class="px-4 py-3 text-xs text-on-surface-variant text-center">No one waiting</div>' : waiting.map(buildCard).join('');
-  const activeCards = [...complete, ...inservice];   // completed (awaiting payment) at the top, then in-service
-  activeList.innerHTML = activeCards.length === 0 ? '<div class="px-4 py-3 text-xs text-on-surface-variant text-center">No one active</div>' : activeCards.map(buildCard).join('');
+  if (waitingList) waitingList.innerHTML = waiting.length === 0 ? '<div class="px-4 py-3 text-xs text-on-surface-variant text-center">No one waiting</div>' : waiting.map(buildCard).join('');
+  if (activeList) activeList.innerHTML = activeCards.length === 0 ? '<div class="px-4 py-3 text-xs text-on-surface-variant text-center">No one active</div>' : activeCards.map(buildCard).join('');
 }
 
 function reorderTurnSlots(techId, moveEntryId, beforeEntryId) {
