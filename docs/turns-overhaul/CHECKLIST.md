@@ -20,6 +20,9 @@ Plain English: this is the shopping list for the rebuild. The two big lists say 
 | S5 | Mostly visual. Turn logic unchanged. |
 | S6 | An iPad layout may be proposed AND built: sidebar beside the board, finger-sized buttons, tap in place of hover. |
 | S7 | Muse's rules stay wherever Gemini's mockup disagrees; uncertainties come to the owner (section 3). |
+| S8 | **Technicians** button moves into the slot where Gemini's "Before / After" button sat (right group, between ⋯ and Quick Sale), in Gemini's button look. Behaviour unchanged. (owner, 2nd round) |
+| S9 | **Technician photo:** tapping it keeps opening the status menu (unchanged); only the visual changes to Gemini's avatar-with-status-ring style. (owner, 2nd round) |
+| S10 | **Every recommendation in section 3 is approved EXCEPT D2 (detail), D9 and D10, which are reopened below.** (owner, 2nd round: "all other assumptions are correct") |
 | — | Floor Plan untouched. Up to 15 technicians. Barlow font is its own step. v6.33 (station-replace confirm) rides with the first Turns release. |
 
 ## 2. Build slices (each a shippable release; one at a time)
@@ -42,15 +45,15 @@ Each has my recommendation. Say "go with your recommendations" or change any.
 | # | Question | Recommendation |
 |---|---|---|
 | D1 | Muse has a 5th technician state, **Assigned** (holds a customer not yet started; blue ring today). Gemini has only four colours. | Keep a blue ring + the word "Assigned". Blue is not used for any other technician state, so no clash. |
-| D2 | Muse shows **technician photos**; Gemini uses neutral black initials. | Photo when one exists, black initials when not; the status ring goes round either. |
+| D2 | *(S9 settles the behaviour.)* Left open: inside Gemini's 28 px ring, show the photo, or black initials? | Recommendation: photo when one exists, black initials when not. **Open question Q1.** |
 | D3 | **Floor Total** is new (Muse has none). Gemini sums every card including guests still waiting. | Show the sum of the technicians' "$ billed" (Done + Paid only), pinned at the bottom of the sidebar, hidden together with the Totals privacy toggle (L-016). |
 | D4 | Gemini's button says "Seat w/ Lyn **@ P2**" (a station). Muse never suggests a station. | Button reads "Seat w/ Lyn" with no station. Suggesting stations would be new logic, against S5. |
 | D5 | Gemini shows "**Req:** Lyn" (guest asked for Lyn). I found no "requested technician" field in the check-in data; Muse has only the customer's **preferred** technician (star). | Show "Pref: Name" from the customer record. "Req:" waits until the check-in revamp adds the field. |
 | D6 | **New Entry** button: Gemini's toolbar has none. The header's "+ Check In" opens the same walk-in builder (L-024). | Remove it from the Turns toolbar (duplicate). |
 | D7 | **Appointments strip** default: Gemini on, Muse off per device. Tapping a chip: Gemini → check-in form, Muse → the appointment pop-up (confirm, no-show, notes, edit, quick check-in). | Keep Muse's destination and each device's saved on/off; default stays off. |
 | D8 | **Text size**: Muse has Standard/Large in Settings; Gemini has Compact/Standard/Large in Display. | Move it into Display, same saved setting; add Compact (helps a 15-technician day). |
-| D9 | **Counter-column resizer** (a second invisible drag handle). Gemini's counters sit in the technician cell at fixed width. | Drop that handle; keep the technician-column seam and the sidebar handle. |
-| D10 | Muse's **up to 3 add-on counters** ("GEL 2") and half-turns ("4.5t") aren't in Gemini's design. | Put add-ons in the small line under the turn count; half-turns in the same badge (widened). |
+| D9 | **Counter-column resizer** (a second invisible drag handle). | **Reopened — owner asked for a fuller explanation. Open question Q2.** Until answered nothing is dropped. |
+| D10 | **Counters.** Owner: half-turns and add-on counters ARE in Gemini's design, in a 4-cell square at the right of the technician cell, each item in a fixed position. Reviewed: the code and screenshot 01 show four cells — top-left turn count ("6t"), top-right the "?" marker, bottom-left bonus ("+1b"), bottom-right wax ("1w"). No half-turn is drawn anywhere (every count in the screenshot is whole, the badge is 22 px wide) and only ONE add-on cell exists (wax). | **Reopened. Open question Q3** (Muse supports a half-turn "4.5t" and up to 3 add-ons). |
 | D11 | **Hover spotlight** (hover a linked/party card → others dim). Touch has no hover. | Desktop hover first. iPad: tap the small link/party chip toggles it (later slice). |
 | D12 | iPad **portrait** (834 wide): sidebar beside the board leaves ~500 px for turns. | Landscape: sidebar beside the board. Portrait: sidebar becomes a slide-in drawer with a count badge. |
 | D13 | **Retire** two settings the new look makes meaningless: "Tech/turn separation" (each technician becomes its own glass row) and the iPad-only "Active list" hide (three stacked sections replace it). | Retire both (stored values left alone, harmless). |
@@ -59,7 +62,7 @@ Each has my recommendation. Say "go with your recommendations" or change any.
 
 | Control (live) | Suggested home |
 |---|---|
-| **Technicians** (build today's rotation; blank every morning) | Stay a visible toolbar button, right group beside Display. |
+| **Technicians** (build today's rotation; blank every morning) | Decided (S8): the slot where Gemini's "Before / After" button sat, between ⋯ and Quick Sale. |
 | **Tap a technician's photo** → Available / Break / Off + service list + notes | Unchanged: avatar tap (Gemini's mockup made it inert). |
 | **New Entry** | Removed from toolbar, header "+ Check In" covers it (D6). |
 | **Date ‹ › + day picker + past-day view** | Same place (Gemini's arrows were inert). Past-day grid rebuilt in the same look, still read-only. |
@@ -73,6 +76,14 @@ Each has my recommendation. Say "go with your recommendations" or change any.
 | **Drag-and-drop (assign, move, reorder) + hold-to-drag on iPad** | Unchanged; every listed drag selector stays. |
 | **Resize: technician column, sidebar** | Kept (Gemini adds double-click reset). |
 | **Color key** (account menu) and **in-app Guide** text | Updated to the new colours/words in the same slice. |
+
+## 3c. Open questions (waiting on the owner)
+
+| # | Question |
+|---|---|
+| Q1 | Inside Gemini's 28 px avatar ring: show the technician's **photo**, or Gemini's black **initials**? (28 px is smaller than today's 40 px photo.) |
+| Q2 | Counter-column resizer: have you ever used it? Explanation is in the chat message of 2026-12-09; recommendation is to drop it because Gemini's counters are a fixed 4-cell square. |
+| Q3 | Counters: (a) which add-on counters does your salon actually have switched on today, and how many? (b) Where should a **half turn** show — in the top-left turn cell as "4.5t" (cell must widen from 22 px)? (c) Should I ask Gemini how its 4-cell square handles 3 add-ons and half-turns? |
 
 ## 4. Coverage map — every inventory row is in exactly one line
 
@@ -90,17 +101,17 @@ Treatments: **KEEP** works unchanged · **RESTYLE** same behaviour, new look · 
 | G-030 | Queue count badge (waiting + in service) | NEW [4] |
 | G-031–G-034 | Date navigator | MUSE [4] (real, not inert) |
 | G-035–G-036, G-040–G-042, G-044 | Display button + popover mechanics, ⋯ | NEW [4] (+ Esc to close) |
-| G-037 | Before / After | DROP (S4) |
+| G-037 | Before / After | DROP (S4); its slot is taken by the **Technicians** button (S8) |
 | G-038 | Quick Sale placement | RESTYLE [4] |
 | G-039, G-043 | Control heights; no New Entry | RESTYLE [4]; D6 |
 | G-045–G-052, G-056, G-058, G-063–G-064 | Next-up strip look | RESTYLE [4] |
 | G-053–G-055, G-061 | Late / Soon / code tags | RESTYLE [4], thresholds = Muse's (due ≤30 min, late after) |
 | G-057, G-059–G-060, G-062 | Chip tap target, which appointments, hide when empty | MUSE [4]; D7 |
 | G-065–G-073, G-082–G-091 | Tech row, avatar, ring, status text, total, name | RESTYLE [2]; D1, D2, D3-privacy |
-| G-074–G-081 | Avatar ring colours | NEW [2] (S3, D1) |
+| G-074–G-081 | Avatar ring colours | NEW [2] (S3, D1); photo vs initials = Q1 |
 | G-092 | Avatar "not interactive" | MUSE [2] (tap opens status menu) |
 | G-093–G-098 | Tech column seam | RESTYLE [2]; keep Muse range/key; add double-click reset |
-| G-099–G-111 | Counters ("6t", "?", "+1b", "1w") | RESTYLE [2]; D10 |
+| G-099–G-111 | Counters: 4 fixed cells (turns · "?" · bonus · wax) | RESTYLE [2]; D10 reopened (Q3) |
 | G-112–G-113 | Turn-count logic | MUSE (S5: half-turns, ~, ?, count-on-assign stay) |
 | G-114–G-121, G-127–G-129 | Card size / frame / footer timers | RESTYLE [3]; sizes follow D8 |
 | G-122–G-126, G-130–G-133 | Detail line, badge precedence, station/price | MUSE [3] (Muse badges: N, N.5, ~N, Bonus, ?) |
