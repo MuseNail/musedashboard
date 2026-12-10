@@ -24,6 +24,12 @@ test('version trio agrees: config.js APP_VERSION = version.json = sw.js CACHE_NA
   assert.equal(norm(cache), norm(app), 'sw.js CACHE_NAME != APP_VERSION');
 });
 
+test('the newest What\'s-new entry is this release (a release without one never tells the staff what changed)', () => {
+  const app = read('js/app/config.js').match(/APP_VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1];
+  const newest = read('js/app/main.js').match(/const WHATS_NEW = \[\s*\{\s*v:\s*'([^']+)'/)?.[1];
+  assert.equal(newest, app, 'WHATS_NEW[0].v must equal APP_VERSION — add a plain-English entry in js/app/main.js');
+});
+
 function walk(dirUrl, exts, out = []) {
   const dir = dirUrl.pathname.replace(/^\/([A-Za-z]:)/, '$1');
   for (const name of readdirSync(dir)) {
