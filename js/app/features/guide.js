@@ -369,6 +369,10 @@ const FULL = `
 <ul>
 <li>Tracks each technician's turn count so work is shared fairly — use it to decide who's "up" next.</li>
 <li>A customer's <strong>turn number</strong> shows on the top-right of their card; a <strong>half turn</strong> (short service) shows in a small amber box and counts as half.</li>
+<li><strong>Each technician is one row.</strong> The round picture is their status — green <em>Available</em>, rose <em>Working now</em>, amber <em>On break</em>, grey <em>Off</em>, blue <em>Assigned</em> (seated, not started yet). Tap it to change the status. The small square beside the name shows their <strong>turns</strong>, a <strong>?</strong> when a service has no price yet (or <strong>+Nb</strong> bonus turns), and the add-on count — each number always sits in the same spot. The technician who is <strong>next up</strong> carries a teal <em>Next</em> mark.</li>
+<li><strong>The list on the right</strong> scrolls as one column: <strong>Waiting</strong>, <strong>In Service</strong>, then <strong>Done &amp; Awaiting price</strong>. Press <strong>Assign to <em>name</em></strong> on a waiting guest to give them to the next technician, or <strong>drag</strong> any customer onto a technician's row (drag also moves a customer from one technician to another). A drag held near the top or bottom edge scrolls the board.</li>
+<li>Cards are coloured by status (amber Waiting, green In Service, blue Done, violet Awaiting price, grey Paid) and a short word at the bottom right says the next step: <strong>Assigned</strong>, <strong>Pay</strong>, <strong>Price</strong>, <strong>Paid</strong>. A <strong>1/2</strong> chip means one customer with several services (this is service 1 of 2); a letter <strong>A</strong>/<strong>B</strong> with a matching outline means the same party. The full legend is under your name → <strong>Color key</strong>.</li>
+<li>Looking at a <strong>past day</strong> shows what was billed, as a read-only record — you can't drag or assign there.</li>
 <li>History is kept on a rolling window so you can see recent rotation.</li>
 </ul>
 
@@ -469,7 +473,8 @@ const QUICK = `
 
 <h2>Turns (rotation)</h2>
 <ul>
-<li>Tracks each technician's turn count so work is shared fairly. A customer's turn number shows on the top-right of their card; <strong>half turns</strong> appear in a small amber box.</li>
+<li>Tracks each technician's turn count so work is shared fairly. A customer's turn number shows on the top-right of their card; <strong>half turns</strong> appear in a small amber box. A <strong>1/2</strong> chip = one customer with several services.</li>
+<li>Each technician is one row; the round picture is their status (tap to change). The right-hand list is <strong>Waiting</strong>, <strong>In Service</strong>, <strong>Done &amp; Awaiting price</strong> — press <strong>Assign to <em>name</em></strong> or drag a customer onto a technician's row.</li>
 <li>Use it to decide who's "up" next. History is kept on a rolling window.</li>
 </ul>
 

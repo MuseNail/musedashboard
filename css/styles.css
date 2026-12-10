@@ -176,7 +176,7 @@
   .turns-card-sub { color: var(--tc-sub); }
   .turns-card-act { flex: none; padding: 0 6px; border-radius: 6px; line-height: 1.35; background: rgba(255,255,255,0.72); box-shadow: inset 0 0 0 1px var(--tc-border); color: var(--tc-text); }
   .turns-bdg { flex: none; margin-left: 4px; padding: 0 5px; border-radius: 5px; line-height: 1.25; font-variant-numeric: tabular-nums; }
-  .turns-bdg.k-count { background: var(--tc-badge); color: #ffffff; }
+  .turns-bdg.k-count { background: var(--tc-badge, #475569); color: #ffffff; }
   .turns-bdg.k-half  { background: var(--turn-half-bg);  color: var(--turn-half-fg);  box-shadow: inset 0 0 0 1px rgba(58,40,0,0.30); }
   .turns-bdg.k-bonus { background: var(--turn-bonus-bg); color: var(--turn-bonus-fg); box-shadow: inset 0 0 0 1px rgba(19,75,60,0.30); }
   .turns-bdg.k-est   { background: var(--turn-est-bg);   color: var(--turn-est-fg);   outline: 1px dashed #64748b; outline-offset: -1px; }

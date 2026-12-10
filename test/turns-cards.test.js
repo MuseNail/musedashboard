@@ -227,3 +227,34 @@ test('past day: the sidebar says "Today" and the Services-billed bar is hidden',
   assert.ok(/<div class="turns-side-today">[^]*?Today<\/div>/.test(side), 'Today tag present');
   assert.equal(bar.replace(/<[^>]*>/g, '').trim(), '', 'billed bar hidden on a past day');
 });
+
+// ── Color key / App guide (release rule: any colour or wording change updates both in the SAME release) ──
+test('Color key "Turns board" section is built from the real classes + palette, so it cannot drift', () => {
+  const html = T.turnsColorKeyHtml();
+  for (const w of ['Available', 'Working now', 'On break', 'Off', 'Assigned']) assert.ok(html.includes('>' + w + '<'), 'technician status "' + w + '"');
+  for (const k of ['tc-wait', 'tc-service', 'tc-done', 'tc-await', 'tc-paid']) assert.ok(html.includes(k), 'card state ' + k);
+  for (const k of ['k-count', 'k-half', 'k-bonus', 'k-est', 'k-q']) assert.ok(html.includes(k), 'badge kind ' + k);
+  for (const w of ['Waiting', 'In service', 'Done', 'Awaiting price', 'Paid']) assert.ok(html.includes(w), 'state word ' + w);
+  assert.ok(html.includes('turns-appt-card') && html.includes('is-late'), 'both reminder colours');
+  assert.ok(!/id="/.test(html), 'no ids inside the legend (it can be rendered more than once)');
+});
+
+test('Color key modal has a host for it and openColorKey fills it', () => {
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const main = fs.readFileSync(new URL('../js/app/main.js', import.meta.url), 'utf8');
+  assert.ok(/id="color-key-turns"/.test(index), 'host div in the modal');
+  const open = (main.match(/function openColorKey\(\)[^\n]*/) || [''])[0];
+  assert.ok(open.includes('color-key-turns') && open.includes('turnsColorKeyHtml'), 'openColorKey fills the host from turnsColorKeyHtml');
+});
+
+test('App guide describes the new Turns board (both the full guide and the quick reference)', () => {
+  const guide = fs.readFileSync(new URL('../js/app/features/guide.js', import.meta.url), 'utf8');
+  assert.ok((guide.match(/Assign to/g) || []).length >= 1, 'mentions the "Assign to <technician>" button');
+  assert.ok((guide.match(/1\/2/g) || []).length >= 2, '"1/2" link chip explained in both guides');
+  assert.ok((guide.match(/Done &amp; Awaiting price/g) || []).length >= 1, 'names the three sidebar sections');
+});
+
+test('a counted badge is never colourless: the legend wraps it in a state class and the CSS has a fallback', () => {
+  assert.ok(/tc-service[^>]*>\s*<span class="turns-bdg k-count/.test(T.turnsColorKeyHtml()), 'legend counted badge sits inside a state class');
+  assert.ok(/\.turns-bdg\.k-count\s*\{\s*background:\s*var\(--tc-badge,\s*#/.test(css), 'fallback colour when no card state wraps it');
+});

@@ -528,6 +528,35 @@ function turnsCardInnerHtml({ e, a, key, tt, turnLabel, estimated, hideSvc, hide
             <div class="flex items-center gap-1"><span class="turns-card-sub text-[9px]" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${metaHtml}</span>${appt}</div>`;
 }
 
+// The Turns-board part of the Color key (account menu → Color key). Built from the same classes and palette the
+// board uses, so a later colour edit updates the legend with it. No ids (it may be rendered more than once).
+export function turnsColorKeyHtml() {
+  const head = t => `<div class="text-[11px] font-headline font-bold uppercase tracking-widest text-on-surface-variant mb-2">${t}</div>`;
+  const note = t => `<div class="text-[12px] font-body text-on-surface-variant mb-2.5" style="line-height:1.35">${t}</div>`;
+  const row = (sw, text) => `<div class="inline-flex items-center gap-2 min-w-0">${sw}<span>${text}</span></div>`;
+  const dot = key => { const p = turnsTechPalette(key); return `<span style="width:22px;height:22px;border-radius:50%;box-sizing:border-box;border:2px solid ${p.line};background:${p.fill};display:inline-block;flex-shrink:0"></span>`; };
+  const tech = ['Available', 'In Service', 'On Break', 'Off', 'Assigned'].map(k => row(dot(k), turnsTechPalette(k).word)).join('');
+  const chip = (cls, txt) => `<span class="${cls}" style="display:inline-block;flex-shrink:0;min-width:74px;text-align:center;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600">${txt}</span>`;
+  const states = [['tc-wait', 'Waiting', 'not started'], ['tc-service', 'In service', 'being worked on'], ['tc-done', 'Done', 'finished, not paid'], ['tc-await', 'Awaiting price', 'technician will price'], ['tc-paid', 'Paid', 'sale finished']]
+    .map(([c, w, m]) => row(chip('turns-card ' + c, w), m)).join('');
+  const bdg = (k, txt) => `<span class="turns-bdg k-${k} text-[11px] font-headline font-bold" style="margin-left:0">${txt}</span>`;
+  const badges = [[`<span class="tc-service" style="display:inline-flex">${bdg('count', '3')}</span>`, 'turn number (takes the card’s colour)'], [bdg('half', '0.5'), 'half turn'], [bdg('bonus', 'Bonus'), 'bonus service'], [bdg('est', '~2'), 'estimate — no price entered yet'], [bdg('q', '?'), 'needs a price']]
+    .map(([b, m]) => row(b, m)).join('');
+  const letter = `<span class="turns-party" style="background:#0f766e;margin-right:0">A</span>`;
+  const link = `<span class="turns-link" style="background:#b45309;margin-right:0">1/2</span>`;
+  const appt = (c, t) => `<span class="turns-appt-card${c}" style="display:inline-block;flex-shrink:0;min-width:74px;text-align:center;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600">${t}</span>`;
+  const extras = [row(letter, 'same party (matching outline)'), row(link, 'same customer, service 1 of 2'),
+    row(appt('', 'Next appt'), 'appointment coming up'), row(appt(' is-late', 'Late appt'), 'appointment is late')].join('');
+  return `<div class="border-t border-surface-container-high pt-4">${head('Turns board')}
+    ${note('The round picture shows the technician’s status — tap it to change it.')}
+    <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm font-body text-on-surface mb-4">${tech}</div>
+    ${note('Customer cards take their colour from the service status; a word at the bottom right tells you the next step.')}
+    <div class="grid grid-cols-1 gap-y-2.5 text-sm font-body text-on-surface mb-4">${states}</div>
+    ${note('On a card')}
+    <div class="grid grid-cols-1 gap-y-2.5 text-sm font-body text-on-surface mb-4">${badges}</div>
+    <div class="grid grid-cols-1 gap-y-2.5 text-sm font-body text-on-surface">${extras}</div></div>`;
+}
+
 // ── Render ────────────────────────────────────────
 // renderTurns is called from checkout, status, check-in, calendar and photo code (often while this tab is
 // hidden), so it must NEVER throw: each region is isolated and a failure is reported, not propagated —

@@ -3083,7 +3083,7 @@ tailwind.config = {
     </div>
     <div class="p-5 space-y-4 overflow-y-auto">
       <div>
-        <div class="text-[11px] font-headline font-bold uppercase tracking-widest text-on-surface-variant mb-2">Service status</div>
+        <div class="text-[11px] font-headline font-bold uppercase tracking-widest text-on-surface-variant mb-2">Service status <span class="normal-case tracking-normal font-body font-medium">(Queue &amp; Floor Plan)</span></div>
         <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm font-body text-on-surface">
           <span class="inline-flex items-center gap-2"><span style="width:12px;height:12px;border-radius:3px;background:#f5c870;display:inline-block;flex-shrink:0"></span>Waiting</span>
           <span class="inline-flex items-center gap-2"><span style="width:12px;height:12px;border-radius:3px;background:#2a7a4f;display:inline-block;flex-shrink:0"></span>In service</span>
@@ -3092,14 +3092,7 @@ tailwind.config = {
           <span class="inline-flex items-center gap-2"><span style="width:12px;height:12px;border-radius:3px;background:#5b6166;display:inline-block;flex-shrink:0"></span>Paid</span>
         </div>
       </div>
-      <div class="border-t border-surface-container-high pt-4">
-        <div class="text-[11px] font-headline font-bold uppercase tracking-widest text-on-surface-variant mb-2">Turn badges</div>
-        <div class="space-y-2.5 text-sm font-body text-on-surface">
-          <div class="inline-flex items-center gap-2"><b class="font-semibold" style="background:#f5c870;color:#3a2800;padding:0 5px;border-radius:3px">0.5</b> half turn</div>
-          <div class="inline-flex items-center gap-2"><b class="font-semibold text-secondary">Bonus</b> bonus service</div>
-          <div class="inline-flex items-center gap-2"><b class="font-semibold" style="color:#9a6b00">?</b> needs price</div>
-        </div>
-      </div>
+      <div id="color-key-turns"></div>
     </div>
   </div>
 </div>

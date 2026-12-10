@@ -652,7 +652,7 @@ function closeWhatsNew() {
   try { localStorage.setItem('muse_whatsnew_seen', APP_VERSION); } catch {}
   const m = document.getElementById('whatsnew-modal'); if (m) { m.classList.add('hidden'); m.style.display = ''; }
 }
-function openColorKey() { const m = document.getElementById('color-key-modal'); if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; } }
+function openColorKey() { const m = document.getElementById('color-key-modal'); if (m) { const host = document.getElementById('color-key-turns'); if (host) host.innerHTML = window.turnsColorKeyHtml ? window.turnsColorKeyHtml() : ''; m.classList.remove('hidden'); m.style.display = 'flex'; } }
 function closeColorKey() { const m = document.getElementById('color-key-modal'); if (m) { m.classList.add('hidden'); m.style.display = ''; } }
 Object.assign(window, { showWhatsNew, closeWhatsNew, whatsNewNav, openColorKey, closeColorKey });
 // ── Grouped top nav (v4.74) ──────────────────────
