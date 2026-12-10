@@ -22,7 +22,7 @@ const floor = read('js/app/features/floorplan.js');
 const utils = read('js/app/utils.js');
 
 // Slices already shipped in this branch. Add a number here in the SAME commit that finishes a slice.
-const DONE_SLICES = new Set([1]);
+const DONE_SLICES = new Set([1, 2]);
 
 // ── FROZEN: static ids in index.html ─────────────────────────────────────────
 const REQUIRED_IDS = [

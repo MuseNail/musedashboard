@@ -438,13 +438,56 @@ function acceptBtnHtml(entryId, serviceId, techName) {
   return ` <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();acceptSuggestion('${entryId}','${serviceId}')" style="pointer-events:auto" class="turns-assign-btn">Assign to ${who}</button>`;
 }
 
+// ── Technician cell: status palette, initials, 2×2 counter square ─────────────
+// Turns-local palette (light fill + dark outline per status). The avatar bubble IS the status indicator. This
+// replaces the old inline avPres; getTechStatusColor (Floor Plan / Queue / staff app / status menu) is untouched.
+// The words never change: "Working now" must not share a word with the green card state "In Service".
+const TURNS_TECH_PALETTE = {
+  'Available':  { key: 'avail',    word: 'Available',   line: '#047857', fill: 'rgba(16,185,129,0.16)',  chip: 'rgba(16,185,129,0.14)',  text: '#047857' },
+  'In Service': { key: 'service',  word: 'Working now', line: '#be123c', fill: 'rgba(225,29,72,0.12)',   chip: 'rgba(225,29,72,0.10)',   text: '#be123c' },
+  'On Break':   { key: 'break',    word: 'On break',    line: '#b45309', fill: 'rgba(245,158,11,0.20)',  chip: 'rgba(245,158,11,0.16)',  text: '#b45309' },
+  'Off':        { key: 'off',      word: 'Off',         line: '#71717a', fill: 'rgba(161,161,170,0.20)', chip: 'rgba(161,161,170,0.18)', text: '#52525b' },
+  'Assigned':   { key: 'assigned', word: 'Assigned',    line: '#1e5aa8', fill: 'rgba(59,125,216,0.14)',  chip: 'rgba(59,125,216,0.12)',  text: '#1e5aa8' },
+};
+export function turnsTechPalette(label) { return TURNS_TECH_PALETTE[label] || TURNS_TECH_PALETTE.Available; }
+export function turnsInitials(name) {
+  const parts = String(name == null ? '' : name).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  const first = Array.from(parts[0])[0], last = parts.length > 1 ? Array.from(parts[parts.length - 1])[0] : '';
+  return (first + last).toUpperCase();
+}
+// Four cells, each ALWAYS in its own place (so a number never jumps): turns · "?" / "+Nb" · add-on. A half
+// total reads "10.5t" in the same cell (sized for 3 digits + .5), tinted amber. An empty cell still occupies
+// its place. The add-on cell shows ABBR+count; a zero stays visible (muted) so the desk can see a technician
+// who does the add-on but has none yet.
+export function turnsCountersHtml({ total = 0, unknown = 0, bonus = 0, addon = null } = {}) {
+  const half = !Number.isInteger(total) && total > 0;
+  const turn = `<span class="turns-ctr-turn${half ? ' is-half' : ''}${total > 0 ? '' : ' is-zero'}" title="Turns">${total > 0 ? total : 0}t</span>`;
+  const q = unknown > 0 ? `<span class="turns-ctr-q" title="Has assigned service(s) with no price yet">?</span>` : `<span class="turns-ctr-q"></span>`;
+  const b = bonus > 0 ? `<span class="turns-ctr-bonus" title="Bonus turns">+${bonus}b</span>` : `<span class="turns-ctr-bonus"></span>`;
+  const a = addon ? `<span class="turns-ctr-addon${addon.n > 0 ? '' : ' is-zero'}" title="${escHtml(addon.label)} — bonus add-on">${escHtml(addon.abbr)}${addon.n}</span>` : `<span class="turns-ctr-addon"></span>`;
+  return `<div class="turns-ctr" role="group" aria-label="Turn counts">${turn}${q}${b}${a}</div>`;
+}
+// The whole top block (avatar + status word + billed $) is ONE button → a finger-sized target; the status
+// menu positions itself from event.currentTarget, so the onclick stays on this same element.
+function turnsTechCellHtml({ staffId, st, pal, isNextUp, billed, counters }) {
+  const name = escHtml(st.name || '');
+  const avatar = st.photo ? `<img src="${escHtml(st.photo)}" class="turns-av-img" alt="">` : `<span class="turns-av-ini">${escHtml(turnsInitials(st.name))}</span>`;
+  const nextBadge = isNextUp ? `<span class="turns-next-badge"><span class="material-symbols-outlined">arrow_upward</span>Next</span>` : '';
+  return `<div class="turns-tech-cell" style="--tp-line:${pal.line};--tp-fill:${pal.fill};--tp-chip:${pal.chip};--tp-text:${pal.text}">
+    <button type="button" class="turns-tech-top" onclick="showTechStatusMenu(event,'${staffId}','turns')" aria-label="${name}, ${pal.word} — open status menu"><span class="turns-av">${avatar}</span><span class="turns-tech-meta">${nextBadge}<span class="turns-status"><span class="turns-dot"></span>${pal.word}</span><span class="turns-billed turns-tech-billed">$${billed.toFixed(0)}</span></span></button>
+    <div class="turns-tech-name" title="${name}">${name}</div>
+    ${counters}
+  </div>`;
+}
+
 // ── Render ────────────────────────────────────────
 // renderTurns is called from checkout, status, check-in, calendar and photo code (often while this tab is
 // hidden), so it must NEVER throw: each region is isolated and a failure is reported, not propagated —
 // one broken region must not blank the rest of the board or abort the caller's own work.
 function _renderRegion(name, fn) { try { fn(); } catch (err) { console.error('[turns] ' + name + ' failed', err); reportError('turns:' + name, err); } }
 export function renderTurns() {
-  _renderRegion('prefs', () => { _applyTurnsTextSize(); _applyTurnsTotals(); _applyTurnsHideOffBtn(); _applyTurnsTechColW(); _applyTurnsTotalColW(); });
+  _renderRegion('prefs', () => { _applyTurnsTextSize(); _applyTurnsTotals(); _applyTurnsHideOffBtn(); _applyTurnsTechColW(); });
   _renderRegion('grid', renderTurnsTechGrid);
   _renderRegion('sidebar', renderTurnsQueue);
   _renderRegion('strip', () => { applyTurnsApptStripVisibility(); startTurnsApptRefresh(); });
@@ -503,7 +546,7 @@ export function toggleTurnsHideOff() {
 // right edge is draggable. Clamped so it can't collapse or swallow the board. Device-local (like
 // the text size) and applied as a CSS var on #panel-turns so a live resize never rebuilds the grid
 // (a rebuild would reset every lane's horizontal scroll).
-const TURNS_TECHCOL_MIN = 120, TURNS_TECHCOL_MAX = 280, TURNS_TECHCOL_DEFAULT = 155;
+const TURNS_TECHCOL_MIN = 176, TURNS_TECHCOL_MAX = 280, TURNS_TECHCOL_DEFAULT = 216;   // default fits the avatar + "Working now" + the 2×2 counter square; the min lets the status word ellipsize
 export function _clampTechColW(px) {
   const n = Math.round(Number(px));
   return Number.isFinite(n) ? Math.max(TURNS_TECHCOL_MIN, Math.min(TURNS_TECHCOL_MAX, n)) : TURNS_TECHCOL_DEFAULT;
@@ -511,15 +554,31 @@ export function _clampTechColW(px) {
 const turnsTechColW = () => _clampTechColW(parseInt(localStorage.getItem('muse_turns_techcol_w'), 10) || TURNS_TECHCOL_DEFAULT);
 function _applyTurnsTechColW() { document.getElementById('panel-turns')?.style.setProperty('--turns-techcol-w', turnsTechColW() + 'px'); }
 function setTurnsTechColW(px) { localStorage.setItem('muse_turns_techcol_w', String(_clampTechColW(px))); _applyTurnsTechColW(); }
-// The turn-count column (its own column just left of the turn bubbles) is resizable the same way.
-const TURNS_TOTALCOL_MIN = 44, TURNS_TOTALCOL_MAX = 140, TURNS_TOTALCOL_DEFAULT = 72;   // fits the turn count + "+Nb" bonus stacked (billed $ now lives under the tech name)
-export function _clampTotalColW(px) {
-  const n = Math.round(Number(px));
-  return Number.isFinite(n) ? Math.max(TURNS_TOTALCOL_MIN, Math.min(TURNS_TOTALCOL_MAX, n)) : TURNS_TOTALCOL_DEFAULT;
-}
-const turnsTotalColW = () => _clampTotalColW(parseInt(localStorage.getItem('muse_turns_totalcol_w'), 10) || TURNS_TOTALCOL_DEFAULT);
-function _applyTurnsTotalColW() { document.getElementById('panel-turns')?.style.setProperty('--turns-totalcol-w', turnsTotalColW() + 'px'); }
-function setTurnsTotalColW(px) { localStorage.setItem('muse_turns_totalcol_w', String(_clampTotalColW(px))); _applyTurnsTotalColW(); }
+// One in-flow seam per row (every row's seam resizes the one shared column). A single delegated listener —
+// no per-render handlers and no pixel arithmetic. Dragging sets the CSS var live (no grid rebuild, so no
+// lane loses its horizontal scroll); release saves; double-click resets.
+(function initTurnsSeam() {
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    if (!(e.target.closest && e.target.closest('.turns-seam'))) return;
+    e.preventDefault(); e.stopPropagation();   // never arm a card drag from here
+    drag = { x: e.clientX, w: turnsTechColW() };
+    document.body.style.userSelect = 'none';
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    document.getElementById('panel-turns')?.style.setProperty('--turns-techcol-w', _clampTechColW(drag.w + (e.clientX - drag.x)) + 'px');
+  });
+  const end = e => {   // pointerup OR pointercancel (an interrupted touch) — clean up + persist
+    if (!drag) return;
+    const moved = Number(e && e.clientX) ? e.clientX - drag.x : 0;
+    const startW = drag.w; drag = null; document.body.style.userSelect = '';
+    setTurnsTechColW(startW + moved);
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+  document.addEventListener('dblclick', e => { if (e.target.closest && e.target.closest('.turns-seam')) setTurnsTechColW(TURNS_TECHCOL_DEFAULT); });
+})();
 
 // Turn-number badge style, shared by the live grid + history so the two can't drift: amber half,
 // light-teal bonus, neutral grey for an unpriced "?" (so it never reads as a counted turn), and a
@@ -603,9 +662,6 @@ function applyTurnsApptStripVisibility() {
   // absorbs the strip's height on its own and only the grid / side lists scroll.
 }
 
-// Reflow the tech grid when a window crosses the 1194 tablet boundary (service-counter merge layout).
-// On a fixed-width iPad this never fires; mirrors the header's listener. renderTurnsTechGrid is null-safe.
-window.matchMedia?.('(max-width: 1194px)')?.addEventListener?.('change', renderTurnsTechGrid);
 
 // ── Turns toolbar "⋯ More" overflow (iPad ≤1194px) ────────────────────────────
 // On tablet the secondary toolbar controls collapse into one menu that reuses the
@@ -749,8 +805,6 @@ export function renderTurnsTechGrid() {
   const _tc = getTurnConfig();
   const dedServices = getDedicatedBonusServices();
   const showDedicated = _tc.dedicatedBonusCounters && _tc.bonusEnabled && _tc.bonusByService && dedServices.length > 0;
-  // iPad (≤1194): merge the service counters into the main turn box and show only the first one.
-  const onTablet = !!window.matchMedia?.('(max-width: 1194px)')?.matches;
 
   const rows = order.map(staffId => {
     const st = staffById(staffId);
@@ -761,43 +815,9 @@ export function renderTurnsTechGrid() {
     if (allAssign.some(a => getAssignmentStatus(a.entry, a.assignment) === 'inservice')) activeCount++;
     const sc = getTechStatusColor(staffId);
     const isNextUp = staffId === nextUpId;
-    // Availability chip for the rotation column — matched to the FLOOR PLAN's color language so
-    // the two views agree: IN-SERVICE ("Working now") = red (busy), AVAILABLE = green (free). It
-    // used to be green-for-working + teal-for-available, which read as "both green." The available
-    // tech due for the next walk-in still gets the filled teal "Next up" chip. getTechStatusColor
-    // already uses this red/green on the floor; this brings the Turns chip in line.
-    const _dot = c => `<span style="width:6px;height:6px;border-radius:50%;background:${c};display:inline-block"></span>`;
-    // avPres = the tech's TRUE availability. "Next up" is shown as its OWN pill next to this (NL4), so
-    // it never hides the Available/On-break status; the teal avatar ring still flags the next-up tech.
-    const avPres = sc.label === 'Off'        ? { ring: '#b0b6ba', chip: 'background:#eceef0;color:#7a858a', lead: _dot('#b0b6ba'), label: 'Off' }
-                 : sc.label === 'On Break'   ? { ring: '#e0a83a', chip: 'background:#faedcf;color:#9a6b00', lead: _dot('#e0a83a'), label: 'On break' }
-                 : sc.label === 'In Service' ? { ring: '#fa746f', chip: 'background:#fdecea;color:#c0362f', lead: _dot('#fa746f'), label: 'Working now' }
-                 : sc.label === 'Assigned'   ? { ring: '#3b7dd8', chip: 'background:#e7f0fc;color:#1e5aa8', lead: _dot('#3b7dd8'), label: 'Assigned' }
-                 :                             { ring: '#2a7a4f', chip: 'background:#e9f4ee;color:#1b5e3b', lead: _dot('#2a7a4f'), label: 'Available' };
-    const ringColor = isNextUp ? '#1a5252' : avPres.ring;
-    // Icon-only so it sits beside the Available chip without wrapping the row (the teal ring + inset bar
-    // already read as "next up"; the title spells it out on hover/press).
-    const nextUpPill = isNextUp ? `<span title="Next up" aria-label="Next up" class="px-1 py-0.5 rounded-full leading-none inline-flex items-center flex-shrink-0" style="background:#1a5252;color:#fff"><span class="material-symbols-outlined" style="font-size:12px">arrow_upward</span></span>` : '';
-    const photo = st.photo
-      ? `<img src="${st.photo}" class="w-10 h-10 rounded-full object-cover border-2 flex-shrink-0" style="border-color:${ringColor}">`
-      : `<div class="w-10 h-10 rounded-full flex items-center justify-center border-2 flex-shrink-0 text-sm font-headline font-bold" style="background:${ringColor}20;border-color:${ringColor};color:${ringColor}">${st.name.charAt(0).toUpperCase()}</div>`;
-    const isHalf = !Number.isInteger(turns.total) && turns.total > 0;
-    // A trailing "?" flags assigned work that can't be counted yet (no base/typed price) — added
-    // after the count, never replacing it (title explains it on hover).
-    const unk = turns.unknown > 0 ? `<span title="Has assigned service(s) with no price yet" style="color:#b0612a">?</span>` : '';
-    const turnDisplay = turns.total > 0
-      ? `<span class="text-sm font-headline font-bold flex-shrink-0 ${isHalf ? 'px-1.5 py-0.5 rounded-md' : ''}" style="${isHalf ? 'background:#f5c870;color:#3a2800' : 'color:#1a5252'}">${turns.total}t${unk}</span>`
-      : `<span class="text-sm font-headline text-outline-variant flex-shrink-0">0t${unk}</span>`;
-    // The turn count + billed total live in their own fixed column (turnsCountCol, below); this left
-    // column is just the tech's photo, name, and status.
-    const techCol = `<div class="flex items-center gap-2 flex-shrink-0 pr-2" style="width:var(--turns-techcol-w,155px)">
-      <button onclick="showTechStatusMenu(event,'${staffId}')" class="focus:outline-none flex-shrink-0">${photo}</button>
-      <div class="min-w-0" style="flex:1">
-        <div class="leading-tight"><span class="font-headline font-semibold text-on-surface text-sm truncate" style="min-width:0;display:block">${st.name}</span></div>
-        <div class="flex items-center gap-1 mt-0.5 flex-wrap"><span class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold leading-none inline-flex items-center gap-1 flex-shrink-0" style="${avPres.chip}">${avPres.lead}${avPres.label}</span>${nextUpPill}</div>
-        <div class="turns-billed text-[11px] font-headline font-bold leading-none mt-0.5" style="color:#1a5252">$${billed.toFixed(0)}</div>
-      </div></div>`;
-
+    // Turns-local status palette (getTechStatusColor stays frozen for Floor Plan / Queue / the staff app). The
+    // avatar bubble IS the status indicator: light fill + dark outline in the status colour.
+    const pal = turnsTechPalette(sc.label);
     const MIN_SLOTS = 5;
     // Merge real assignments with any manual "skipped turns" for this tech, ordered by time.
     const filled = [
@@ -860,45 +880,17 @@ export function renderTurnsTechGrid() {
     if (nextAppt) { const mins = Math.round((nextAppt.startMs - _nowMs) / 60000); if (mins <= 30) slotArr.splice(filled.length, 0, turnsDueNoteCard(nextAppt, mins, slotH)); }
     const slotHtml = slotArr.join('');
 
-    // Inset bar (box-shadow, NOT border-left) so the next-up accent never shifts the row's columns right.
-    const rowAccent = isNextUp ? 'box-shadow:inset 3px 0 0 #1a5252;background:#eef5f5;border-radius:0 8px 8px 0;' : '';
     const slotRow = `<div class="turns-slot-row flex gap-1.5 overflow-x-auto pb-0.5" style="min-width:0;flex:1;scrollbar-width:thin">${slotHtml}</div>`;
-    // Per-device separation between the tech box and the turn bubbles (see turnsSep()).
-    const rightSide = sep === 'lane'
-      ? `<div class="flex min-w-0" style="flex:1;background:#eef1f2;border:0.5px solid #e0e5e7;border-radius:12px;padding:4px 2px 4px 6px">${slotRow}</div>`
-      : `<div class="self-stretch flex-shrink-0" style="width:1px;background:#d3dbdc;margin:6px 0"></div>${slotRow}`;
-    // Turn count sits in its OWN resizable column just left of the turn bubbles (same spot for every tech).
-    // The tech's billed $ total now lives under the tech name (in techCol), not here. This column sits
-    // OUTSIDE the scrolling slot row.
-    // Only show a service's counter for a tech who actually does it (empty menu = does everything).
-    // The SAME filtered list drives both the column and the "+Nb" subtraction, so a service the tech
-    // doesn't do can never silently remove a (manually-assigned) bonus turn from their general +Nb.
+    // Counters live INSIDE the technician cell as a fixed 2×2 square. Only a service the tech actually does gets
+    // the add-on cell; ONE add-on is shown and any others roll into "+Nb" (the old iPad rule, now the only rule),
+    // so the cell never changes size. turnsDedDisplayPlan / generalBonusCount are unchanged.
     const techDed = showDedicated ? dedServices.filter(s => _techDoesService(st, s.id)) : [];
-    const dedCounts = techDed.map(s => turns.dedicated[s.id] || 0);
-    // On tablet, fold the first service counter into the main box; subtract ONLY that shown service from
-    // +Nb so the other dedicated bonuses roll into +Nb (never vanish). Desktop subtracts all (unchanged).
-    const dedPlan = turnsDedDisplayPlan(onTablet, showDedicated, techDed.length);
-    const generalBonus = !showDedicated ? turns.bonus
-                       : generalBonusCount(turns, dedPlan.merge ? techDed.slice(0, 1) : techDed);
-    const mergedDedLine = dedPlan.merge
-      ? `<div class="flex items-baseline justify-center gap-1 leading-none mt-0.5" title="${escHtml(techDed[0].label)} — bonus add-on"><span class="text-[9px] font-body font-semibold uppercase tracking-wide text-outline-variant truncate" style="max-width:28px">${escHtml(techDed[0].abbr)}</span><span class="text-sm font-headline font-bold leading-none ${dedCounts[0] > 0 ? 'text-secondary' : 'text-outline-variant'}">${dedCounts[0]}</span></div>`
-      : '';
-    const turnsCountCol = `<div class="flex-shrink-0 flex flex-col items-center justify-center self-stretch border-x border-surface-container-high px-1" style="width:var(--turns-totalcol-w,72px)">
-      ${turnDisplay}${generalBonus > 0 ? `<span class="text-sm font-headline font-bold text-secondary leading-none mt-0.5 flex-shrink-0">+${generalBonus}b</span>` : ''}${mergedDedLine}
-    </div>`;
-    // Dedicated add-on counter column (right of the turn count): one line per add-on, "ABBR N" — the
-    // 3 services stacked. Compact enough to keep the dense 8+-tech row height. Same bonus color
-    // (text-secondary) as the "+Nb" it split from; a zero reads greyed so the column stays stable.
-    // 9px abbr so the "Large" distance-reading mode scales it.
-    const bonusDedicatedCol = dedPlan.showColumn
-      ? `<div class="flex-shrink-0 flex flex-col items-center justify-center self-stretch border-r border-surface-container-high px-0.5 gap-0.5" style="width:var(--turns-totalcol-w,72px)">
-          ${techDed.map((s, i) => `<div class="flex items-baseline justify-center gap-1 leading-none" title="${escHtml(s.label)} — bonus add-on">
-            <span class="text-[9px] font-body font-semibold uppercase tracking-wide text-outline-variant truncate" style="max-width:28px">${escHtml(s.abbr)}</span>
-            <span class="text-sm font-headline font-bold leading-none ${dedCounts[i] > 0 ? 'text-secondary' : 'text-outline-variant'}">${dedCounts[i]}</span>
-          </div>`).join('')}
-        </div>`
-      : '';
-    return `<div class="flex items-center border-b border-surface-container-high py-1 gap-2" style="${rowAccent}">${techCol}${turnsCountCol}${bonusDedicatedCol}${rightSide}</div>`;
+    const dedPlan = turnsDedDisplayPlan(true, showDedicated, techDed.length);
+    const generalBonus = !showDedicated ? turns.bonus : generalBonusCount(turns, dedPlan.merge ? techDed.slice(0, 1) : techDed);
+    const addon = dedPlan.merge ? { abbr: techDed[0].abbr, n: turns.dedicated[techDed[0].id] || 0, label: techDed[0].label } : null;
+    const counters = turnsCountersHtml({ total: turns.total, unknown: turns.unknown, bonus: generalBonus, addon });
+    const techCell = turnsTechCellHtml({ staffId, st, pal, isNextUp, billed, counters });
+    return `<div class="turns-tech-row${isNextUp ? ' turns-next-row' : ''} turns-sep-${sep}" data-tech-row="${staffId}">${techCell}<div class="turns-seam" role="separator" aria-orientation="vertical" aria-label="Resize technician column" title="Drag to resize (double-click to reset)"></div>${slotRow}</div>`;
   }).filter(Boolean).join('');
 
   grid.innerHTML = rows || '<div class="text-sm text-on-surface-variant py-4 text-center">No active technicians.</div>';
@@ -916,53 +908,6 @@ export function renderTurnsTechGrid() {
     const delta = (next.getBoundingClientRect().right - row.getBoundingClientRect().left) - row.clientWidth + 12;
     if (delta > 0) row.scrollLeft += delta;                        // reveal just the next box
   }));
-  // Column-resize handle: one draggable strip at the tech column's right edge (grid is
-  // position:relative). Dragging updates the --turns-techcol-w var live (clamped) and persists on
-  // release; stopPropagation keeps it from arming the bubble drag. Re-added each render because
-  // grid.innerHTML above rebuilds the grid (so the prior handle + its listener are discarded).
-  if (rows) {
-    const handle = document.createElement('div');
-    handle.className = 'turns-col-resizer';
-    handle.title = 'Drag to resize the technician column';
-    handle.style.left = (turnsTechColW() - 3) + 'px';
-    handle.addEventListener('pointerdown', ev => {
-      ev.preventDefault(); ev.stopPropagation();
-      const startX = ev.clientX, startW = turnsTechColW();
-      try { handle.setPointerCapture(ev.pointerId); } catch {}
-      const panel = document.getElementById('panel-turns');
-      const move = e => { const w = _clampTechColW(startW + (e.clientX - startX)); panel?.style.setProperty('--turns-techcol-w', w + 'px'); handle.style.left = (w - 3) + 'px'; };
-      const end = e => {   // pointerup OR pointercancel (interrupted touch) — clean up + persist
-        document.removeEventListener('pointermove', move);
-        document.removeEventListener('pointerup', end);
-        document.removeEventListener('pointercancel', end);
-        setTurnsTechColW(startW + (Number(e && e.clientX) ? e.clientX - startX : 0));
-      };
-      document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
-    });
-    grid.appendChild(handle);
-    // Handle at the turn-count column's right edge — which, when the dedicated bonus column shows, is the
-    // SEAM between the two counter columns. Both share --turns-totalcol-w (NL7), so a 1:1 drag of this one
-    // handle keeps them equal and resizes both together.
-    const thandle = document.createElement('div');
-    thandle.className = 'turns-col-resizer';
-    thandle.title = 'Drag to resize the counter column(s)';
-    thandle.style.left = (turnsTechColW() + 8 + turnsTotalColW() - 3) + 'px';
-    thandle.addEventListener('pointerdown', ev => {
-      ev.preventDefault(); ev.stopPropagation();
-      const startX = ev.clientX, startW = turnsTotalColW();
-      try { thandle.setPointerCapture(ev.pointerId); } catch {}
-      const panel = document.getElementById('panel-turns');
-      const move = e => { const w = _clampTotalColW(startW + (e.clientX - startX)); panel?.style.setProperty('--turns-totalcol-w', w + 'px'); thandle.style.left = (turnsTechColW() + 8 + w - 3) + 'px'; };
-      const end = e => {
-        document.removeEventListener('pointermove', move);
-        document.removeEventListener('pointerup', end);
-        document.removeEventListener('pointercancel', end);
-        setTurnsTotalColW(startW + (Number(e && e.clientX) ? e.clientX - startX : 0));
-      };
-      document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
-    });
-    grid.appendChild(thandle);
-  }
 }
 
 // Who is listed where in the right-hand sidebar. A ticket can legitimately appear in BOTH Waiting and
@@ -1237,7 +1182,7 @@ function _confirmThenCommit(action, opt, onPick, ctx) {
 
 // ── Tech status menu ──────────────────────────────
 let _techStatusMenuId = null;
-export function showTechStatusMenu(event, staffId) {
+export function showTechStatusMenu(event, staffId, from) {
   event.stopPropagation();
   const menu = document.getElementById('tech-status-menu');
   if (_techStatusMenuId === staffId && menu && !menu.classList.contains('hidden')) { closeTechStatusMenu(); return; }
@@ -1249,6 +1194,9 @@ export function showTechStatusMenu(event, staffId) {
   const photoEl = document.getElementById('tech-status-menu-photo');
   if (photoEl) {
     const sc = getTechStatusColor(staffId);
+    // Opened from the Turns board → the big ring uses the Turns palette (same colour as the little avatar); from
+    // anywhere else (Floor Plan, Queue) it keeps the legacy status colour. `from` is optional: old callers unchanged.
+    if (from === 'turns') sc.bg = turnsTechPalette(sc.label).line;
     photoEl.innerHTML = st.photo
       ? `<img src="${st.photo}" style="width:175px;height:175px;border-radius:50%;object-fit:cover;border:6px solid ${sc.bg}">`
       : `<div style="width:175px;height:175px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:${sc.bg}20;border:6px solid ${sc.bg};color:${sc.bg};font-family:var(--font-headline);font-weight:700;font-size:72px">${(st.name||'?').charAt(0).toUpperCase()}</div>`;
@@ -1716,8 +1664,34 @@ export function exportTurnsPDF() {
 }
 
 // ── Drag & drop (event delegation) ────────────────
+// Pure edge-scroll maths for a live drag: a finger/pointer within 56px of the grid's top or bottom edge scrolls it
+// (signed px per frame, faster nearer the edge, capped at 16). With 12–15 technicians the target row is often
+// off-screen, and a touch drag can't also scroll the page — so the board must scroll itself.
+export function turnsEdgeScrollDelta(y, top, bottom, band = 56, max = 16) {
+  if (!Number.isFinite(y) || !Number.isFinite(top) || !Number.isFinite(bottom) || bottom - top < band * 2) return 0;
+  if (y < top + band) return -Math.min(max, Math.max(1, Math.round(max * (top + band - y) / band)));
+  if (y > bottom - band) return Math.min(max, Math.max(1, Math.round(max * (y - (bottom - band)) / band)));
+  return 0;
+}
 (function initTurnsDrag() {
   let dragEntryId = null, dragTechId = null, dragClone = null, isDragging = false;
+  // One animation-frame loop while a drag is live: edge auto-scroll + ONE elementFromPoint hit test per frame
+  // (instead of measuring every slot on every pointermove, which drops frames with 15 technicians × 5+ slots).
+  let lastPt = null, dragRaf = 0, hoverEmpty = null, hoverReorder = null;
+  function dragTick() {
+    dragRaf = 0;
+    if (!isDragging || !lastPt) return;
+    const grid = document.getElementById('turns-tech-grid');
+    if (grid) { const r = grid.getBoundingClientRect(); const dy = turnsEdgeScrollDelta(lastPt.y, r.top, r.bottom); if (dy) grid.scrollTop += dy; }
+    const pt = document.elementFromPoint(lastPt.x, lastPt.y);
+    const empty = pt?.closest?.('.turns-empty-slot') || null;
+    const filled = pt?.closest?.('.turns-filled-slot') || null;
+    const reorder = filled && filled.dataset.techId === dragTechId && filled.dataset.entryId !== dragEntryId ? filled : null;
+    if (empty !== hoverEmpty) { hoverEmpty?.classList.remove('turns-drop-highlight'); empty?.classList.add('turns-drop-highlight'); hoverEmpty = empty; }
+    if (reorder !== hoverReorder) { hoverReorder?.classList.remove('turns-reorder-target'); reorder?.classList.add('turns-reorder-target'); hoverReorder = reorder; }
+    dragRaf = requestAnimationFrame(dragTick);
+  }
+  function stopDragLoop() { if (dragRaf) cancelAnimationFrame(dragRaf); dragRaf = 0; lastPt = null; hoverEmpty = null; hoverReorder = null; }
   const DRAG_THRESH = 6; let startX = 0, startY = 0, pendingEntry = null;
   let justDragged = false;   // suppress the click that trails a real drag (so a reorder doesn't also open Assign&Price)
   // Touch: a customer bubble only becomes draggable after a tap-and-hold, so a normal
@@ -1734,10 +1708,12 @@ export function exportTurnsPDF() {
     dragClone.style.cssText = ['position:fixed',`left:${rect.left}px`,`top:${rect.top}px`,`width:${rect.width}px`,'opacity:0.92','pointer-events:none','z-index:9999','border-radius:12px','box-shadow:0 14px 44px rgba(0,0,0,0.28)','transform:rotate(1.5deg) scale(1.03)','transition:none','background:white'].join(';');
     document.body.appendChild(dragClone);
     card.style.opacity = '0.2'; card.style.transform = 'scale(0.97)';
+    lastPt = { x: rect.left + rect.width / 2, y: rect.top + 30 };
+    if (!dragRaf) dragRaf = requestAnimationFrame(dragTick);
   }
   function endDrag(e) {
     if (!isDragging) { pendingEntry = null; return; }
-    isDragging = false;
+    isDragging = false; stopDragLoop();
     justDragged = true; setTimeout(() => { justDragged = false; }, 400);
     if (dragClone) { dragClone.remove(); dragClone = null; }
     document.querySelectorAll('#turns-waiting-list [data-entry-id], #turns-active-list [data-entry-id], .turns-filled-slot').forEach(c => { c.style.opacity = ''; c.style.transform = ''; });
@@ -1782,13 +1758,7 @@ export function exportTurnsPDF() {
     if (isDragging && dragClone) {
       const w = parseFloat(dragClone.style.width);
       dragClone.style.left = (e.clientX - w/2) + 'px'; dragClone.style.top = (e.clientY - 30) + 'px';
-      document.querySelectorAll('.turns-empty-slot').forEach(slot => { const r = slot.getBoundingClientRect(); slot.classList.toggle('turns-drop-highlight', e.clientX>=r.left && e.clientX<=r.right && e.clientY>=r.top && e.clientY<=r.bottom); });
-      // Reorder target: highlight the same-tech filled slot the dragged customer would land before.
-      document.querySelectorAll('.turns-filled-slot').forEach(slot => {
-        const r = slot.getBoundingClientRect();
-        const over = e.clientX>=r.left && e.clientX<=r.right && e.clientY>=r.top && e.clientY<=r.bottom;
-        slot.classList.toggle('turns-reorder-target', over && slot.dataset.techId === dragTechId && slot.dataset.entryId !== dragEntryId);
-      });
+      lastPt = { x: e.clientX, y: e.clientY };   // the per-frame loop (dragTick) does the highlight + edge scroll
       return;
     }
     if (pendingEntry && !isDragging) {
@@ -1804,7 +1774,7 @@ export function exportTurnsPDF() {
   document.addEventListener('pointerup', function(e) { clearTimeout(longPressTimer); if (isDragging) endDrag(e); else pendingEntry = null; isDragging = false; longPressArmed = false; });
   document.addEventListener('pointercancel', function() {
     clearTimeout(longPressTimer); longPressArmed = false;
-    isDragging = false; if (dragClone) { dragClone.remove(); dragClone = null; }
+    isDragging = false; stopDragLoop(); if (dragClone) { dragClone.remove(); dragClone = null; }
     document.querySelectorAll('.turns-filled-slot, #turns-waiting-list [data-entry-id], #turns-active-list [data-entry-id]').forEach(c => { c.style.opacity=''; c.style.transform=''; });
     document.querySelectorAll('.turns-empty-slot').forEach(s => s.classList.remove('turns-drop-highlight'));
     document.querySelectorAll('.turns-reorder-target').forEach(s => s.classList.remove('turns-reorder-target'));

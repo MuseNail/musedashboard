@@ -106,6 +106,55 @@
   #panel-turns.turns-large .turns-assign-btn { font-size: 13px; }
   #panel-turns.turns-large .turns-billed-panel { font-size: 13px; }
 
+  /* ── Turns technician rows (v6.34 · slice 2) ───────────────────────────────────
+     One glass row per technician: [technician cell | seam | turn cards]. The cell holds the avatar (its fill +
+     outline ARE the status), the status word, billed $, the name, and the fixed 2×2 counter square (turns · ? /
+     +Nb · add-on — each in its own place, so numbers never jump). Colours come from the --tp-* vars the renderer
+     sets from turnsTechPalette(); getTechStatusColor stays frozen for Floor Plan / Queue / the staff app.
+     Width = --turns-techcol-w (turns.js clamps 176–280, default 216, saved per device). */
+  .turns-tech-row { display: flex; align-items: stretch; margin-bottom: 4px; padding: 4px 8px; border-radius: 16px; border: 1px solid var(--glass-panel-border);
+    background: var(--glass-panel-bg); box-shadow: var(--glass-panel-shadow); }
+  .turns-next-row { background: rgba(13,148,136,0.085); border-color: #0f766e; }
+  .turns-tech-cell { flex: 0 0 var(--turns-techcol-w, 216px); width: var(--turns-techcol-w, 216px); min-width: 0; align-self: center; padding-right: 10px;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "top ctr" "name ctr"; column-gap: 8px; align-items: center; }
+  .turns-tech-top { grid-area: top; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+  .turns-tech-top:active .turns-av { transform: scale(0.94); }
+  .turns-av { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; box-sizing: border-box;
+    background: var(--tp-fill); border: 2px solid var(--tp-line); color: var(--tp-line); font-family: 'Manrope', sans-serif; font-weight: 800; font-size: 13px; transition: transform .1s; }
+  .turns-av-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .turns-av-ini { line-height: 1; }
+  .turns-tech-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+  .turns-next-badge { display: inline-flex; align-items: center; gap: 1px; font-size: 10px; font-weight: 800; letter-spacing: .02em; color: #0f766e; line-height: 1; }
+  .turns-next-badge .material-symbols-outlined { font-size: 12px; }
+  .turns-status { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 7px 1px 5px; border-radius: 999px; background: var(--tp-chip); color: var(--tp-text);
+    font-size: 10.5px; font-weight: 700; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .turns-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tp-line); }
+  .turns-tech-billed { font-size: 11px; font-weight: 600; color: var(--brand-text); font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .turns-tech-name { grid-area: name; min-width: 0; font-family: 'Manrope', sans-serif; font-weight: 700; font-size: 13px; line-height: 1.2; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The 2×2 square: column 1 is sized for "10.5t" (3 digits + .5 + t) and never resizes; column 2 holds "?" / the one add-on. */
+  .turns-ctr { grid-area: ctr; align-self: center; display: grid; grid-template-columns: 3.3em 2.1em; grid-auto-rows: minmax(20px, auto); gap: 3px; font-size: 11.5px; }
+  .turns-ctr > span { display: flex; align-items: center; justify-content: center; min-width: 0; border-radius: 7px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+  .turns-ctr-turn { background: rgba(255,255,255,0.72); border: 1px solid var(--glass-panel-border); color: var(--brand-text); }
+  .turns-ctr-turn.is-zero { color: var(--text-muted); font-weight: 600; }
+  .turns-ctr-turn.is-half { background: #f5c870; border-color: rgba(180,83,9,0.35); color: #3a2800; }
+  .turns-ctr-q { font-size: 14px; color: #c2410c; }
+  .turns-ctr-bonus { font-size: 11px; color: #0f766e; background: rgba(13,148,136,0.10); }
+  .turns-ctr-addon { font-size: 10.5px; color: #0f766e; background: rgba(13,148,136,0.10); }
+  .turns-ctr-addon.is-zero { color: var(--text-muted); background: rgba(0,0,0,0.04); font-weight: 600; }
+  .turns-ctr > span:empty { background: none; border: 0; }
+  /* The seam: ONE per row, all driving the one shared width. 24px finger target overlapping only the cell's padding. */
+  .turns-seam { flex: 0 0 24px; align-self: stretch; margin: 0 -2px 0 -10px; position: relative; z-index: 2; cursor: col-resize; touch-action: none; }
+  .turns-seam::after { content: ''; position: absolute; top: 4px; bottom: 4px; left: 50%; width: 1px; transform: translateX(-50%); background: #d3dbdc; transition: background .12s, width .12s; }
+  .turns-seam:hover::after, .turns-seam:active::after { width: 3px; border-radius: 2px; background: var(--brand-text); }
+  .turns-sep-lane .turns-seam::after { background: transparent; }
+  .turns-sep-lane .turns-slot-row { background: #eef1f2; border: 0.5px solid #e0e5e7; border-radius: 12px; padding: 4px 2px 4px 6px; }
+  #panel-turns.turns-large .turns-tech-name { font-size: 15px; }
+  #panel-turns.turns-large .turns-status { font-size: 12px; }
+  #panel-turns.turns-large .turns-tech-billed, #panel-turns.turns-large .turns-next-badge { font-size: 12px; }
+  #panel-turns.turns-large .turns-ctr { font-size: 13px; }
+  /* Large text needs +28px so "Working now" still fits beside the (bigger) counter square; the saved width is unchanged. */
+  #panel-turns.turns-large .turns-tech-cell { flex-basis: calc(var(--turns-techcol-w, 216px) + 28px); width: calc(var(--turns-techcol-w, 216px) + 28px); }
+
   * { box-sizing: border-box; }
   body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
   h1,h2,h3,.font-headline { font-family: 'Manrope', sans-serif; }
@@ -235,7 +284,7 @@
   /* Tablet / iPad responsive scaling */
   @media (max-width: 1024px) {
     .turns-slot-row .flex-shrink-0 { width: 130px !important; }
-    /* (The tech column is now user-resizable via --turns-techcol-w; default 155px, drag to narrow.) */
+    /* (The tech column is user-resizable via --turns-techcol-w; default 216px, drag the seam.) */
   }
 
   /* ── iPad header slim-down (v6.05): desktop-proof hides ──
@@ -349,7 +398,7 @@
   .turns-draggable:active { cursor: grabbing; }
   .turns-filled-slot { cursor: grab; transition: opacity 0.15s; }
   .turns-filled-slot:active { cursor: grabbing; }
-  /* Resizable tech column: one drag handle at the column's right edge (grid is position:relative). */
+  /* Column drag handle for the FLOOR PLAN's tech column (floorplan.js uses this class; the Turns board now uses .turns-seam). */
   #turns-tech-grid { position: relative; }
   .turns-col-resizer { position: absolute; top: 0; bottom: 0; width: 8px; z-index: 6; cursor: col-resize; touch-action: none; }
   .turns-col-resizer::after { content: ''; position: absolute; top: 8px; bottom: 8px; left: 3px; width: 2px; border-radius: 2px; background: #cdd8d8; opacity: 0; transition: opacity .12s; }

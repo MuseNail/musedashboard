@@ -4,14 +4,14 @@
 import './setup-globals.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { _clampTechColW, _clampTotalColW } from '../js/app/features/turns.js';
+import { _clampTechColW } from '../js/app/features/turns.js';
 import { _clampFpTechColW } from '../js/app/features/floorplan.js';
 import { _clampPmListFrac } from '../js/app/features/pricemenu-editor.js';
 import { _visitLines } from '../js/app/features/reports.js';
 
-// ── _clampTechColW(px) — min 120, max 280, default 155 ──
+// ── _clampTechColW(px) — min 176, max 280, default 216 (the cell now holds the 2×2 counter square) ──
 test('_clampTechColW clamps below the minimum', () => {
-  assert.equal(_clampTechColW(50), 120);
+  assert.equal(_clampTechColW(50), 176);
 });
 test('_clampTechColW clamps above the maximum', () => {
   assert.equal(_clampTechColW(999), 280);
@@ -20,14 +20,8 @@ test('_clampTechColW passes a value in range (rounded)', () => {
   assert.equal(_clampTechColW(200.6), 201);
 });
 test('_clampTechColW falls back to the default on a non-number', () => {
-  assert.equal(_clampTechColW('abc'), 155);
+  assert.equal(_clampTechColW('abc'), 216);
 });
-
-// ── _clampTotalColW(px) — resizable turn-count column: min 44, max 140, default 72 ──
-test('_clampTotalColW clamps below the minimum', () => { assert.equal(_clampTotalColW(10), 44); });
-test('_clampTotalColW clamps above the maximum', () => { assert.equal(_clampTotalColW(999), 140); });
-test('_clampTotalColW passes a valid width through (rounded)', () => { assert.equal(_clampTotalColW(80.6), 81); });
-test('_clampTotalColW falls back to the default on a non-number', () => { assert.equal(_clampTotalColW('xyz'), 72); });
 
 // ── _clampFpTechColW(px) — floor-plan tech column: min 140, max 320, default 185 ──
 test('_clampFpTechColW clamps below the minimum', () => { assert.equal(_clampFpTechColW(50), 140); });
