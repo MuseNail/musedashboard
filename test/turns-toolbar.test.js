@@ -22,14 +22,16 @@ const rowsOf = h => [...h.matchAll(/<button[^>]*role="switch"[^>]*>[\s\S]*?<\/bu
 const rowFor = (h, key) => rowsOf(h).find(r => r.includes("toggleTurnsDisplayPref('" + key + "')"));
 
 // ── Display: how many settings are silently hiding something ─────────────────
-test('Display count: one for each setting hiding something right now; strip and text size never count', () => {
+test('Display count: hidden Off techs and hidden card details, one each; totals, strip and text size never count', () => {
   const none = { hideTime: false, hideTech: false, hideSvc: false };
   assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 0, bubble: none }), 0, 'all defaults → nothing to flag');
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: false, offHidden: 0, bubble: none }), 1, 'tech $ totals hidden');
+  // Owner 2026-12-10: tech $ totals are often kept hidden all day, so counting them would leave a permanent "1"
+  // that staff learn to ignore; the missing $ on the cells is its own cue.
+  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: false, offHidden: 0, bubble: none }), 0, 'hidden tech $ totals are not counted');
   assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 2, bubble: none }), 1, 'Off techs actually hidden (counts once)');
   assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, hideOff: true, offHidden: 0, bubble: none }), 0, 'Hide Off on but nobody is Off (or a past day) → nothing hidden');
   assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 0, bubble: { hideTime: true, hideTech: true, hideSvc: true } }), 1, 'card info counts ONCE however many boxes are off');
-  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: false, offHidden: 1, bubble: { hideTime: false, hideTech: true, hideSvc: false } }), 3);
+  assert.equal(T.turnsDisplayHiddenCount({ totalsShow: false, offHidden: 1, bubble: { hideTime: false, hideTech: true, hideSvc: false } }), 2, 'Off techs + card details; totals add nothing');
   assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 0, bubble: none, apptShow: true, large: true }), 0, 'strip on / Large are visible choices, not hidden information');
   // A past day's cards never show service time and the sidebar has none, so "Service time" off hides nothing there.
   assert.equal(T.turnsDisplayHiddenCount({ totalsShow: true, offHidden: 0, past: true, bubble: { hideTime: true, hideTech: false, hideSvc: false } }), 0, 'past day: Service time off hides nothing');
@@ -207,22 +209,24 @@ test('live board: with Hide Off on, the hidden Off tech is announced; the empty 
   assert.match(turnsSrc, /Show Off techs/, 'the all-hidden empty state offers a one-tap Show Off techs');
 });
 
-test('toggles flip their saved setting, the panel class and the Display count', () => {
+test('Totals switch flips its saved setting and the privacy class, and never raises the Display count', () => {
   hydrate(buildFixtureA());
   const dom = installFakeDom(['panel-turns', 'turns-display-count', 'turns-billed-bar', 'turns-tech-grid', 'turns-date-btn-val', 'turns-active-count']);
-  const saved = localStorage.getItem('muse_turns_totals');
+  // Flip only through the toggle and undo every flip, even if an assertion fails part-way.
+  const flipStart = localStorage.getItem('muse_turns_totals') === '0';
+  let flips = 0;
   try {
-    if (localStorage.getItem('muse_turns_totals') === '0') T.toggleTurnsTotals();   // start from Totals shown
-    T.toggleTurnsTotals();
+    if (flipStart) T.toggleTurnsTotals();   // start from Totals shown
+    T.toggleTurnsTotals(); flips++;
     assert.equal(localStorage.getItem('muse_turns_totals'), '0');
     assert.ok(dom.el('panel-turns').classList.contains('turns-hide-totals'), 'privacy class applied');
-    assert.equal(dom.el('turns-display-count').textContent, '1');
-    assert.ok(!dom.el('turns-display-count').classList.contains('hidden'));
-    T.toggleTurnsTotals();
+    assert.equal(dom.el('turns-display-count').textContent, '0');
+    assert.ok(dom.el('turns-display-count').classList.contains('hidden'), 'hidden totals do not show a number on Display');
+    T.toggleTurnsTotals(); flips++;
     assert.equal(localStorage.getItem('muse_turns_totals'), '1');
     assert.ok(!dom.el('panel-turns').classList.contains('turns-hide-totals'));
-    assert.ok(dom.el('turns-display-count').classList.contains('hidden'), 'count hidden again at 0');
-  } finally { dom.restore(); saved == null ? localStorage.removeItem('muse_turns_totals') : localStorage.setItem('muse_turns_totals', saved); }
+    assert.ok(dom.el('turns-display-count').classList.contains('hidden'), 'still no number');
+  } finally { if (flips % 2) T.toggleTurnsTotals(); if (flipStart) T.toggleTurnsTotals(); dom.restore(); }
 });
 
 test('each Display switch drives its own setting (no cross-wiring); text size sets the Large class', () => {

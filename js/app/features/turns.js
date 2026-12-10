@@ -722,10 +722,12 @@ function _turnsHiddenOffCount() {
 }
 // The number on the Display button: how many settings are hiding something RIGHT NOW. "Hide Off techs"
 // counts only while it actually hides someone (today, with a tech Off). On a past day the cards never show
-// service time and the (today) sidebar has none, so "Service time" off hides nothing there.
-export function turnsDisplayHiddenCount({ totalsShow, offHidden, bubble, past = false } = {}) {
+// service time and the (today) sidebar has none, so "Service time" off hides nothing there. Hidden tech $
+// totals are NOT counted (owner, 2026-12-10): they are often kept hidden all day, which would leave a
+// permanent "1" staff learn to ignore — and the missing $ on the cells is its own cue.
+export function turnsDisplayHiddenCount({ offHidden, bubble, past = false } = {}) {
   const b = bubble || {};
-  return (totalsShow === false ? 1 : 0) + (offHidden > 0 ? 1 : 0) + ((b.hideTime && !past) || b.hideTech || b.hideSvc ? 1 : 0);
+  return (offHidden > 0 ? 1 : 0) + ((b.hideTime && !past) || b.hideTech || b.hideSvc ? 1 : 0);
 }
 function _turnsDisplayState() {
   return { totalsShow: _turnsTotalsShow, hideOff: _turnsHideOff, offHidden: _turnsHiddenOffCount(), apptShow: _turnsApptShow,
