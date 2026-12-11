@@ -215,11 +215,13 @@
   .turns-side-today { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; margin-bottom: 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--brand-tint); color: var(--brand-text); }
   .turns-drag-clone, .turns-drag-clone * { -webkit-user-select: none; user-select: none; }
 
-  /* ── Turns card hover: lift + party / linked-services spotlight (v6.40 · docs/turns-overhaul/HOVER-PLAN.md) ──
-     Mouse only: turns.js marks the cards .is-hover / .is-spot and sets the gates turns-spot-board / turns-spot-side /
-     turns-spot-link (+ turns-dragging) on #panel-turns. Nothing keys on :hover — it sticks after a tap on a touch
-     laptop. The cards' Tailwind transition-all already animates the lift, zoom and fade, so no transition on them here
-     (one would replace it). Matching cards zoom but get no extra shadow: a lane clips at its bottom edge. */
+  /* ── Turns card hover: lift + focus on the card's party / customer (v6.40; every card since v6.42) ──
+     Plan: docs/turns-overhaul/HOVER-PLAN.md. Mouse only: turns.js marks the cards .is-hover / .is-spot and sets
+     the gate turns-spot on #panel-turns (+ turns-spot-customer when the group is one customer — a party's board
+     cards carry their own outline); the drag engine sets turns-dragging. Nothing keys on :hover — it sticks after
+     a tap on a touch laptop. The cards' Tailwind transition-all already animates the lift, zoom and fade, so no
+     transition on them here (one would replace it). Matching cards zoom but get no extra shadow: a lane clips at
+     its bottom edge. */
   /* Room above the cards for the lift, zoom and outline (a lane scrolls sideways, so it clips top and bottom too);
      the margin cancels it, so nothing moves. */
   #panel-turns .turns-slot-row { padding-top: 4px; margin-top: -4px; }
@@ -227,17 +229,17 @@
   @media (hover: hover) {
     #panel-turns:not(.turns-dragging) .turns-filled-slot.is-hover > .turns-card,
     #panel-turns:not(.turns-dragging) .turns-side-card.is-hover { box-shadow: 0 3px 6px -3px rgba(15,23,42,0.28); }
-    #panel-turns.turns-spot-board .turns-filled-slot:not(.is-spot):not(.is-hover) > .turns-card,
-    #panel-turns.turns-spot-board .turns-slot-row .turns-appt-card,
-    #panel-turns.turns-spot-board .turns-slot-row .turns-skip-card { opacity: .4; }
-    #panel-turns.turns-spot-board.turns-spot-link .turns-filled-slot.is-spot > .turns-card,
-    #panel-turns.turns-spot-side .turns-side-card.is-spot { outline: 2px solid var(--spot-c); outline-offset: -1px; }
+    #panel-turns.turns-spot .turns-filled-slot:not(.is-spot):not(.is-hover) > .turns-card,
+    #panel-turns.turns-spot .turns-slot-row .turns-appt-card,
+    #panel-turns.turns-spot .turns-slot-row .turns-skip-card { opacity: .4; }
+    #panel-turns.turns-spot.turns-spot-customer .turns-filled-slot.is-spot > .turns-card,
+    #panel-turns.turns-spot .turns-side-card.is-spot { outline: 2px solid var(--spot-c, var(--primary)); outline-offset: -1px; }
   }
   /* The movement, only when the device is not set to reduce motion. */
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     #panel-turns:not(.turns-dragging) .turns-filled-slot.is-hover > .turns-card,
     #panel-turns:not(.turns-dragging) .turns-side-card.is-hover { translate: 0 -2px; }
-    #panel-turns.turns-spot-board .turns-filled-slot.is-spot > .turns-card { scale: 1.02; }
+    #panel-turns.turns-spot .turns-filled-slot.is-spot > .turns-card { scale: 1.02; }
     /* A sidebar card is its own pointer target (a board card lifts inside a wrapper that stays put): keep the strip it
        rose from on the card (2 px lift + 1 px border), or a pointer resting at its bottom edge would flicker it. */
     #panel-turns:not(.turns-dragging) .turns-side-card.is-hover { position: relative; }

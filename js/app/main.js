@@ -150,6 +150,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.42', items: [
+    { icon: 'mouse', t: 'Rest the mouse on any Turns card to find that customer', d: 'On the desk computer, keep the mouse on any Turns card — on the board or in the list on the right — and that customer, or their whole party, stands out wherever their cards are while the rest of the board fades. It works for one service or several, with one technician or several. One exception: a customer on their own whose only service is already paid has left the list, so their card just lifts.' },
+  ] },
   { v: 'v6.40', items: [
     { icon: 'mouse', t: 'Point at a Turns card to find its group', d: 'On the desk computer (with a mouse), a Turns card lifts a little when you point at it. Keep the mouse on a card with a party letter (A, B…) or a 1/2 chip: the rest of that group stands out and the other cards on the board fade. This works from the list on the right too. Move the mouse away and the board goes back to normal. Tapping with a finger works as before.' },
   ] },

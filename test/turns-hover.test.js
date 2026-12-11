@@ -1,8 +1,11 @@
-// Turns card hover (v6.40 — docs/turns-overhaul/HOVER-PLAN.md): every customer card lifts under a mouse, and resting on a
-// party / linked-services card spotlights the rest of that group (other board cards fade, matching ones zoom + outline,
-// matching sidebar cards get the outline). Mouse only; no board hooks and no spotlight on a past day; never while
-// dragging; it stays as long as the pointer rests on the card (owner, 2026-12-10). The fake DOM proves the MARKUP and the state machine; how it looks,
-// clips and feels is checked in the preview.
+// Turns card hover (v6.40; every card since v6.42 — docs/turns-overhaul/HOVER-PLAN.md): every customer card lifts under
+// a mouse, and resting on a card focuses its group — its party, else the customer (all their services) — from the board
+// or the sidebar, whatever the party size, services or technicians, also when none of it is on the board: the other
+// board cards fade, the group's board cards zoom (a customer's are outlined too) and its sidebar cards are outlined,
+// the hovered one included. The one exception (owner): a lone customer's only service once paid — it has left the
+// sidebar, nothing to match — just lifts. Mouse only; no board hooks and no focus on a past day; never while dragging;
+// it stays as long as the pointer rests on the card (owner, 2026-12-10). The fake DOM proves the MARKUP and the state
+// machine; how it looks, clips and feels is checked in the preview.
 // Run: node --test-force-exit --test test/turns-hover.test.js
 import './setup-globals.js';
 import fs from 'node:fs';
@@ -16,12 +19,14 @@ import { installFakeDom } from './fake-dom.js';
 const css = fs.readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8').replace(/\r/g, '');
 const src = fs.readFileSync(new URL('../js/app/features/turns.js', import.meta.url), 'utf8').replace(/\r/g, '');
 const IDS = ['turns-tech-grid', 'turns-date-btn-val', 'panel-turns', 'turns-waiting-list', 'turns-active-list', 'turns-billed-bar', 'turns-side-panel'];
+const WAIT = 150, GRACE = 120;   // owner: 0.15 s to focus; the short grace after leaving is unchanged
 
 // One rendered surface: every board slot / sidebar card as { cls, attrs } parsed from the generated markup.
 const attrsOf = tag => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
 const boardSlots = html => [...html.matchAll(/<div class="[^"]*turns-filled-slot"[^>]*>/g)].map(m => attrsOf(m[0]));
 const sideCards = html => [...html.matchAll(/<div class="turns-side-card[^"]*"[^>]*>/g)].map(m => attrsOf(m[0]));
 const hasCls = (a, c) => (' ' + a.class + ' ').includes(' ' + c + ' ');
+const spotted = list => list.filter(a => hasCls(a, 'is-spot'));
 
 let dom = null;
 function setup(snap = buildFixtureA()) {
@@ -39,58 +44,73 @@ function paint() {
   return { grid, side, board: boardSlots(grid), cards: sideCards(side), panel: dom.el('panel-turns').classList };
 }
 // A pointer event on a card the way the browser would deliver it (target inside the card; closest() finds the card).
-const elFor = a => ({ dataset: { hk: a['data-hk'], party: a['data-party'], link: a['data-link'], techId: a['data-tech-id'], entryId: a['data-entry-id'] }, closest() { return this; } });
+const elFor = a => ({ dataset: { hk: a['data-hk'], group: a['data-group'], techId: a['data-tech-id'], entryId: a['data-entry-id'] }, closest() { return this; } });
 const over = (a, pointerType = 'mouse') => T.turnsHoverOver({ pointerType, target: elFor(a) });
 const out = (a, onto = null, pointerType = 'mouse') => T.turnsHoverOut({ pointerType, target: elFor(a), relatedTarget: onto ? elFor(onto) : null });
 const NOT_A_CARD = { closest: () => null };
 const entryIdOf = (snap, name) => String(snap.state.queue.find(e => e.name === name).id);
 const slotOf = (s, snap, name) => s.board.find(a => a['data-entry-id'] === entryIdOf(snap, name));
+const cardOf = (s, snap, name) => s.cards.find(a => a['data-entry-id'] === entryIdOf(snap, name));
+const idsOf = list => list.map(a => a['data-entry-id']).sort();
 
 // ── pure rules ──
-test('turnsSpotFor: party first, else linked services, else nothing', () => {
-  assert.deepEqual(T.turnsSpotFor({ party: 'grp-1', link: 'e1' }), { kind: 'party', id: 'grp-1' });
-  assert.deepEqual(T.turnsSpotFor({ link: 'e1' }), { kind: 'link', id: 'e1' });
-  assert.equal(T.turnsSpotFor({}), null);
+test('turnsSpotGroup: the party, else the customer — except a lone customer\'s only service once paid (owner: nothing left to match)', () => {
+  assert.equal(T.turnsSpotGroup({ id: 5, groupId: 'grp-A', status: 'paid', assignments: [{}] }), 'p:grp-A', 'a party, paid or not');
+  assert.equal(T.turnsSpotGroup({ id: 5, status: 'waiting', assignments: [{}] }), 'c:5', 'one person, one service, waiting');
+  assert.equal(T.turnsSpotGroup({ id: 5, status: 'inservice', assignments: [{}] }), 'c:5', 'in service');
+  assert.equal(T.turnsSpotGroup({ id: 5, status: 'complete', assignments: [{}] }), 'c:5', 'done, payment still to take');
+  assert.equal(T.turnsSpotGroup({ id: 5, status: 'waiting', assignments: [] }), 'c:5', 'no service picked yet');
+  assert.equal(T.turnsSpotGroup({ id: 5, status: 'paid', assignments: [{ techId: 'a' }, { techId: 'a' }] }), 'c:5', 'paid with two services: still matched');
+  assert.equal(T.turnsSpotGroup({ id: 5, status: 'paid', assignments: [{ techId: 'a' }] }), null, 'the one exception');
+  assert.equal(T.turnsSpotGroup({ id: 5, status: 'done', assignments: [{ techId: 'a' }] }), null, '"done" is paid too (isPaidStatus)');
+  assert.equal(T.turnsSpotGroup({ id: 5, status: 'paid', assignments: [{ techId: 'a' }, { stationId: 's1' }] }), null, 'a service with no technician has no board card: one card, still the exception');
 });
 
-test('turnsSpotMatches compares the group, never builds a selector', () => {
-  assert.ok(T.turnsSpotMatches({ kind: 'party', id: 'g' }, { party: 'g' }));
-  assert.ok(!T.turnsSpotMatches({ kind: 'party', id: 'g' }, { link: 'g' }), 'a party spot never matches a link value');
-  assert.ok(T.turnsSpotMatches({ kind: 'link', id: 'e"]x' }, { link: 'e"]x' }), 'odd characters are just compared');
-  assert.ok(!T.turnsSpotMatches(null, { party: 'g' }));
+test('the exception is exactly "no longer in the list on the right" — tied to the sidebar\'s own rule, so the two cannot drift apart', () => {
+  const queue = structuredClone(buildFixtureA().state.queue);
+  const odd = structuredClone(queue.find(e => e.name === 'Rae Park'));   // paid, yet a stale staff-app write left its service "in service"
+  odd.id = 99; odd.assignments[0].status = 'inservice';
+  queue.push(odd);
+  const m = T.turnsSidebarMembers(queue);
+  const listed = new Set([...m.waiting, ...m.inservice, ...m.complete].map(e => e.id));
+  assert.ok(listed.has(99), 'the sidebar does list it');
+  for (const e of queue) {
+    if (e.groupId || (e.assignments || []).filter(a => a.techId).length > 1) continue;   // parties / several services always focus
+    assert.equal(T.turnsSpotGroup(e) === null, !listed.has(e.id), e.name + (e.id === 99 ? ' (in service again)' : ''));
+  }
 });
 
-test('turnsHoverFlags: a match is "worth showing" in ANOTHER lane (board) / on another card — from the board, another customer (sidebar)', () => {
-  const spot = { kind: 'party', id: 'g', src: 'board', lane: 't1', hk: 'b:1', entry: 'E1' };
-  assert.deepEqual(T.turnsHoverFlags({ hk: 'b:1', party: 'g', lane: 't1' }, 'b:1', spot), { hover: true, spot: true, useful: false });
-  assert.equal(T.turnsHoverFlags({ hk: 'b:2', party: 'g', lane: 't1' }, 'b:1', spot).useful, false, 'same lane: the outline already shows it');
-  assert.equal(T.turnsHoverFlags({ hk: 'b:3', party: 'g', lane: 't2' }, 'b:1', spot).useful, true);
-  assert.equal(T.turnsHoverFlags({ hk: 's:waiting:9', party: 'g', entry: '9' }, 'b:1', spot).useful, true, 'a sidebar member of the party');
-  assert.equal(T.turnsHoverFlags({ hk: 's:waiting:E1', party: 'g', entry: 'E1' }, 'b:1', spot).useful, false, 'the hovered customer\'s own sidebar card shows nothing new');
-  const side = { kind: 'party', id: 'g', src: 'side', lane: null, hk: 's:done:5', entry: '5' };
-  assert.equal(T.turnsHoverFlags({ hk: 'b:3', party: 'g', lane: 't2' }, 's:done:5', side).useful, true, 'from the sidebar any board match counts');
-  assert.equal(T.turnsHoverFlags({ hk: 's:done:5', party: 'g', entry: '5' }, 's:done:5', side).useful, false, 'the hovered sidebar card itself does not');
-  assert.equal(T.turnsHoverFlags({ hk: 's:waiting:9', party: 'g', entry: '9' }, 's:done:5', side).useful, true, 'another sidebar card of the party does');
-  assert.equal(T.turnsHoverFlags({ hk: 'b:4', lane: 't2' }, 'b:1', spot).spot, false);
+test('turnsHoverFlags: the card under the pointer, and every card of the group on show — nothing else decides', () => {
+  assert.deepEqual(T.turnsHoverFlags({ hk: 'b:1', group: 'p:g' }, 'b:1', 'p:g'), { hover: true, spot: true });
+  assert.deepEqual(T.turnsHoverFlags({ hk: 'b:2', group: 'p:g' }, 'b:1', 'p:g'), { hover: false, spot: true }, 'any lane');
+  assert.deepEqual(T.turnsHoverFlags({ hk: 's:waiting:9', group: 'p:g' }, 'b:1', 'p:g'), { hover: false, spot: true }, 'the sidebar');
+  assert.deepEqual(T.turnsHoverFlags({ hk: 'b:4', group: 'c:4' }, 'b:1', 'p:g'), { hover: false, spot: false });
+  assert.deepEqual(T.turnsHoverFlags({ hk: 'b:5', group: null }, 'b:5', null), { hover: true, spot: false }, 'the exception: lift only');
+  assert.deepEqual(T.turnsHoverFlags({ hk: 'b:6', group: null }, 'b:5', null), { hover: false, spot: false }, '"no group" never matches "no focus"');
 });
 
 // ── markup ──
-test('board slots carry a unique hover key, plus their party / link group — and keep the frozen drag contract', () => {
+test('board slots carry a unique hover key and their group — and keep the frozen drag contract', () => {
   const snap = setup();
   try {
     const s = paint();
     assert.ok(s.board.length >= 15);
     const keys = s.board.map(a => a['data-hk']);
-    assert.ok(keys.every(k => k && k.startsWith('b:')), 'every filled slot has a board hover key');
+    assert.ok(keys.every(k => k && k.startsWith('b:')), 'every filled slot has a board hover key (every card lifts)');
     assert.equal(new Set(keys).size, keys.length, 'hover keys are unique');
-    for (const name of ['Wendy Ratcliffe', "Wendy's Daughter", 'Wendy Jr']) assert.equal(slotOf(s, snap, name)['data-party'], 'grp-A', name);
-    const emily = s.board.filter(a => a['data-entry-id'] === entryIdOf(snap, 'Emily Torres'));
+    for (const name of ['Wendy Ratcliffe', "Wendy's Daughter", 'Wendy Jr']) assert.equal(slotOf(s, snap, name)['data-group'], 'p:grp-A', name);
+    const emilyId = entryIdOf(snap, 'Emily Torres');
+    const emily = s.board.filter(a => a['data-entry-id'] === emilyId);
     assert.equal(emily.length, 2);
-    assert.ok(emily.every(a => a['data-link'] === entryIdOf(snap, 'Emily Torres') && !a['data-party']));
+    assert.ok(emily.every(a => a['data-group'] === 'c:' + emilyId), 'both services: one customer');
     assert.equal(emily[0].style, emily[1].style, 'both halves share one outline colour');
-    assert.equal(emily[0].style, `--spot-c:${T.turnsSplitColors(snap.state.queue).get(String(entryIdOf(snap, 'Emily Torres')))}`);
-    const plain = slotOf(s, snap, 'Gus Lim');
-    assert.ok(!plain['data-party'] && !plain['data-link'] && !plain.style, 'a lone customer carries no group');
+    assert.equal(emily[0].style, `--spot-c:${T.turnsSplitColors(snap.state.queue).get(emilyId)}`, 'the 1/2 chips\' colour');
+    const gus = slotOf(s, snap, 'Gus Lim');
+    assert.equal(gus['data-group'], 'c:' + entryIdOf(snap, 'Gus Lim'), 'one person, one service, payment still to take');
+    assert.ok(!gus.style, 'no colour of its own: the CSS falls back to the theme colour');
+    const rae = slotOf(s, snap, 'Rae Park');
+    assert.ok(rae['data-hk'] && !rae['data-group'] && !rae.style, 'paid, alone, one service: lifts, never focuses');
+    assert.ok(!s.grid.includes('data-party') && !s.grid.includes('data-link'), 'the v6.40 attributes are gone');
     assert.match(src, /data-entry-id="\$\{e\.id\}" data-tech-id="\$\{staffId\}"/, 'contract: entry + tech ids stay adjacent');
     assert.match(src, /class="[^"]*turns-filled-slot"[^>]*>\s*<button /, 'contract: turns-filled-slot stays the last class, the card its first child');
   } finally { teardown(); }
@@ -103,12 +123,15 @@ test('sidebar cards carry a sidebar hover key (one per section) and their group'
     const keys = s.cards.map(a => a['data-hk']);
     assert.ok(keys.length >= 5 && keys.every(k => /^s:(waiting|inservice|done):/.test(k)));
     assert.equal(new Set(keys).size, keys.length);
-    const jr = s.cards.find(a => a['data-entry-id'] === entryIdOf(snap, 'Wendy Jr'));
-    assert.equal(jr['data-party'], 'grp-A');
+    assert.ok(s.cards.every(a => a['data-group']), 'everyone in the sidebar is still here: every card has a group');
+    const jr = cardOf(s, snap, 'Wendy Jr');
+    assert.equal(jr['data-group'], 'p:grp-A');
     assert.equal(jr.style, '--spot-c:#0f766e', 'a party card rings in its party colour');
     assert.ok(/e\.groupId \? \(e\.groupColor \|\| '#e8a230'\) : splitTags\.get\(String\(e\.id\)\), sideSeen/.test(src), 'no party colour: the sidebar falls back to the board\'s party-outline amber');
-    const emily = s.cards.find(a => a['data-entry-id'] === entryIdOf(snap, 'Emily Torres'));
-    assert.equal(emily['data-link'], String(entryIdOf(snap, 'Emily Torres')), 'the link colour reaches the sidebar too');
+    const emily = cardOf(s, snap, 'Emily Torres');
+    assert.equal(emily['data-group'], 'c:' + entryIdOf(snap, 'Emily Torres'));
+    assert.ok(emily.style.startsWith('--spot-c:'), 'the link colour reaches the sidebar too');
+    assert.equal(cardOf(s, snap, 'Pat Lo')['data-group'], 'c:' + entryIdOf(snap, 'Pat Lo'));
   } finally { teardown(); }
 });
 
@@ -116,11 +139,67 @@ test('turnsSplitColors is the board\'s link-chip colour source (one colour per l
   const snap = buildFixtureA();
   const tags = T.turnsSplitColors(snap.state.queue);
   assert.deepEqual([...tags.keys()], [String(entryIdOf(snap, 'Emily Torres'))]);
-  assert.ok(/splitTags = turnsSplitColors\(q\(\)\)/.test(src), 'the grid uses the shared helper');
+  assert.ok(/splitTags = turnsSplitColors\(q\(\)\);   \/\/ entryId -> color/.test(src), 'the grid uses the shared helper');
+});
+
+// ── who focuses (owner, v6.42) ──
+test('every customer still here focuses — one service or several, one technician or several, board or sidebar, on the board or not', () => {
+  const snap = buildFixtureA();
+  const emily = snap.state.queue.find(e => e.name === 'Emily Torres');
+  emily.assignments.forEach(a => { a.techId = 't-lyn'; });   // both services with ONE technician (the v6.40 complaint)
+  setup(snap);
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const focus = (target) => { T.turnsHoverReset(); over(target); mock.timers.tick(WAIT); return paint(); };
+  try {
+    let s = paint();
+    s = focus(slotOf(s, snap, 'Gus Lim'));
+    assert.ok(s.panel.contains('turns-spot') && s.panel.contains('turns-spot-customer'), 'one person, one service, done but unpaid: focuses');
+    assert.deepEqual(idsOf(spotted(s.board)), [entryIdOf(snap, 'Gus Lim')]);
+    assert.deepEqual(idsOf(spotted(s.cards)), [entryIdOf(snap, 'Gus Lim')], 'his card on the right is outlined: the match');
+    s = focus(s.board.find(a => a['data-entry-id'] === String(emily.id)));
+    assert.deepEqual(idsOf(spotted(s.board)), [String(emily.id), String(emily.id)], 'two services, one technician: both focus');
+    assert.deepEqual(idsOf(spotted(s.cards)), [String(emily.id)]);
+    s = focus(cardOf(s, snap, 'Pat Lo'));
+    assert.ok(s.panel.contains('turns-spot'), 'from the sidebar');
+    assert.deepEqual(idsOf(spotted(s.board)), [entryIdOf(snap, 'Pat Lo')], 'his board card');
+    assert.ok(hasCls(cardOf(s, snap, 'Pat Lo'), 'is-spot') && hasCls(cardOf(s, snap, 'Pat Lo'), 'is-hover'), 'the hovered card is outlined too');
+    s = focus(cardOf(s, snap, 'Sophia R.'));
+    assert.ok(s.panel.contains('turns-spot'), 'nobody on the board yet: the board still fades');
+    assert.deepEqual(spotted(s.board), []);
+    assert.deepEqual(idsOf(spotted(s.cards)), [entryIdOf(snap, 'Sophia R.')]);
+    s = focus(slotOf(s, snap, 'Wendy Jr'));
+    assert.ok(s.panel.contains('turns-spot') && !s.panel.contains('turns-spot-customer'), 'a party: party cards keep their own party outline');
+    assert.equal(spotted(s.board).length, 3);
+  } finally { mock.timers.reset(); teardown(); }
+});
+
+test('the one exception: a lone customer\'s only service once paid just lifts — a paid party member or a paid customer with two services still focus', () => {
+  const snap = buildFixtureA();
+  const carl = snap.state.queue.find(e => e.name === 'Carl Wu');
+  carl.assignments.push({ ...carl.assignments[0] });
+  const rae = snap.state.queue.find(e => e.name === 'Rae Park');
+  rae.groupId = 'grp-R'; rae.groupColor = '#7c3aed';
+  snap.state.queue.find(e => e.name === 'Toni Miranda').groupId = 'grp-R';
+  setup(snap);
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let s = paint();
+    over(slotOf(s, snap, 'Elena Cruz')); mock.timers.tick(10 * WAIT); s = paint();
+    assert.deepEqual(s.board.filter(a => hasCls(a, 'is-hover')).map(a => a['data-entry-id']), [entryIdOf(snap, 'Elena Cruz')], 'it lifts');
+    assert.ok(!s.panel.contains('turns-spot') && spotted(s.board).length === 0, 'it never focuses');
+    T.turnsHoverReset();
+    over(slotOf(s, snap, 'Rae Park')); mock.timers.tick(WAIT); s = paint();
+    assert.ok(s.panel.contains('turns-spot'), 'paid, but in a party');
+    assert.deepEqual(idsOf(spotted(s.board)), [entryIdOf(snap, 'Rae Park'), entryIdOf(snap, 'Toni Miranda')].sort());
+    T.turnsHoverReset();
+    over(slotOf(s, snap, 'Carl Wu')); mock.timers.tick(WAIT); s = paint();
+    assert.ok(s.panel.contains('turns-spot-customer'), 'paid, but two services');
+    assert.equal(spotted(s.board).length, 2);
+  } finally { mock.timers.reset(); teardown(); }
 });
 
 // ── state machine (mouse only) ──
-test('a finger or pen never lifts or spotlights anything', () => {
+test('a finger or pen never lifts or focuses anything', () => {
   const snap = setup();
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
@@ -128,11 +207,11 @@ test('a finger or pen never lifts or spotlights anything', () => {
     over(wendy, 'touch'); over(wendy, 'pen'); mock.timers.tick(1000);
     const s = paint();
     assert.ok(!s.board.some(a => hasCls(a, 'is-hover') || hasCls(a, 'is-spot')));
-    assert.ok(!s.panel.contains('turns-spot-board'));
+    assert.ok(!s.panel.contains('turns-spot'));
   } finally { mock.timers.reset(); teardown(); }
 });
 
-test('mouse: the lift is immediate; the party spotlight waits for the pointer to rest (180 ms)', () => {
+test('mouse: the lift is immediate; the focus follows once the pointer rests (0.15 s — owner)', () => {
   const snap = setup();
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
@@ -140,111 +219,106 @@ test('mouse: the lift is immediate; the party spotlight waits for the pointer to
     over(wendy);
     let s = paint();
     assert.deepEqual(s.board.filter(a => hasCls(a, 'is-hover')).map(a => a['data-hk']), [wendy['data-hk']], 'exactly the hovered card lifts');
-    assert.ok(!s.board.some(a => hasCls(a, 'is-spot')) && !s.panel.contains('turns-spot-board'), 'no spotlight yet');
-    mock.timers.tick(179); s = paint();
-    assert.ok(!s.panel.contains('turns-spot-board'));
+    assert.ok(!s.board.some(a => hasCls(a, 'is-spot')) && !s.panel.contains('turns-spot'), 'no focus yet');
+    mock.timers.tick(WAIT - 1); s = paint();
+    assert.ok(!s.panel.contains('turns-spot'));
     mock.timers.tick(1); s = paint();
-    assert.equal(s.board.filter(a => hasCls(a, 'is-spot')).length, 3, 'the whole party is spotlit');
-    assert.ok(s.board.filter(a => hasCls(a, 'is-spot')).every(a => a['data-party'] === 'grp-A'));
-    assert.ok(s.panel.contains('turns-spot-board'), 'other board cards fade');
-    assert.ok(!s.panel.contains('turns-spot-link'), 'party cards keep their own party outline');
-    assert.ok(s.cards.filter(a => hasCls(a, 'is-spot')).length >= 2, 'party members in the sidebar match too');
-    assert.ok(s.panel.contains('turns-spot-side'));
+    assert.equal(spotted(s.board).length, 3, 'the whole party');
+    assert.ok(spotted(s.board).every(a => a['data-group'] === 'p:grp-A'));
+    assert.ok(s.panel.contains('turns-spot'), 'other board cards fade');
+    assert.ok(spotted(s.cards).length >= 2, 'party members in the sidebar match too');
   } finally { mock.timers.reset(); teardown(); }
 });
 
-test('the spotlight never clears itself while the pointer rests on the card (owner: "if the mouse is on the card, i want that highlighted")', () => {
+test('the focus never clears itself while the pointer rests on the card (owner: "if the mouse is on the card, i want that highlighted")', () => {
   const snap = setup();
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    over(slotOf(paint(), snap, 'Wendy Ratcliffe')); mock.timers.tick(180);
+    over(slotOf(paint(), snap, 'Wendy Ratcliffe')); mock.timers.tick(WAIT);
     mock.timers.tick(10 * 60 * 1000);
     const s = paint();
-    assert.ok(s.panel.contains('turns-spot-board') && s.board.some(a => hasCls(a, 'is-hover')));
+    assert.ok(s.panel.contains('turns-spot') && s.board.some(a => hasCls(a, 'is-hover')));
   } finally { mock.timers.reset(); teardown(); }
 });
 
-test('leaving the card: the lift drops at once, the spotlight 120 ms later — unless the pointer comes back', () => {
+test('leaving the card: the lift drops at once, the focus 120 ms later — unless the pointer comes back', () => {
   const snap = setup();
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const wendy = slotOf(paint(), snap, 'Wendy Ratcliffe');
-    over(wendy); mock.timers.tick(180);
+    over(wendy); mock.timers.tick(WAIT);
     out(wendy);
     let s = paint();
     assert.ok(!s.board.some(a => hasCls(a, 'is-hover')), 'lift gone');
-    assert.ok(s.panel.contains('turns-spot-board'), 'spotlight holds for a moment');
+    assert.ok(s.panel.contains('turns-spot'), 'focus holds for a moment');
     over(wendy); mock.timers.tick(500); s = paint();
-    assert.ok(s.panel.contains('turns-spot-board'), 'coming back cancels the clear');
-    out(wendy); mock.timers.tick(120); s = paint();
-    assert.ok(!s.panel.contains('turns-spot-board') && !s.board.some(a => hasCls(a, 'is-spot')), 'cleared');
+    assert.ok(s.panel.contains('turns-spot'), 'coming back cancels the clear');
+    out(wendy); mock.timers.tick(GRACE); s = paint();
+    assert.ok(!s.panel.contains('turns-spot') && !s.board.some(a => hasCls(a, 'is-spot')), 'cleared');
   } finally { mock.timers.reset(); teardown(); }
 });
 
-test('onto another group: the old spotlight stays until the pointer rests on the new one (no flash back to full strength, no hopping)', () => {
+test('onto another group: the old focus stays until the pointer rests on the new one (no flash back to full strength, no hopping)', () => {
   const snap = setup();
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     let s = paint();
     const wendy = slotOf(s, snap, 'Wendy Ratcliffe');
-    const emily = s.board.find(a => a['data-entry-id'] === entryIdOf(snap, 'Emily Torres'));
-    over(wendy); mock.timers.tick(180);
+    const emily = slotOf(s, snap, 'Emily Torres');
+    over(wendy); mock.timers.tick(WAIT);
     out(wendy, emily); over(emily);
     s = paint();
-    assert.ok(s.panel.contains('turns-spot-board') && !s.panel.contains('turns-spot-link'), 'the party spotlight is still up…');
-    assert.ok(s.board.filter(a => hasCls(a, 'is-spot')).every(a => a['data-party'] === 'grp-A'));
+    assert.ok(s.panel.contains('turns-spot') && !s.panel.contains('turns-spot-customer'), 'the party focus is still up…');
+    assert.ok(spotted(s.board).every(a => a['data-group'] === 'p:grp-A'));
     assert.deepEqual(s.board.filter(a => hasCls(a, 'is-hover')).map(a => a['data-hk']), [emily['data-hk']], '…while the new card already lifts');
-    mock.timers.tick(179); s = paint();
-    assert.ok(!s.panel.contains('turns-spot-link'));
+    mock.timers.tick(WAIT - 1); s = paint();
+    assert.ok(!s.panel.contains('turns-spot-customer'));
     mock.timers.tick(1); s = paint();
-    assert.ok(s.panel.contains('turns-spot-link') && s.panel.contains('turns-spot-board'), 'then the link spotlight takes over');
-    assert.deepEqual(s.board.filter(a => hasCls(a, 'is-spot')).map(a => a['data-entry-id']), [emily['data-entry-id'], emily['data-entry-id']]);
-    const gus = slotOf(s, snap, 'Gus Lim');
-    out(emily, gus); over(gus);
+    assert.ok(s.panel.contains('turns-spot-customer') && s.panel.contains('turns-spot'), 'then her focus takes over');
+    assert.deepEqual(idsOf(spotted(s.board)), [emily['data-entry-id'], emily['data-entry-id']]);
+    const rae = slotOf(s, snap, 'Rae Park');
+    out(emily, rae); over(rae);
     s = paint();
-    assert.ok(s.panel.contains('turns-spot-board'), 'onto a plain card: a short grace first');
-    mock.timers.tick(120); s = paint();
-    assert.ok(!s.panel.contains('turns-spot-board') && !s.panel.contains('turns-spot-link'));
-    assert.deepEqual(s.board.filter(a => hasCls(a, 'is-hover')).map(a => a['data-hk']), [gus['data-hk']], 'the plain card still lifts');
+    assert.ok(s.panel.contains('turns-spot'), 'onto the paid single: a short grace first');
+    mock.timers.tick(GRACE); s = paint();
+    assert.ok(!s.panel.contains('turns-spot') && !s.panel.contains('turns-spot-customer'));
+    assert.deepEqual(s.board.filter(a => hasCls(a, 'is-hover')).map(a => a['data-hk']), [rae['data-hk']], 'and it still lifts');
   } finally { mock.timers.reset(); teardown(); }
 });
 
-test('nothing new to show ⇒ lift only: a split kept in ONE lane (her own sidebar card included), or a sidebar party with nobody on the board', () => {
-  const snap = buildFixtureA();
-  const emily = snap.state.queue.find(e => e.name === 'Emily Torres');
-  emily.assignments.forEach(a => { a.techId = 't-lyn'; });
-  snap.state.queue.find(e => e.name === 'Sophia R.').groupId = 'grp-S';
-  snap.state.queue.find(e => e.name === 'Maya Lin').groupId = 'grp-S';
-  setup(snap);
-  mock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    let s = paint();
-    over(s.board.find(a => a['data-entry-id'] === String(emily.id))); mock.timers.tick(180); s = paint();
-    assert.ok(!s.panel.contains('turns-spot-board'), 'both halves sit in Lyn\'s lane already — no fade');
-    assert.ok(!s.panel.contains('turns-spot-side'), 'her own Waiting card shows nothing new — no sidebar outline either');
-    T.turnsHoverReset();
-    const sophia = s.cards.find(a => a['data-entry-id'] === entryIdOf(snap, 'Sophia R.'));
-    over(sophia); mock.timers.tick(180); s = paint();
-    assert.ok(!s.panel.contains('turns-spot-board'), 'never fade the board with nothing outlined on it');
-    assert.ok(s.panel.contains('turns-spot-side'), 'the other waiting party member is outlined in the sidebar');
-  } finally { mock.timers.reset(); teardown(); }
-});
-
-test('a redraw keeps the lift + spotlight on the same card; a vanished card clears both', () => {
+test('a redraw keeps the lift + focus on the same card; a vanished card clears both', () => {
   const snap = setup();
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const wendy = slotOf(paint(), snap, 'Wendy Ratcliffe');
-    over(wendy); mock.timers.tick(180);
+    over(wendy); mock.timers.tick(WAIT);
     let s = paint(); s = paint();
     assert.deepEqual(s.board.filter(a => hasCls(a, 'is-hover')).map(a => a['data-hk']), [wendy['data-hk']], 'still the same card after two redraws');
-    assert.ok(s.panel.contains('turns-spot-board'));
+    assert.ok(s.panel.contains('turns-spot'));
     const next = structuredClone(snap); next.state.queue = next.state.queue.filter(e => e.name !== 'Wendy Ratcliffe');
     hydrate(next); s = paint();
     assert.ok(!s.board.some(a => hasCls(a, 'is-hover')), 'the hovered card is gone: nothing stays lifted');
-    assert.ok(!s.panel.contains('turns-spot-board') && !s.panel.contains('turns-spot-side'), '…and the spotlight is off (left-over is-spot marks are inert without the gate; a browser strips them at once)');
+    assert.ok(!s.panel.contains('turns-spot'), '…and the focus is off (left-over is-spot marks are inert without the gate; a browser strips them at once)');
     s = paint();
     assert.ok(!s.board.some(a => hasCls(a, 'is-spot')) && !s.cards.some(a => hasCls(a, 'is-spot')), 'the next redraw carries no marks at all');
+  } finally { mock.timers.reset(); teardown(); }
+});
+
+test('paid on another device under a resting pointer: the card is read again at the redraw and the focus ends by itself', () => {
+  const snap = setup();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let s = paint();
+    const gus = slotOf(s, snap, 'Gus Lim');
+    over(gus); mock.timers.tick(WAIT);
+    assert.ok(paint().panel.contains('turns-spot'), 'Gus (done, unpaid) is in focus');
+    const next = structuredClone(snap);
+    const g = next.state.queue.find(e => e.name === 'Gus Lim');
+    g.status = 'paid'; g.assignments.forEach(a => { a.status = 'paid'; });
+    hydrate(next); s = paint();
+    assert.ok(s.board.some(a => a['data-hk'] === gus['data-hk'] && hasCls(a, 'is-hover') && !a['data-group']), 'still there, still lifted — now the exception');
+    mock.timers.tick(GRACE); s = paint();
+    assert.ok(!s.panel.contains('turns-spot') && !s.panel.contains('turns-spot-customer'), 'the board is not left faded with nothing lit');
   } finally { mock.timers.reset(); teardown(); }
 });
 
@@ -252,18 +326,18 @@ test('landing on anything that is not a card ends the hover — also after a red
   const snap = setup();
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    over(slotOf(paint(), snap, 'Wendy Ratcliffe')); mock.timers.tick(180);
+    over(slotOf(paint(), snap, 'Wendy Ratcliffe')); mock.timers.tick(WAIT);
     paint();   // the 1-minute tick: the card under the pointer is a new element now
     T.turnsHoverOver({ pointerType: 'mouse', target: NOT_A_CARD });
     let s = paint();
     assert.ok(!s.board.some(a => hasCls(a, 'is-hover')), 'the lift drops at once');
-    assert.ok(s.panel.contains('turns-spot-board'), 'the usual short grace for the spotlight');
-    mock.timers.tick(120); s = paint();
-    assert.ok(!s.panel.contains('turns-spot-board') && !s.panel.contains('turns-spot-side'), 'not stuck');
-    over(slotOf(s, snap, 'Wendy Ratcliffe')); mock.timers.tick(180);
+    assert.ok(s.panel.contains('turns-spot'), 'the usual short grace for the focus');
+    mock.timers.tick(GRACE); s = paint();
+    assert.ok(!s.panel.contains('turns-spot'), 'not stuck');
+    over(slotOf(s, snap, 'Wendy Ratcliffe')); mock.timers.tick(WAIT);
     T.turnsHoverOut({ pointerType: 'mouse', target: NOT_A_CARD, relatedTarget: null });   // straight out of the window
-    mock.timers.tick(120); s = paint();
-    assert.ok(!s.board.some(a => hasCls(a, 'is-hover')) && !s.panel.contains('turns-spot-board'), 'leaving the window ends it from anywhere');
+    mock.timers.tick(GRACE); s = paint();
+    assert.ok(!s.board.some(a => hasCls(a, 'is-hover')) && !s.panel.contains('turns-spot'), 'leaving the window ends it from anywhere');
   } finally { mock.timers.reset(); teardown(); }
 });
 
@@ -289,19 +363,19 @@ test('between redraws a hover re-marks the cards already on screen — and the n
     const wendy = live.board.find(el => el.dataset.entryId === entryIdOf(snap, 'Wendy Ratcliffe'));
     T.turnsHoverOver({ pointerType: 'mouse', target: wendy });
     assert.deepEqual(marked(live.board, 'is-hover'), [wendy.dataset.hk], 'the lift, with no redraw');
-    mock.timers.tick(180);
+    mock.timers.tick(WAIT);
     assert.equal(marked(live.board, 'is-spot').length, 3, 'the party on the board');
     assert.ok(marked(live.side, 'is-spot').length >= 2, 'the party in the sidebar');
-    assert.ok(panel.contains('turns-spot-board') && panel.contains('turns-spot-side'));
+    assert.ok(panel.contains('turns-spot'));
     const s = paint();
     assert.deepEqual(s.board.filter(a => hasCls(a, 'is-hover')).map(a => a['data-hk']), marked(live.board, 'is-hover'), 'redraw agrees: lift');
     assert.deepEqual(s.board.filter(a => hasCls(a, 'is-spot')).map(a => a['data-hk']), marked(live.board, 'is-spot'), 'redraw agrees: board');
     assert.deepEqual(s.cards.filter(a => hasCls(a, 'is-spot')).map(a => a['data-hk']), marked(live.side, 'is-spot'), 'redraw agrees: sidebar');
     T.turnsHoverOver({ pointerType: 'mouse', target: NOT_A_CARD });
     assert.deepEqual(marked(live.board, 'is-hover'), []);
-    mock.timers.tick(120);
+    mock.timers.tick(GRACE);
     assert.deepEqual([...marked(live.board, 'is-spot'), ...marked(live.side, 'is-spot')], []);
-    assert.ok(!panel.contains('turns-spot-board') && !panel.contains('turns-spot-side'));
+    assert.ok(!panel.contains('turns-spot'));
   } finally { mock.timers.reset(); teardown(); }
 });
 
@@ -311,35 +385,35 @@ test('A → another group → back to A before it shows: the other group never t
   try {
     let s = paint();
     const wendy = slotOf(s, snap, 'Wendy Ratcliffe');
-    const emily = s.board.find(a => a['data-entry-id'] === entryIdOf(snap, 'Emily Torres'));
-    over(wendy); mock.timers.tick(180);
-    over(emily); mock.timers.tick(100); over(wendy); mock.timers.tick(500); s = paint();
-    assert.ok(s.panel.contains('turns-spot-board') && !s.panel.contains('turns-spot-link'), 'still the party');
-    assert.ok(s.board.filter(a => hasCls(a, 'is-spot')).every(a => a['data-party'] === 'grp-A'));
+    const emily = slotOf(s, snap, 'Emily Torres');
+    over(wendy); mock.timers.tick(WAIT);
+    over(emily); mock.timers.tick(WAIT - 50); over(wendy); mock.timers.tick(500); s = paint();
+    assert.ok(s.panel.contains('turns-spot') && !s.panel.contains('turns-spot-customer'), 'still the party');
+    assert.ok(spotted(s.board).every(a => a['data-group'] === 'p:grp-A'));
   } finally { mock.timers.reset(); teardown(); }
 });
 
-test('sliding to another card of the same group before the spotlight shows does not restart the wait', () => {
+test('sliding to another card of the same group before the focus shows does not restart the wait', () => {
   const snap = setup();
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const s = paint();
     over(slotOf(s, snap, 'Wendy Ratcliffe')); mock.timers.tick(100);
-    over(slotOf(s, snap, 'Wendy Jr')); mock.timers.tick(80);
-    assert.ok(paint().panel.contains('turns-spot-board'), '180 ms after the FIRST card, not 180 ms after the second');
+    over(slotOf(s, snap, 'Wendy Jr')); mock.timers.tick(WAIT - 100);
+    assert.ok(paint().panel.contains('turns-spot'), '0.15 s after the FIRST card, not after the second');
   } finally { mock.timers.reset(); teardown(); }
 });
 
-test('a spotlight due after the Turns panel was switched away never shows (everything resets)', () => {
+test('a focus due after the Turns panel was switched away never shows (everything resets)', () => {
   const snap = setup();
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     over(slotOf(paint(), snap, 'Wendy Ratcliffe'));
     dom.el('panel-turns').classList.remove('active');
-    mock.timers.tick(180);
+    mock.timers.tick(WAIT);
     dom.el('panel-turns').classList.add('active');
     const s = paint();
-    assert.ok(!s.panel.contains('turns-spot-board') && !s.board.some(a => hasCls(a, 'is-hover') || hasCls(a, 'is-spot')));
+    assert.ok(!s.panel.contains('turns-spot') && !s.board.some(a => hasCls(a, 'is-hover') || hasCls(a, 'is-spot')));
   } finally { mock.timers.reset(); teardown(); }
 });
 
@@ -349,11 +423,11 @@ test('a pointerout onto another element changes nothing by itself — the pointe
   try {
     const s0 = paint();
     const wendy = slotOf(s0, snap, 'Wendy Ratcliffe');
-    over(wendy); mock.timers.tick(180);
+    over(wendy); mock.timers.tick(WAIT);
     out(wendy, slotOf(s0, snap, 'Gus Lim')); mock.timers.tick(500);
     const s = paint();
     assert.deepEqual(s.board.filter(a => hasCls(a, 'is-hover')).map(a => a['data-hk']), [wendy['data-hk']]);
-    assert.ok(s.panel.contains('turns-spot-board'));
+    assert.ok(s.panel.contains('turns-spot'));
   } finally { mock.timers.reset(); teardown(); }
 });
 
@@ -361,13 +435,13 @@ test('a finger or pen touching the screen drops a hover the mouse left (iPad wit
   const snap = setup();
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    over(slotOf(paint(), snap, 'Wendy Ratcliffe')); mock.timers.tick(180);
+    over(slotOf(paint(), snap, 'Wendy Ratcliffe')); mock.timers.tick(WAIT);
     T.turnsHoverPointerDown({ pointerType: 'mouse' });
     let s = paint();
-    assert.ok(s.panel.contains('turns-spot-board') && s.board.some(a => hasCls(a, 'is-hover')), 'owner: no clear on a click');
+    assert.ok(s.panel.contains('turns-spot') && s.board.some(a => hasCls(a, 'is-hover')), 'owner: no clear on a click');
     T.turnsHoverPointerDown({ pointerType: 'touch' });
     s = paint();
-    assert.ok(!s.panel.contains('turns-spot-board') && !s.panel.contains('turns-spot-side'), 'the spotlight is off at once');
+    assert.ok(!s.panel.contains('turns-spot'), 'the focus is off at once');
     assert.ok(!s.board.some(a => hasCls(a, 'is-hover') || hasCls(a, 'is-spot')));
     assert.ok(/document\.addEventListener\('pointerdown', turnsHoverPointerDown\)/.test(src));
   } finally { mock.timers.reset(); teardown(); }
@@ -388,7 +462,7 @@ test('while a card is being dragged the hover does nothing', () => {
     dom.el('panel-turns').classList.add('turns-dragging');
     over(slotOf(paint(), snap, 'Wendy Ratcliffe')); mock.timers.tick(500);
     const s = paint();
-    assert.ok(!s.board.some(a => hasCls(a, 'is-hover') || hasCls(a, 'is-spot')) && !s.panel.contains('turns-spot-board'));
+    assert.ok(!s.board.some(a => hasCls(a, 'is-hover') || hasCls(a, 'is-spot')) && !s.panel.contains('turns-spot'));
   } finally { mock.timers.reset(); teardown(); }
 });
 
@@ -403,8 +477,24 @@ test('a past day: no hover hooks on the board', () => {
     const pad = n => String(n).padStart(2, '0');
     T.loadTurnsHistory(`${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`);
     const grid = dom.el('turns-tech-grid').innerHTML;
-    for (const banned of ['data-hk', 'data-party', 'data-link', 'is-hover', 'is-spot']) assert.ok(!grid.includes(banned), banned);
+    for (const banned of ['data-hk', 'data-group', 'is-hover', 'is-spot']) assert.ok(!grid.includes(banned), banned);
   } finally { window.buildCombinedRecords = prev; T.clearTurnsHistory(); teardown(); }
+});
+
+test('a past day turns the panel gate off — no focus left over from today', () => {
+  const snap = setup();
+  const prev = window.buildCombinedRecords;
+  window.buildCombinedRecords = () => [];
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    over(cardOf(paint(), snap, 'Pat Lo')); mock.timers.tick(WAIT);
+    const panel = dom.el('panel-turns').classList;
+    assert.ok(panel.contains('turns-spot') && panel.contains('turns-spot-customer'), 'today: on');
+    const day = new Date(); day.setDate(day.getDate() - 1);
+    const pad = n => String(n).padStart(2, '0');
+    T.loadTurnsHistory(`${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`);
+    assert.ok(!panel.contains('turns-spot') && !panel.contains('turns-spot-customer'), 'the past day: off');
+  } finally { mock.timers.reset(); window.buildCombinedRecords = prev; T.clearTurnsHistory(); teardown(); }
 });
 
 test('drag engine: picking a card up switches the hover off, every way a drag ends switches it back on', () => {
@@ -420,7 +510,7 @@ test('drag engine: picking a card up switches the hover off, every way a drag en
 // ── CSS ──
 const hoverBlock = () => { const i = css.indexOf('/* ── Turns card hover'); assert.ok(i > 0, 'hover CSS block exists'); const j = css.indexOf('/* ── end of Turns card hover', i); assert.ok(j > i, 'block end marker'); return css.slice(i, j); };
 
-test('CSS: lift + spotlight live inside @media (hover: hover), scoped to the Turns panel, keyed on the JS classes', () => {
+test('CSS: lift + focus live inside @media (hover: hover), scoped to the Turns panel, keyed on the JS classes', () => {
   const b = hoverBlock();
   assert.ok(/@media \(hover: hover\) \{/.test(b));
   const rules = b.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{}]+\{[^{}]*\}/g).filter(r => !/^\s*@media/.test(r));
@@ -447,12 +537,22 @@ test('CSS: the movement (lift + zoom) lives only in a no-preference block, so "r
 
 const ruleWith = needle => { const b = hoverBlock().replace(/\/\*[\s\S]*?\*\//g, ''); const i = b.indexOf(needle); assert.ok(i > 0, needle); return b.slice(b.lastIndexOf('}', i) + 1, b.indexOf('}', i) + 1); };
 
-test('CSS: in a board spotlight the card under the pointer is never faded, and the lane\'s note cards fade with the rest', () => {
-  assert.match(ruleWith('.turns-filled-slot:not(.is-spot):not(.is-hover) > .turns-card'), /opacity: \.4/);
+test('CSS: in a board focus the card under the pointer is never faded, and the lane\'s note cards fade with the rest', () => {
+  assert.match(ruleWith('#panel-turns.turns-spot .turns-filled-slot:not(.is-spot):not(.is-hover) > .turns-card'), /opacity: \.4/);
   for (const note of ['.turns-appt-card', '.turns-skip-card']) {
-    assert.match(ruleWith(`#panel-turns.turns-spot-board .turns-slot-row ${note}`), /opacity: \.4/, note);
+    assert.match(ruleWith(`#panel-turns.turns-spot .turns-slot-row ${note}`), /opacity: \.4/, note);
     assert.match(ruleWith(`#panel-turns .turns-slot-row ${note}`), /transition: opacity/, note + ' eases like the customer cards');
   }
+});
+
+test('CSS: one gate (turns-spot); a customer\'s board cards and every sidebar match are outlined — in the theme colour when the customer has none', () => {
+  const b = hoverBlock();
+  assert.ok(!/turns-spot-board|turns-spot-side|turns-spot-link/.test(b), 'the v6.40 gates are gone');
+  const ring = /outline: 2px solid var\(--spot-c, var\(--primary\)\)/;
+  assert.match(ruleWith('#panel-turns.turns-spot .turns-side-card.is-spot'), ring);
+  assert.match(ruleWith('#panel-turns.turns-spot.turns-spot-customer .turns-filled-slot.is-spot > .turns-card'), ring);
+  assert.match(ruleWith('#panel-turns.turns-spot .turns-filled-slot.is-spot > .turns-card { scale'), /scale: 1\.02/);
+  assert.ok(!/is-spot:not\(\.is-hover\)/.test(b), 'nothing leaves the card under the pointer out of the highlight');
 });
 
 test('CSS: a lifted sidebar card keeps the strip it rose from (no flicker when the pointer rests at its bottom edge)', () => {

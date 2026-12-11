@@ -205,7 +205,7 @@ test('past day: rows use the shared technician cell + paid-grey cards, and NO li
   const { grid } = pastDayHtml();
   assert.ok(count(grid, /turns-tech-row/g) >= 3, 'tech rows render');
   assert.ok(count(grid, /turns-tech-cell/g) >= 3 && count(grid, /turns-card tc-paid/g) >= 5, 'shared classes used');
-  for (const banned of ['turns-filled-slot', 'turns-drop-zone', 'turns-empty-slot', 'data-entry-id', 'data-tech-id', 'turns-seam', 'showTechStatusMenu', 'openTurnsAssign', 'removeTurnSkip', 'turns-skip-card', 'showGroupAssignModal', 'data-hk', 'data-party', 'data-link', 'is-hover', 'is-spot']) {
+  for (const banned of ['turns-filled-slot', 'turns-drop-zone', 'turns-empty-slot', 'data-entry-id', 'data-tech-id', 'turns-seam', 'showTechStatusMenu', 'openTurnsAssign', 'removeTurnSkip', 'turns-skip-card', 'showGroupAssignModal', 'data-hk', 'data-group', 'data-party', 'data-link', 'is-hover', 'is-spot']) {
     assert.ok(!grid.includes(banned), 'past-day markup must not contain ' + banned);
   }
 });
