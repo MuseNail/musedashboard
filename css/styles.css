@@ -732,6 +732,11 @@
   #panel-calendar.active { display: flex; flex-direction: column; height: 100%; }
   #panel-calendar > * { flex-shrink: 0; }
   #cal-body-row { flex: 1 1 0; min-height: 320px; }
+  /* White bookable grid: the day/week columns are drawn transparent (calendar.js), so without this they
+     show the warm --canvas through, making appointments + empty tap-slots hard to read since the glass
+     reskin. A white sheet behind the grid fixes that; the time-gutter + tech headers keep their own opaque
+     ivory (--surface-container-lowest) so they still frame it. Light mode only — dark keeps its surfaces. */
+  html:not([data-appearance="dark"]) #cal-grid { background: #ffffff; }
 
   /* Gift Cards: same own-height model — the table takes what is left under the KPI tiles + search row
      and scrolls inside .mtable-wrap (no viewport-offset max-height to keep in tune). A short list stays

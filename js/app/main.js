@@ -150,6 +150,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.43', items: [
+    { icon: 'calendar_month', t: 'The calendar now has a clean white background', d: 'The appointment grid used to sit on the same warm stone colour as the rest of the app, which made bookings and the empty spaces harder to pick out. The bookable area is now a clean white sheet, so your appointments stand out and it’s clearer where to tap to start a new one. The time column down the side and the technician names across the top keep their warm tint to frame it.' },
+  ] },
   { v: 'v6.42', items: [
     { icon: 'mouse', t: 'Rest the mouse on any Turns card to find that customer', d: 'On the desk computer, keep the mouse on any Turns card — on the board or in the list on the right — and that customer, or their whole party, stands out wherever their cards are while the rest of the board fades. It works for one service or several, with one technician or several. One exception: a customer on their own whose only service is already paid has left the list, so their card just lifts.' },
   ] },
