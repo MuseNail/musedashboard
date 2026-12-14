@@ -455,17 +455,17 @@ export function setRebookPrompt(on) {
 // Groups existing setting sections into 6 categories. Content is already rendered
 // by renderSettingsPanel(); nav just toggles which section wrapper is visible.
 const SETTINGS_NAV = [
-  { id:'catalog', title:'Services, Items & Fees', desc:'What you sell', items:[
+  { id:'catalog', title:'Services, Items & Fees', short:'Services', desc:'What you sell', icon:'sell', items:[
     { label:'Services', sub:'Add, edit, delete & visibility', content:'services-merged-section', render:'renderServicesMerged', perm:'manageServices', icon:'design_services' },
     { label:'Retail Items', sub:'Add-on items', content:'items-section', perm:'manageServices', icon:'inventory_2' },
     { label:'Fees', sub:'Flat or percentage fees', content:'fees-section', perm:'manageServices', icon:'percent' },
   ]},
-  { id:'staff', title:'Staff & Access', desc:'People & permissions', items:[
+  { id:'staff', title:'Staff & Access', short:'Staff', desc:'People & permissions', icon:'group', items:[
     { label:'Technicians', sub:'Staff, photos, schedule & active toggle', content:'staff-merged-section', render:'renderStaffMerged', perm:'manageStaff', icon:'group' },
     { label:'Front Desk Users', sub:'Dashboard PIN login accounts', content:'fdusers-merged-section', render:'renderFdUsersList', adminOnly:true, icon:'badge' },
     { label:'Role Permissions', sub:'What each role can do', content:'settings-perms-section', render:'renderRolePermissions', adminOnly:true, icon:'lock' },
   ]},
-  { id:'workflow', title:'Workflow', desc:'How the floor runs', items:[
+  { id:'workflow', title:'Workflow', short:'Workflow', desc:'How the floor runs', icon:'tune', items:[
     { label:'Turn Rules', sub:'Half / bonus on-off, by cost or service, cutoffs & precedence', content:'turns-thresh-section', render:'renderTurnsSettings', icon:'swap_vert' },
     { label:'Stations', sub:'Add, rename & delete pedicure / manicure seats', content:'settings-stations-section', render:'renderStationsSettings', icon:'event_seat' },
     { label:'Pay Period', sub:'Weekly / bi-weekly / bi-monthly for the quick button', content:'settings-payperiod-section', render:'renderPayPeriodSettings', adminOnly:true, icon:'event_repeat' },
@@ -474,14 +474,13 @@ const SETTINGS_NAV = [
     { label:'Checkout Rebooking', sub:'Offer to book the next appointment after each sale', content:'settings-rebook-section', render:'renderRebookSettings', adminOrManager:true, icon:'event_upcoming' },
     { label:'Calendar Hours', sub:'Visible time range', content:'settings-calhours-section', icon:'schedule' },
   ]},
-  { id:'integrations', title:'Integrations', desc:'Payments & messaging', items:[
+  { id:'integrations', title:'Integrations', short:'Integrations', desc:'Payments & messaging', icon:'hub', items:[
     { label:'Payment Processing', sub:'Card processor, terminal & Square', content:'helcim-section', render:'renderHelcimSettings', icon:'credit_card' },
     { label:'Square', sub:'Location, connection & sync', content:'square-section', hidden:true, icon:'storefront' },   // reached from the Payment Processing panel
     { label:'Text Messaging', sub:'SMS confirmations & replies (httpSMS)', content:'sms-section', render:'renderSmsSettings', adminOnly:true, icon:'sms' },
     { label:'Back Office sync', sub:'Push daily sales & payroll to the books app', content:'bosync-section', render:'renderBoSyncSettings', adminOnly:true, icon:'sync' },
-    { label:'Customer Directory', sub:'Browse synced customers', action:'showCustomerDir', icon:'contacts' },
   ]},
-  { id:'business', title:'Business', desc:'Branding', items:[
+  { id:'business', title:'Business', short:'Business', desc:'Branding', icon:'storefront', items:[
     { label:'Color Palette & Glass', sub:'Pick the app color theme & glass surface', content:'settings-theme-section', render:'renderThemeSettings', adminOnly:true, icon:'palette' },
     { label:'Business Logo', sub:'Header & report logo', content:'logo-section', icon:'image' },
     { label:'Price Menu', sub:'Edit the printed customer price menu', content:'settings-pricemenu-section', render:'renderPriceMenuEditor', adminOnly:true, icon:'receipt_long' },
@@ -489,7 +488,7 @@ const SETTINGS_NAV = [
     { label:'Service Waiver', sub:'Require & manage the check-in waiver + signed records', content:'waiver-section', render:'renderWaiverSettings', adminOnly:true, icon:'gavel' },
     { label:'Timezone', sub:'Which day & month each sale counts under', content:'salontz-section', render:'renderSalonTzSettings', adminOnly:true, icon:'schedule' },
   ]},
-  { id:'data', title:'Data & System', desc:'Backup, logs & info', items:[
+  { id:'data', title:'Data & System', short:'Data', desc:'Backup, logs & info', icon:'database', items:[
     { label:'Backup & Restore', sub:'Export / import data', content:'backup-section', icon:'backup' },
     { label:'Activity Log', sub:'All users, all devices', content:'settings-audit-section', render:'renderActivityLog', icon:'history' },
     { label:'Data Recovery', sub:'Find & restore lost check-ins', content:'settings-recovery-section', render:'renderRecoveryReport', adminOrManager:true, icon:'restore_page' },
@@ -498,43 +497,86 @@ const SETTINGS_NAV = [
     { label:'App Info', sub:'Version & connection status', content:'appinfo-section', render:'renderAppInfo', icon:'info' },
   ]},
 ];
-let _settingsView = 'root', _settingsCat = null;
+let _settingsCat = null, _settingsLeaf = null, _searchActive = false;
 
+// Customers folds into Admin as its own first category (v6.44). Synthetic group — its single leaf opens the
+// directory (markup #settings-customers-section in col3; renderCustomersTab targets #customers-content, now
+// living inside that section). This retires the old separate #panel-customers + [Settings|Customers] subnav.
+const CUSTOMERS_CAT = { id:'customers', title:'Customers', short:'Customers', desc:'Directory, notes & history', icon:'contacts', items:[
+  { label:'Directory', sub:'Search, add, edit, merge & import', content:'settings-customers-section', render:'renderCustomersTab', icon:'contacts' },
+]};
+// The Admin menu = Customers + the six settings categories. One source of truth for col1, col2, and search.
+const ADMIN_NAV = [CUSTOMERS_CAT, ...SETTINGS_NAV];
+
+// Hide every leaf detail section in col3. B1: iterate col3's OWN children (not #panel-settings — the sections
+// are grandchildren now, and the three columns must never be hidden). B6: also hide each content section by id
+// so a shared wrapper (helcim+square, receipt+pricemenu, commission+numpad, diagnostics+support) can't leave a
+// stale sibling visible.
 function _hideAllSettingsSections() {
-  const panel = document.getElementById('panel-settings');
-  if (!panel) return;
-  [...panel.children].forEach(ch => {
-    if (ch.classList.contains('settings-nav-header') || ch.id === 'settings-root' || ch.id === 'settings-category') return;
-    ch.classList.add('hidden');
+  const col = document.getElementById('settings-col-detail');
+  if (col) [...col.children].forEach(ch => ch.classList.add('hidden'));
+  ADMIN_NAV.forEach(g => g.items.forEach(it => { if (it.content) document.getElementById(it.content)?.classList.add('hidden'); }));
+}
+function _setSettingsHeader(title, desc) {
+  const t = document.getElementById('settings-nav-title'); if (t) t.textContent = title || '';
+  const d = document.getElementById('settings-nav-desc'); if (d) d.textContent = desc || '';
+}
+// col1 — the category rail. Shortened labels; the active category carries the theme accent (var(--primary)).
+function _renderAdminCats() {
+  const nav = document.getElementById('settings-col-cats'); if (!nav) return;
+  nav.innerHTML = ADMIN_NAV.map(g => { const on = !_searchActive && g.id === _settingsCat; return `<button class="ac-cat${on ? ' is-active' : ''}" onclick="settingsOpenCategory('${g.id}')"${on ? ' aria-current="page"' : ''}>
+    <span class="material-symbols-outlined ac-cat__icon">${g.icon || 'settings'}</span>
+    <span class="ac-cat__label">${escHtml(g.short || g.title)}</span>
+  </button>`; }).join('');
+}
+// One iconned col2 row, shared by the category list and the search results. `subText` overrides the sub line.
+function _settingsItemRow(it, subText) {
+  const click = it.action ? `${it.action}()` : `settingsOpenLeaf('${it.content}')`;
+  return `<button onclick="${click}" class="ac-row${it.content && it.content === _settingsLeaf ? ' is-active' : ''}" data-content="${it.content || ''}">
+    <span class="material-symbols-outlined ac-row__icon">${it.icon || 'settings'}</span>
+    <span class="ac-row__body"><span class="ac-row__title">${escHtml(it.label)}</span><span class="ac-row__sub">${escHtml(subText != null ? subText : (it.sub || ''))}</span></span>
+    ${it.action ? '<span class="material-symbols-outlined ac-row__chev">open_in_new</span>' : ''}
+  </button>`;
+}
+// Keep the active col2 row in step with what col3 shows.
+function _setActiveLeafRow(contentId) {
+  _settingsLeaf = contentId || null;
+  document.querySelectorAll('#settings-category .ac-row, #settings-results .ac-row').forEach(b => {
+    const on = !!contentId && b.getAttribute('data-content') === contentId;
+    b.classList.toggle('is-active', on);
+    if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
   });
 }
-function _setSettingsHeader(title, desc, showBack) {
-  const t = document.getElementById('settings-nav-title'); if (t) t.textContent = title;
-  const d = document.getElementById('settings-nav-desc'); if (d) d.textContent = desc || '';
-  const b = document.getElementById('settings-back-btn'); if (b) b.classList.toggle('hidden', !showBack);
-}
-// One iconned row, shared by the category drill-down list and the search results.
-// `subText` overrides the default sub line (search shows "Category · sub").
-function _settingsItemRow(it, subText) {
-  return `<button onclick="${it.action ? it.action + '()' : `settingsOpenLeaf('${it.content}')`}" class="w-full flex items-center gap-4 px-5 py-4 bg-surface-container-lowest rounded-xl border border-surface-container-high mb-2 hover:bg-surface-container hover:border-primary/40 transition-colors text-left">
-    <div class="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-primary">${it.icon || 'settings'}</span></div>
-    <div class="min-w-0 flex-1"><div class="font-headline font-bold text-on-surface">${escHtml(it.label)}</div><div class="text-xs font-body text-on-surface-variant mt-0.5">${escHtml(subText != null ? subText : (it.sub || ''))}</div></div>
-    <span class="material-symbols-outlined text-on-surface-variant flex-shrink-0">${it.action ? 'open_in_new' : 'chevron_right'}</span>
-  </button>`;
+// Paint col1 highlight + col2 header + col2 leaf list for a category (no leaf opened). Returns the role-visible
+// leaves. Shared by settingsOpenCategory (then auto-opens the first) and settingsOpenLeaf's cold-entry self-paint.
+function _paintCategory(g) {
+  _searchActive = false;   // painting a category always leaves search mode (incl. a cross-category result jump)
+  _settingsCat = g.id;
+  _renderAdminCats();
+  _setSettingsHeader(g.title, g.desc || '');
+  const sInput = document.getElementById('settings-search'); if (sInput) sInput.value = '';
+  document.getElementById('settings-search-clear')?.classList.add('hidden');
+  const results = document.getElementById('settings-results');
+  if (results) { results.classList.add('hidden'); results.innerHTML = ''; }
+  const items = g.items.filter(settingsLeafVisible);
+  const list = document.getElementById('settings-category');
+  if (list) {
+    list.classList.remove('hidden');
+    list.innerHTML = items.length === 0
+      ? '<p class="ac-empty-note">Your role doesn’t have access to these settings.</p>'
+      : items.map(it => _settingsItemRow(it)).join('');
+  }
+  return items;
 }
 
 export function settingsNavRoot() {
   if (window.pmEditorHasUnsaved?.() && window.pmGuardLeave) { window.pmGuardLeave(() => settingsNavRoot()); return; }
   if (window.catalogHasUnsaved?.() && window.catalogGuardLeave) { window.catalogGuardLeave(() => settingsNavRoot()); return; }
-  _settingsView = 'root'; _settingsCat = null;
-  _hideAllSettingsSections();
-  document.getElementById('settings-category')?.classList.add('hidden');
-  const sInput = document.getElementById('settings-search'); if (sInput) sInput.value = '';
-  document.getElementById('settings-search-clear')?.classList.add('hidden');
-  document.getElementById('settings-results')?.classList.add('hidden');
-  document.getElementById('settings-search-wrap')?.classList.remove('hidden');
-  document.getElementById('settings-root')?.classList.remove('hidden');
-  _setSettingsHeader('Settings', 'Configure app behavior and customer options', false);
+  // Land on the last category used on this device, so opening Admin to flip one setting doesn't force the heavy
+  // Customers-directory render every time. First-ever open → the first category (Customers).
+  let cat = null; try { cat = localStorage.getItem('muse_admin_cat'); } catch {}
+  if (!cat || !ADMIN_NAV.some(g => g.id === cat)) cat = ADMIN_NAV[0].id;
+  settingsOpenCategory(cat);
 }
 
 // One permission predicate for a settings leaf — reused by the category list, the in-panel search,
@@ -561,60 +603,71 @@ export function _settingsSearchRows(nav, query, visible) {
   return out;
 }
 // Consumed by the header global search (search.js) to surface Settings as results (same perm filter).
-export function searchSettings(query) { return _settingsSearchRows(SETTINGS_NAV, query, settingsLeafVisible); }
+export function searchSettings(query) { return _settingsSearchRows(ADMIN_NAV, query, settingsLeafVisible); }
 
-// Live filter across the whole settings tree → jump straight to any leaf.
+// Live filter across the whole Admin tree → results replace the col2 list. The search is GLOBAL (all
+// categories), so while a query is active we de-scope the category context: col2 header shows "Search results"
+// and col1 drops its current-category highlight. Clearing the box restores the current category.
 export function filterSettings(q) {
   // Switching views via the search box with an unsaved inline-catalog row open → guard it (parity with the
-  // nav chokepoints). Inert unless a catalog row is dirty; the search box is also hidden inside leaf views.
+  // nav chokepoints). Inert unless a catalog row is dirty.
   if (window.catalogHasUnsaved?.() && window.catalogGuardLeave) { window.catalogGuardLeave(() => filterSettings(q)); return; }
   const query = (q || '').trim().toLowerCase();
   document.getElementById('settings-search-clear')?.classList.toggle('hidden', !query);
-  const results = document.getElementById('settings-results');
-  const root = document.getElementById('settings-root');
-  if (!query) { if (results) { results.classList.add('hidden'); results.innerHTML = ''; } root?.classList.remove('hidden'); return; }
-  _settingsCat = null;   // searching resets category context so Back returns to the root
-  const matches = _settingsSearchRows(SETTINGS_NAV, query, settingsLeafVisible);
-  root?.classList.add('hidden');
-  document.getElementById('settings-category')?.classList.add('hidden');
+  const results = document.getElementById('settings-results');   // col2 results list (sibling of #settings-category)
+  const list = document.getElementById('settings-category');
+  if (!query) {
+    _searchActive = false;
+    if (results) { results.classList.add('hidden'); results.innerHTML = ''; }
+    const g = ADMIN_NAV.find(x => x.id === _settingsCat);
+    if (g) _paintCategory(g); else list?.classList.remove('hidden');   // restore category header + col1 highlight
+    return;
+  }
+  _searchActive = true;
+  _renderAdminCats();                                   // drop the "current category" highlight while searching
+  _setSettingsHeader('Search results', 'Across all settings');
+  const matches = _settingsSearchRows(ADMIN_NAV, query, settingsLeafVisible);
+  list?.classList.add('hidden');
   if (!results) return;
   results.innerHTML = matches.length === 0
-    ? `<p class="text-sm font-body text-on-surface-variant px-1 py-3">No settings match “${escHtml(query)}”.</p>`
+    ? `<p class="ac-empty-note">No settings match “${escHtml(query)}”.</p>`
     : matches.map(it => _settingsItemRow(it, it.cat + (it.sub ? ' · ' + it.sub : ''))).join('');
   results.classList.remove('hidden');
 }
 export function clearSettingsSearch() { const i = document.getElementById('settings-search'); if (i) { i.value = ''; filterSettings(''); i.focus(); } }
 export function settingsOpenCategory(catId) {
-  if (window.pmEditorHasUnsaved?.() && window.pmGuardLeave) { window.pmGuardLeave(() => settingsOpenCategory(catId)); return; }   // defense-in-depth (benign today; unreachable from a leaf view)
+  if (window.pmEditorHasUnsaved?.() && window.pmGuardLeave) { window.pmGuardLeave(() => settingsOpenCategory(catId)); return; }
   if (window.catalogHasUnsaved?.() && window.catalogGuardLeave) { window.catalogGuardLeave(() => settingsOpenCategory(catId)); return; }
-  const g = SETTINGS_NAV.find(x => x.id === catId); if (!g) return;
-  _settingsView = 'cat'; _settingsCat = catId;
+  const g = ADMIN_NAV.find(x => x.id === catId); if (!g) return;
+  try { localStorage.setItem('muse_admin_cat', catId); } catch {}   // device-local: restored on the next Admin open
+  const items = _paintCategory(g);
+  const first = items.find(it => it.content);   // auto-open the first role-visible leaf (B8)
+  if (first) { settingsOpenLeaf(first.content); return; }
+  // Nothing openable. If the category was role-filtered to zero leaves, col2 already shows the "no access"
+  // note — leave col3 blank (don't ALSO show the generic "select a setting" prompt). Only show the prompt when
+  // the category genuinely has leaves but none is a content section.
   _hideAllSettingsSections();
-  document.getElementById('settings-root')?.classList.add('hidden');
-  const list = document.getElementById('settings-category');
-  const items = g.items.filter(settingsLeafVisible);
-  list.innerHTML = items.length === 0 ? '<p class="text-sm font-body text-on-surface-variant px-1 py-3">Your role doesn’t have access to these settings.</p>' : items.map(it => _settingsItemRow(it)).join('');
-  list.classList.remove('hidden');
-  _setSettingsHeader(g.title, g.desc, true);
+  _setActiveLeafRow(null);
+  if (items.length) document.getElementById('settings-empty')?.classList.remove('hidden');
 }
 export function settingsOpenLeaf(contentId) {
   if (window.pmEditorHasUnsaved?.() && window.pmGuardLeave) { window.pmGuardLeave(() => settingsOpenLeaf(contentId)); return; }
   if (window.catalogHasUnsaved?.() && window.catalogGuardLeave) { window.catalogGuardLeave(() => settingsOpenLeaf(contentId)); return; }
-  let item = null;
-  SETTINGS_NAV.forEach(g => g.items.forEach(it => { if (it.content === contentId) item = it; }));
-  // Single source of truth for access (settingsLeafVisible) — the nav + search already filter on it;
-  // here we add the specific per-reason toast when it says no, so a future role-rule change is one spot.
-  if (item && !settingsLeafVisible(item)) {
+  let item = null, group = null;
+  ADMIN_NAV.forEach(g => g.items.forEach(it => { if (it.content === contentId) { item = it; group = g; } }));
+  // Access gate: block ONLY on role/permission. A hidden:true leaf (e.g. Square, reached from the Payment
+  // Processing panel) is "not listed in nav/search", NOT "un-openable" — so it must still open here (B5).
+  if (item) {
     const role = getActiveUser()?.role;
-    if (item.adminOnly && role !== 'admin') showToast('Admin only.');
-    else if (item.adminOrManager && !['admin', 'manager'].includes(role)) showToast('Admins & managers only.');
-    else if (item.perm && !canDo(item.perm)) showToast(`Your role doesn’t have access to ${item.label}.`);
-    return;
+    if (item.adminOnly && role !== 'admin') { showToast('Admin only.'); return; }
+    if (item.adminOrManager && !['admin', 'manager'].includes(role)) { showToast('Admins & managers only.'); return; }
+    if (item.perm && !canDo(item.perm)) { showToast(`Your role doesn’t have access to ${item.label}.`); return; }
   }
-  _settingsView = 'leaf';
+  // Cold entry (header global search, Data-Recovery deep link) can call this with no category open — self-paint
+  // col1 + col2 for the leaf's category so the three-column context is never empty (B3).
+  if (group && _settingsCat !== group.id) _paintCategory(group);
   _hideAllSettingsSections();
-  document.getElementById('settings-root')?.classList.add('hidden');
-  document.getElementById('settings-category')?.classList.add('hidden');
+  document.getElementById('settings-empty')?.classList.add('hidden');
   if (item?.render) window[item.render]?.();
   const content = document.getElementById(contentId);
   if (content) {
@@ -626,13 +679,15 @@ export function settingsOpenLeaf(contentId) {
   // The price-menu editor renders while its section is still display:none (clientWidth 0), so its
   // fraction-based list-column width can't be computed until now — re-apply once it's visible.
   if (contentId === 'settings-pricemenu-section') window._applyPmListColW?.();
-  _setSettingsHeader(item?.label || 'Settings', '', true);
+  // A hidden leaf (Square, launched from the Payment Processing panel) has no col2 row of its own — keep its
+  // category's first visible row highlighted so col2 doesn't go blank while it's open.
+  _setActiveLeafRow(item?.hidden ? (group?.items.find(settingsLeafVisible)?.content || null) : contentId);
 }
 export function settingsBack() {
+  // The wide three-column layout has no "back" — col1/col2 are always on screen. The narrow collapsed mode
+  // (slice 4) is the only intended caller; guarded + a safe no-op otherwise.
   if (window.pmEditorHasUnsaved?.() && window.pmGuardLeave) { window.pmGuardLeave(() => settingsBack()); return; }
   if (window.catalogHasUnsaved?.() && window.catalogGuardLeave) { window.catalogGuardLeave(() => settingsBack()); return; }
-  if (_settingsView === 'leaf' && _settingsCat) settingsOpenCategory(_settingsCat);
-  else settingsNavRoot();
 }
 
 export function renderSettingsPanel() {

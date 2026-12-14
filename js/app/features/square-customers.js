@@ -107,7 +107,11 @@ function rebuildDirectory() {
     phone: c.phone || '', display: [c.firstName, c.lastName].filter(Boolean).join(' '),
   }));
   if (fromStore) { try { localStorage.setItem('muse_customers', JSON.stringify(customerDirectory)); } catch (e) {} }
-  window.renderCustomersTab?.();   // live-refresh the Customers tab if it's the open panel
+  // Live-refresh the directory ONLY when it's actually on screen. #customers-content now lives permanently in
+  // the Admin hub's col3, so an unguarded call would re-scan + re-render the whole directory on every synced
+  // store change even while Admin is closed or showing another setting.
+  const sec = document.getElementById('settings-customers-section');
+  if (sec && !sec.classList.contains('hidden') && document.getElementById('panel-settings')?.classList.contains('active')) window.renderCustomersTab?.();
 }
 rebuildDirectory();
 subscribe(rebuildDirectory);   // keep the directory in lockstep with the synced store
@@ -404,9 +408,9 @@ export function fillHistCustomer(name, phone) {
 }
 
 // ── Customers tab (dedicated panel; replaces the old directory modal) ─────────
-// Back-compat shims: the Settings "Customer Directory" leaf + main.js closeAllModals
-// still reference these names. showCustomerDir now just navigates to the tab.
-export function showCustomerDir() { window.showDashPanel?.('customers'); }
+// Back-compat shim (callers still reference this name). Customers folded into the Admin hub (v6.44):
+// open the Admin panel, then its Customers leaf (renders the directory into col3).
+export function showCustomerDir() { window.showDashPanel?.('settings'); window.settingsOpenLeaf?.('settings-customers-section'); }
 export function closeCustomerDir() {}   // no-op: the modal is gone (kept so closeAllModals is safe)
 export function syncSquareCustomers() { importCustomersFromSquare(); }   // legacy name → the one-time import
 

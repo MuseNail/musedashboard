@@ -150,6 +150,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.44', items: [
+    { icon: 'admin_panel_settings', t: 'Settings is now the “Admin” hub — pick a category, then the setting', d: 'The Settings tab is now called Admin and is laid out in three columns: the list of categories on the left, the menu for the category you pick in the middle, and the setting itself on the right. Only the right-hand side scrolls, so the menus never slide off the screen on a long list. Your customer directory now lives inside Admin as its first category. Nothing from the old Settings was taken away — every tool is still here, just easier to find. Admin reopens to wherever you were last, and the search box up top jumps to any setting across every category.' },
+  ] },
   { v: 'v6.43', items: [
     { icon: 'calendar_month', t: 'The calendar now has a clean white background', d: 'The appointment grid used to sit on the same warm stone colour as the rest of the app, which made bookings and the empty spaces harder to pick out. The bookable area is now a clean white sheet, so your appointments stand out and it’s clearer where to tap to start a new one. The time column down the side and the technician names across the top keep their warm tint to frame it.' },
   ] },
@@ -699,9 +702,9 @@ const NAV_GROUPS = {
   floor:      { navId: 'nav-floor',      panels: [['turns','swap_vert','Turns'], ['floorplan','grid_view','Floor Plan'], ['queue','queue','Queue']] },
   money:      { navId: 'nav-money',      panels: [['transactions','receipt_long','Transactions'], ['giftcards','card_giftcard','Gift Cards']] },
   reportsgrp: { navId: 'nav-reportsgrp', panels: [['reports','bar_chart','Reports'], ['payroll','payments','Payroll']] },
-  // Settings isn't a real group (its tab always opens Settings); 'admin' only renders the
-  // Settings|Customers subnav while on the Customers panel so there's an obvious way back.
-  admin:      { navId: 'nav-settings',   panels: [['settings','tune','Settings'], ['customers','contacts','Customers']] },
+  // Admin isn't a real group (its tab always opens the Admin hub). Customers folded INTO the hub (v6.44),
+  // so there is no longer a separate Customers panel nor a Settings|Customers subnav.
+  admin:      { navId: 'nav-settings',   panels: [['settings','admin_panel_settings','Admin']] },
 };
 const groupOf = p => Object.keys(NAV_GROUPS).find(g => NAV_GROUPS[g].panels.some(t => t[0] === p));
 // Device-local (NOT synced): remembers the last sub-tab per group so a reload — and the header
@@ -758,7 +761,7 @@ function showDashPanel(panel) {
   if (window.catalogHasUnsaved?.() && window.catalogGuardLeave) { window.catalogGuardLeave(() => showDashPanel(panel)); return; }
   if ((panel === 'reports' || panel === 'payroll') && !canViewReportsGroup()) { utils.showToast('Your role doesn’t have permission to view Reports & Payroll.'); return; }
   closeAllModals();
-  ['queue','reports','transactions','payroll','turns','settings','giftcards','calendar','floorplan','customers'].forEach(p => {
+  ['queue','reports','transactions','payroll','turns','settings','giftcards','calendar','floorplan'].forEach(p => {
     document.getElementById(`panel-${p}`)?.classList.remove('active');
   });
   ['nav-floor','nav-calendar','nav-money','nav-reportsgrp','nav-settings'].forEach(id => { const t = document.getElementById(id); t?.classList.remove('active'); t?.removeAttribute('aria-current'); });
@@ -779,7 +782,6 @@ function showDashPanel(panel) {
   if (panel === 'payroll')      reports.renderPayrollPage();
   if (panel === 'settings')     settings.renderSettingsPanel();
   if (panel === 'giftcards')    giftcards.renderGiftCards();
-  if (panel === 'customers')    sqCust.renderCustomersTab();
   if (panel === 'calendar')     calendar.initCalendar();
   if (panel === 'turns') {
     const di = document.getElementById('turns-history-date'); if (di && !di.value) di.value = utils.todayStr();
@@ -793,7 +795,7 @@ function toggleStaffScheduleView() {
   const showingSchedule = !scheduleView.classList.contains('hidden');
   listView.classList.toggle('hidden', !showingSchedule);
   scheduleView.classList.toggle('hidden', showingSchedule);
-  if (btn) { btn.style.background = showingSchedule ? '' : '#1a5252'; btn.style.color = showingSchedule ? '' : '#fff'; }
+  if (btn) { btn.style.background = showingSchedule ? '' : 'var(--primary)'; btn.style.color = showingSchedule ? '' : 'var(--on-primary)'; }
   if (!showingSchedule) staff.renderSchedule();
 }
 function showStaffListView() {

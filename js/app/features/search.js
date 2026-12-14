@@ -130,7 +130,7 @@ function _gsSearch(qstr) {
   // filter the Settings panel uses, so a user never sees a setting their role can't open.
   try {
     const setts = (window.searchSettings?.(qstr) || []).slice(0, 6);
-    if (setts.length) out.push({ label: 'Settings', icon: 'tune', rows: setts.map(s => ({
+    if (setts.length) out.push({ label: 'Admin', icon: 'admin_panel_settings', rows: setts.map(s => ({
       title: esc(s.label),
       sub: esc(s.cat + (s.sub ? ' · ' + s.sub : '')),
       go: `gsGo('setting','${escAttrJs(s.content || ('action|' + s.action))}')`,

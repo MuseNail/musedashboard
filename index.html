@@ -229,7 +229,7 @@ tailwind.config = {
         <span class="material-symbols-outlined" style="font-size:18px">bar_chart</span> <span>Reports</span>
       </button>
       <button class="dash-tab" id="nav-settings" onclick="showDashPanel('settings')">
-        <span class="material-symbols-outlined" style="font-size:18px">settings</span> <span>Settings</span>
+        <span class="material-symbols-outlined" style="font-size:18px">admin_panel_settings</span> <span>Admin</span>
       </button>
     </nav>
     <!-- Right side: search · sync pill · bell · chat · customer screen · account · Check In — locked right -->
@@ -959,59 +959,49 @@ tailwind.config = {
       </div>
 
       <div class="dash-panel" id="panel-settings">
-        <div class="settings-nav-header mb-5 flex items-center gap-3">
-          <button id="settings-back-btn" onclick="settingsBack()" class="hidden w-9 h-9 rounded-full hover:bg-surface-container flex items-center justify-center text-on-surface-variant transition-colors flex-shrink-0"><span class="material-symbols-outlined">arrow_back</span></button>
-          <div>
-            <h2 id="settings-nav-title" class="text-xl font-headline font-bold text-on-surface">Settings</h2>
-            <p id="settings-nav-desc" class="text-xs font-body text-on-surface-variant mt-0.5"></p>
+        <div id="admin-shell" class="admin-shell">
+          <!-- Col 1 · categories (painted by settingsNavRoot → _renderAdminCats) -->
+          <nav id="settings-col-cats" class="admin-col admin-col--cats" aria-label="Admin sections"></nav>
+
+          <!-- Col 2 · submenu for the active category: pinned header + search, scrolling leaf list -->
+          <div id="settings-col-sub" class="admin-col admin-col--sub">
+            <div class="admin-sub-head">
+              <button id="settings-back-btn" onclick="settingsBack()" class="admin-back hidden" aria-label="Back"><span class="material-symbols-outlined">arrow_back</span></button>
+              <div class="min-w-0">
+                <h2 id="settings-nav-title" class="admin-sub-title">Admin</h2>
+                <p id="settings-nav-desc" class="admin-sub-desc"></p>
+              </div>
+            </div>
+            <div id="settings-search-wrap" class="admin-sub-search">
+              <div class="flex items-center gap-2 bg-surface-container-lowest border border-surface-container-high rounded-xl px-3 py-2 focus-within:border-primary transition-colors">
+                <span class="material-symbols-outlined text-on-surface-variant" style="font-size:18px">search</span>
+                <input id="settings-search" type="text" oninput="filterSettings(this.value)" placeholder="Search all settings…" aria-label="Search all settings" class="flex-1 min-w-0 bg-transparent outline-none text-sm font-body text-on-surface">
+                <button onclick="clearSettingsSearch()" id="settings-search-clear" class="hidden text-on-surface-variant hover:text-on-surface flex items-center"><span class="material-symbols-outlined" style="font-size:16px">close</span></button>
+              </div>
+            </div>
+            <div id="settings-category" class="admin-sub-list"></div>
+            <div id="settings-results" class="admin-sub-list hidden"></div>
           </div>
-        </div>
 
-        <!-- Settings search (root only) — filters the whole tree, jumps to any leaf -->
-        <div id="settings-search-wrap" class="mb-4">
-          <div class="flex items-center gap-2 bg-surface-container-lowest border border-surface-container-high rounded-xl px-4 py-2.5 focus-within:border-primary transition-colors">
-            <span class="material-symbols-outlined text-on-surface-variant" style="font-size:20px">search</span>
-            <input id="settings-search" type="text" oninput="filterSettings(this.value)" placeholder="Search settings…" class="flex-1 bg-transparent outline-none text-sm font-body text-on-surface">
-            <button onclick="clearSettingsSearch()" id="settings-search-clear" class="hidden text-on-surface-variant hover:text-on-surface flex items-center"><span class="material-symbols-outlined" style="font-size:18px">close</span></button>
-          </div>
-        </div>
-        <!-- Settings search results -->
-        <div id="settings-results" class="hidden"></div>
+          <!-- Col 3 · details (the active leaf's section renders here) -->
+          <div id="settings-col-detail" class="admin-col admin-col--detail">
+            <div id="settings-empty" class="admin-empty hidden"><span class="material-symbols-outlined">tune</span><p>Select a setting from the menu.</p></div>
 
-        <!-- Drill-down: category cards (root) -->
-        <div id="settings-root" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button onclick="showDashPanel('customers')" class="flex items-center gap-4 px-5 py-4 bg-surface-container-lowest rounded-xl border border-surface-container-high hover:bg-surface-container hover:border-primary/40 transition-colors text-left">
-            <div class="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-primary">contacts</span></div>
-            <div class="min-w-0"><div class="font-headline font-bold text-on-surface">Customers</div><div class="text-xs font-body text-on-surface-variant mt-0.5">Directory, notes &amp; history</div></div>
-          </button>
-          <button onclick="settingsOpenCategory('catalog')" class="flex items-center gap-4 px-5 py-4 bg-surface-container-lowest rounded-xl border border-surface-container-high hover:bg-surface-container hover:border-primary/40 transition-colors text-left">
-            <div class="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-primary">sell</span></div>
-            <div class="min-w-0"><div class="font-headline font-bold text-on-surface">Services, Items &amp; Fees</div><div class="text-xs font-body text-on-surface-variant mt-0.5">What you sell</div></div>
-          </button>
-          <button onclick="settingsOpenCategory('staff')" class="flex items-center gap-4 px-5 py-4 bg-surface-container-lowest rounded-xl border border-surface-container-high hover:bg-surface-container hover:border-primary/40 transition-colors text-left">
-            <div class="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-primary">group</span></div>
-            <div class="min-w-0"><div class="font-headline font-bold text-on-surface">Staff &amp; Access</div><div class="text-xs font-body text-on-surface-variant mt-0.5">People &amp; permissions</div></div>
-          </button>
-          <button onclick="settingsOpenCategory('workflow')" class="flex items-center gap-4 px-5 py-4 bg-surface-container-lowest rounded-xl border border-surface-container-high hover:bg-surface-container hover:border-primary/40 transition-colors text-left">
-            <div class="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-primary">tune</span></div>
-            <div class="min-w-0"><div class="font-headline font-bold text-on-surface">Workflow</div><div class="text-xs font-body text-on-surface-variant mt-0.5">How the floor runs</div></div>
-          </button>
-          <button onclick="settingsOpenCategory('integrations')" class="flex items-center gap-4 px-5 py-4 bg-surface-container-lowest rounded-xl border border-surface-container-high hover:bg-surface-container hover:border-primary/40 transition-colors text-left">
-            <div class="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-primary">hub</span></div>
-            <div class="min-w-0"><div class="font-headline font-bold text-on-surface">Integrations</div><div class="text-xs font-body text-on-surface-variant mt-0.5">Payments &amp; messaging</div></div>
-          </button>
-          <button onclick="settingsOpenCategory('business')" class="flex items-center gap-4 px-5 py-4 bg-surface-container-lowest rounded-xl border border-surface-container-high hover:bg-surface-container hover:border-primary/40 transition-colors text-left">
-            <div class="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-primary">storefront</span></div>
-            <div class="min-w-0"><div class="font-headline font-bold text-on-surface">Business</div><div class="text-xs font-body text-on-surface-variant mt-0.5">Branding</div></div>
-          </button>
-          <button onclick="settingsOpenCategory('data')" class="flex items-center gap-4 px-5 py-4 bg-surface-container-lowest rounded-xl border border-surface-container-high hover:bg-surface-container hover:border-primary/40 transition-colors text-left">
-            <div class="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-primary">database</span></div>
-            <div class="min-w-0"><div class="font-headline font-bold text-on-surface">Data &amp; System</div><div class="text-xs font-body text-on-surface-variant mt-0.5">Backup &amp; logs</div></div>
-          </button>
-        </div>
-
-        <!-- Drill-down: category sub-item list (rendered by settingsOpenCategory) -->
-        <div id="settings-category" class="hidden"></div>
+            <!-- Leaf: Customers directory (folded into Admin — v6.44) -->
+            <div class="bg-surface-container-lowest rounded-xl border border-surface-container-high mb-3 overflow-hidden">
+              <div id="settings-customers-section" class="hidden px-5 py-4">
+                <div class="flex items-center gap-2 mb-3 flex-wrap">
+                  <input id="customers-search" type="text" placeholder="Search by name, phone, or email…" oninput="filterCustomersTab(this.value)" class="flex-1 min-w-[200px] border-2 border-surface-container-high bg-transparent rounded-xl px-4 py-2.5 text-sm font-body focus:border-primary outline-none">
+                  <div class="flex gap-2 flex-wrap flex-shrink-0">
+                    <button onclick="showAddCustomer()" class="btn-primary"><span class="material-symbols-outlined" style="font-size:16px">person_add</span> Add Customer</button>
+                    <button onclick="openCustomerCleanup()" title="Find &amp; merge duplicates" class="btn-secondary"><span class="material-symbols-outlined" style="font-size:16px">cleaning_services</span> Clean up</button>
+                    <button onclick="exportCustomersCSV()" class="btn-secondary"><span class="material-symbols-outlined" style="font-size:16px">download</span> CSV</button>
+                    <button onclick="importCustomersFromSquare()" title="One-time import of your existing Square customers" class="btn-secondary"><span class="material-symbols-outlined" style="font-size:16px">sync</span> Import from Square</button>
+                  </div>
+                </div>
+                <div id="customers-content"></div>
+              </div>
+            </div>
 
         <!-- Leaf: Business Logo -->
         <div class="bg-surface-container-lowest rounded-xl border border-surface-container-high mb-3 overflow-hidden">
@@ -1224,18 +1214,6 @@ tailwind.config = {
               <p class="text-[11px] font-body text-on-surface-variant mt-2 text-center">Permanently wipes all records from this device. Use before launch to remove test data.</p>
             </div>
           </div>
-        </div>
-
-        <!-- Install App -->
-        <div id="pwa-install-banner" class="hidden bg-primary/10 rounded-xl border border-primary/30 px-5 py-4 mb-3 flex items-center justify-between">
-          <div>
-            <div class="font-headline font-semibold text-on-surface text-sm">Install as App</div>
-            <div class="text-xs font-body text-on-surface-variant mt-0.5">Add to home screen for full-screen, offline-ready use.</div>
-          </div>
-          <button id="pwa-install-btn" onclick="promptPwaInstall()"
-            class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-on-primary font-headline font-semibold text-sm hover:bg-primary-dim transition-colors ml-4 flex-shrink-0">
-            <span class="material-symbols-outlined" style="font-size:16px">install_mobile</span> Install
-          </button>
         </div>
 
         <!-- Leaf: Services (merged — CRUD + check-in + dashboard visibility) -->
@@ -1454,25 +1432,21 @@ tailwind.config = {
         <div class="bg-surface-container-lowest rounded-xl border border-surface-container-high mb-3 overflow-hidden">
           <div id="appinfo-section" class="hidden px-5 py-4">
             <div id="appinfo-content" class="rounded-xl border border-surface-container-high overflow-hidden"></div>
+            <!-- Install App (shown by promptPwaInstall only when installable) -->
+            <div id="pwa-install-banner" class="hidden bg-primary/10 rounded-xl border border-primary/30 px-5 py-4 mt-3 flex items-center justify-between">
+              <div>
+                <div class="font-headline font-semibold text-on-surface text-sm">Install as App</div>
+                <div class="text-xs font-body text-on-surface-variant mt-0.5">Add to home screen for full-screen, offline-ready use.</div>
+              </div>
+              <button id="pwa-install-btn" onclick="promptPwaInstall()"
+                class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-on-primary font-headline font-semibold text-sm hover:bg-primary-dim transition-colors ml-4 flex-shrink-0">
+                <span class="material-symbols-outlined" style="font-size:16px">install_mobile</span> Install
+              </button>
+            </div>
           </div>
         </div>
-
-      </div>
-
-      <!-- ═══════════════════════════════════════════════
-           GIFT CARDS PANEL (inside dashboard)
-      ═══════════════════════════════════════════════ -->
-      <div id="panel-customers" class="dash-panel">
-        <div class="flex items-center gap-2 mb-3 flex-wrap">
-          <input id="customers-search" type="text" placeholder="Search by name, phone, or email…" oninput="filterCustomersTab(this.value)" class="flex-1 min-w-[200px] border-2 border-surface-container-high bg-transparent rounded-xl px-4 py-2.5 text-sm font-body focus:border-primary outline-none">
-          <div class="flex gap-2 flex-wrap flex-shrink-0">
-            <button onclick="showAddCustomer()" class="btn-primary"><span class="material-symbols-outlined" style="font-size:16px">person_add</span> Add Customer</button>
-            <button onclick="openCustomerCleanup()" title="Find &amp; merge duplicates" class="btn-secondary"><span class="material-symbols-outlined" style="font-size:16px">cleaning_services</span> Clean up</button>
-            <button onclick="exportCustomersCSV()" class="btn-secondary"><span class="material-symbols-outlined" style="font-size:16px">download</span> CSV</button>
-            <button onclick="importCustomersFromSquare()" title="One-time import of your existing Square customers" class="btn-secondary"><span class="material-symbols-outlined" style="font-size:16px">sync</span> Import from Square</button>
           </div>
         </div>
-        <div id="customers-content"></div>
       </div>
 
       <div id="panel-giftcards" class="dash-panel">

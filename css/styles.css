@@ -738,6 +738,70 @@
      ivory (--surface-container-lowest) so they still frame it. Light mode only — dark keeps its surfaces. */
   html:not([data-appearance="dark"]) #cal-grid { background: #ffffff; }
 
+  /* ── Admin hub (v6.44) — three-column master/detail: categories · submenu · details ──────────
+     Only col3 (#settings-col-detail) scrolls; col1 + col2 are pinned (own flex, their lists scroll).
+     Tokens only (var(--primary)/--brand-tint), so it follows every palette + dark mode. Mirrors the
+     own-height model of #panel-turns / #panel-giftcards so the panel fills the frame, not the page. */
+  #panel-settings.active { display: flex; flex-direction: column; height: 100%; }
+  .admin-shell { display: flex; flex: 1 1 auto; min-height: 0; gap: 14px; }
+  .admin-col { min-height: 0; }
+  .admin-col--cats { flex: 0 0 176px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 2px; }
+  .admin-col--sub { flex: 0 0 248px; display: flex; flex-direction: column; gap: 10px; min-height: 0;
+    border-left: 1px solid var(--divider); border-right: 1px solid var(--divider); padding: 0 14px; }
+  .admin-col--detail { flex: 1 1 auto; overflow-y: auto; min-width: 0; padding-right: 4px; }
+
+  /* col1 — category rail (shortened labels; active = theme accent) */
+  .ac-cat { display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 13px; border-radius: 12px;
+    text-align: left; color: var(--on-surface); background: transparent; border: 1px solid transparent;
+    cursor: pointer; transition: background .12s ease, color .12s ease; }
+  .ac-cat:hover { background: var(--brand-tint); }
+  .ac-cat.is-active { background: var(--primary); color: var(--on-primary); }
+  .ac-cat__icon { font-size: 21px; flex-shrink: 0; }
+  .ac-cat__label { font-family: var(--font-headline); font-weight: 600; font-size: 14px; }
+
+  /* col2 — pinned header + search, scrolling leaf list */
+  .admin-sub-head { display: flex; align-items: flex-start; gap: 8px; flex-shrink: 0; padding-top: 2px; }
+  .admin-sub-title { font-family: var(--font-headline); font-weight: 700; font-size: 17px; color: var(--on-surface); line-height: 1.2; }
+  .admin-sub-desc { font-size: 11px; font-family: var(--font-body); color: var(--on-surface-variant); margin-top: 2px; }
+  .admin-sub-search { flex-shrink: 0; }
+  .admin-sub-list { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+  .ac-row { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 11px; border-radius: 11px;
+    text-align: left; background: transparent; border: 1px solid transparent; cursor: pointer;
+    transition: background .12s ease, border-color .12s ease; }
+  .ac-row:hover { background: var(--brand-tint); }
+  .ac-row.is-active { background: var(--brand-tint); border-color: var(--brand-tint-border); }
+  .ac-row__icon { font-size: 19px; color: var(--on-surface-variant); flex-shrink: 0; }
+  .ac-row.is-active .ac-row__icon { color: var(--primary); }
+  .ac-row__body { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+  .ac-row__title { font-family: var(--font-headline); font-weight: 600; font-size: 13.5px; color: var(--on-surface); line-height: 1.25; }
+  .ac-row__sub { font-size: 11px; font-family: var(--font-body); color: var(--on-surface-variant);
+    overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .ac-row__chev { font-size: 16px; color: var(--on-surface-variant); flex-shrink: 0; }
+  .ac-empty-note { font-size: 13px; font-family: var(--font-body); color: var(--on-surface-variant); padding: 10px 4px; }
+
+  /* col3 — empty prompt + back affordance (back used only in the narrow collapsed mode, slice 4) */
+  .admin-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    color: var(--on-surface-variant); padding: 48px 16px; text-align: center; }
+  .admin-empty .material-symbols-outlined { font-size: 34px; opacity: .55; }
+  .admin-empty p { font-family: var(--font-body); font-size: 13px; }
+  .admin-back { width: 34px; height: 34px; min-height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    color: var(--on-surface-variant); flex-shrink: 0; }
+  .admin-back:hover { background: var(--brand-tint); }
+
+  /* Narrow (portrait iPad / phones): stack the three columns; the panel flows in the page scroller.
+     Slice 4 refines this to a one-column-at-a-time drill. 1023px so a 1024-wide landscape iPad keeps the
+     3 columns (modern front-desk iPads are 1180/1194 landscape). */
+  @media (max-width: 1023px) {
+    #panel-settings.active { height: auto; display: block; }
+    .admin-shell { flex-direction: column; min-height: 0; gap: 10px; }
+    .admin-col--cats { flex: none; flex-direction: row; flex-wrap: wrap; overflow: visible; }
+    .admin-col--cats .ac-cat { width: auto; }
+    .admin-col--sub { flex: none; min-height: 0; overflow: visible; border: none; padding: 10px 0 0;
+      border-top: 1px solid var(--divider); }
+    .admin-sub-list { flex: none; overflow: visible; min-height: 0; }
+    .admin-col--detail { flex: none; overflow: visible; }
+  }
+
   /* Gift Cards: same own-height model — the table takes what is left under the KPI tiles + search row
      and scrolls inside .mtable-wrap (no viewport-offset max-height to keep in tune). A short list stays
      content-sized rather than stretching an empty glass box to the bottom. */
