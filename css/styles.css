@@ -1846,10 +1846,13 @@
 .cwb-fp-canvas { position:relative; flex:none; }
 .cwb-fp-tile { position:absolute; box-sizing:border-box; border-radius:10px; border:1.5px solid var(--glass-card-border); background:var(--glass-card-bg); color:var(--on-surface-variant); display:grid; place-content:center; text-align:center; font-weight:700; line-height:1.05; cursor:pointer; overflow:hidden; }
 .cwb-fp-tile:hover { box-shadow:0 0 0 2px var(--brand-tint-border); }
-.cwb-fp-tile.full { background:var(--glass-tray-bg); border-color:var(--divider); color:var(--outline-variant); opacity:.68; }
+.cwb-fp-tile.full { background:var(--glass-tray-bg); border-color:var(--divider); color:var(--outline-variant); opacity:.6; }
 .cwb-fp-tile.full:hover { box-shadow:0 0 0 2px var(--divider); }
-.cwb-fp-tile.party { background:var(--brand-tint); border:1.5px dashed var(--brand-tint-border); color:var(--primary); }
-.cwb-fp-tile.sel { background:var(--primary); border-color:var(--primary); color:#fff; box-shadow:0 0 0 3px var(--brand-tint); }
+/* Selected + This party are the SAME family (this check-in's chairs, in the primary color): Selected is
+   the solid active pick, This party is the same color outlined — deliberately unlike the neutral In-use grey. */
+.cwb-fp-tile.party { background:var(--brand-tint); border:2px solid var(--primary); color:var(--primary); }
+.cwb-fp-tile.party:hover { box-shadow:0 0 0 2px var(--primary); }
+.cwb-fp-tile.sel { background:var(--primary); border:2px solid var(--primary); color:#fff; box-shadow:0 0 0 3px var(--brand-tint); }
 .cwb-fp-tile.sel:hover { box-shadow:0 0 0 3px var(--brand-tint); }
 .cwb-floorfoot { display:flex; align-items:center; gap:10px; padding:12px 18px; border-top:1px solid var(--divider); }
 .cwb-floorfoot .msym { font-size:16px; margin-right:5px; }
