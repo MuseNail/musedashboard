@@ -6,8 +6,8 @@
 // (window-glued in main.js). The live #manual-modal is untouched; showManualAdd delegates here only
 // when the flag is on. Kept separate from the pure core so that core stays DOM-free + unit-testable.
 import { getState } from '../store.js';
-import { newEntryId, money, byName, showToast, escHtml, escAttrJs } from '../utils.js';
-import { getTechTurns, nextUpTechId, isAlwaysBonusService, getDedicatedBonusServices, getTechStatusColor, turnsTechPalette } from './turns.js';
+import { newEntryId, money, showToast, escHtml, escAttrJs } from '../utils.js';
+import { getTechTurns, nextUpTechId, isAlwaysBonusService, getDedicatedBonusServices, getTechStatusColor, turnsTechPalette, getActiveTurnsOrder } from './turns.js';
 import { stationDefs, stationCategories, categoryMaxTechs, finalizeCheckinEntries, nextGroupColor } from './queue.js';
 import { stationLayouts } from './floorplan.js';
 import { isPaidStatus } from './status.js';
@@ -18,7 +18,6 @@ import { checkinCounterCells, workbenchValidate, workbenchStateToEntries, workbe
 
 const cfg = () => getState().config || {};
 const svcById = id => (cfg().services || []).find(s => s.id === id);
-const activeStaff = () => (cfg().staff || []).filter(s => !(cfg().inactive_staff || []).includes(s.id));
 const staffById = id => (cfg().staff || []).find(s => s.id === id);
 const qState = () => getState().queue || [];
 const $ = id => document.getElementById(id);
@@ -30,8 +29,9 @@ function _avColor(t) { let h = 0; for (const ch of String((t && (t.id || t.name)
 function _waxServiceId() { const m = getDedicatedBonusServices().find(d => /wax/i.test(d.abbr || '') || /wax/i.test(d.label || '')); return m ? m.id : null; }
 // Base price → label, null-guarded (this salon is heavily tech-priced, so baseCost is often null).
 function _priceLabel(s) { return (s && s.baseCost != null && s.baseCost !== '') ? money(s.baseCost) : '—'; }
-// Checked-in techs (same pool as the A&P/old-collector picker): active staff on today's turns order.
-function _checkedInTechs() { const order = cfg().turns_order || []; return activeStaff().filter(s => order.includes(s.id)).sort(byName); }
+// Checked-in techs IN TURN-BOARD ORDER (getActiveTurnsOrder = the exact sequence the Turns board shows),
+// not alphabetical — so the Technicians column mirrors the rotation order the front desk already reads.
+function _checkedInTechs() { return getActiveTurnsOrder().map(id => staffById(id)).filter(Boolean); }
 
 // In-memory party state. Guests keep a numeric id (1..N). prefHand/prefPedi hold the two role tech IDs.
 // custNoteLoaded/custNoteTouched drive the data-safety flush guard (workbenchNotesToFlush).
@@ -113,15 +113,15 @@ function renderTechs() {
     const isNext = t.id === nextId && avail;   // only an idle, available tech is "next up"
     const dotStyle = `background:${pal.line}`;
     const avRing = avail ? '' : `;box-shadow:0 0 0 2px ${pal.line}`;
-    const statusTxt = isNext ? '↑ Next' : pal.word;
-    const statusColor = isNext ? 'var(--primary)' : pal.line;
     const tr = cells.map((c, i) => `<div class="cwb-tcell cwb-tc-${c.key}${c.n ? '' : ' z'}">${c.n}${['t', 'b', 'w'][i]}</div>`).join('');
     // Tap handler: in per-service select mode → assign to that service; otherwise (#15) open the
     // "which guest + which service" pop-up for this tech.
     const tap = sel ? `cwbAssignTech('${escAttrJs(t.id)}')` : `cwbTechTap('${escAttrJs(t.id)}')`;
+    // Status word is ALWAYS the real status (e.g. "Available"); the next-up tech keeps that word and gets
+    // a separate "Next" badge BELOW it (mirrors the Turns board, which shows Available + a Next-up badge).
     h += `<div class="cwb-tech${isNext ? ' is-next' : ''}" onclick="${tap}">
       <div class="cwb-av" style="background:${_avColor(t)}${avRing}">${escHtml((t.name || '?').charAt(0).toUpperCase())}<span class="cwb-tdot" style="${dotStyle}"></span></div>
-      <div class="cwb-meta"><div class="cwb-nm">${escHtml(t.name || '')}</div><div class="cwb-st" style="color:${statusColor}">${statusTxt}</div></div>
+      <div class="cwb-meta"><div class="cwb-nm">${escHtml(t.name || '')}</div><div class="cwb-st" style="color:${pal.line}">${pal.word}</div>${isNext ? '<div class="cwb-nextbadge"><span class="msym">arrow_upward</span>Next</div>' : ''}</div>
       <div class="cwb-ttrack">${tr}</div></div>`;
   });
   const list = $('cwb-techlist'); if (list) list.innerHTML = h;

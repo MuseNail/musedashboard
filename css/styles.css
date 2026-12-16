@@ -1732,6 +1732,9 @@
 .cwb-meta { min-width:0; flex:1; }
 .cwb-nm { font-size:14px; font-weight:600; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .cwb-st { font-size:11px; color:var(--on-surface-variant); font-weight:600; }
+/* "Next up" badge below the status word — teal, mirrors the Turns board's .turns-next-badge (#0f766e). */
+.cwb-nextbadge { display:inline-flex; align-items:center; gap:1px; margin-top:2px; font-size:10px; font-weight:800; letter-spacing:.02em; color:#0f766e; line-height:1; }
+.cwb-nextbadge .msym { font-size:12px; }
 .cwb-ttrack { display:flex; gap:3px; flex-shrink:0; }
 .cwb-tcell { min-width:22px; height:19px; padding:0 3px; font-size:9.5px; font-weight:700; border-radius:5px; display:grid; place-items:center; font-variant-numeric:tabular-nums; line-height:1; }
 .cwb-tcell.z { opacity:.4; }
