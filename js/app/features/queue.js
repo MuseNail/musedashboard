@@ -18,6 +18,7 @@ import { squareUpsertCustomer, upsertPartyCustomers, showEditCustomer, customerD
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { waiverActive } from '../waiver-util.js';
 import { HANDOFF_TTL_MS, handoffNonce, handoffEntryId, buildHandoff, handoffTombstone, handoffIsTombstone, handoffResult, handoffPrimaryName, handoffMultiGuest } from './checkin-handoff.js';
+import { buildCheckinAssignments } from './checkin-workbench.js';
 
 const cfg   = () => getState().config;
 const q     = () => getState().queue;
@@ -510,20 +511,9 @@ function serviceButtonsHtml(idx) {
 }
 
 // ── W2-7: assign tech + station at check-in (per service) ─────────────────────────
-// PURE core: one assignment per selected service that HAS a tech chosen (a blank service contributes
-// nothing, so an unassigned walk-in keeps today's no-assignments-array shape — critical: an all-blank
-// array would strand the entry in Waiting). Station is only meaningful with a tech; assignedAt offsets
-// by index so a multi-service party sorts stably on the turn board. Counting gates on techId, not assignedAt.
-export function buildCheckinAssignments(selectedServiceIds, picks, nowBase) {
-  const out = [];
-  let i = 0;
-  (selectedServiceIds || []).forEach(sid => {
-    const p = (picks && picks[sid]) || {};
-    if (!p.techId) return;
-    out.push({ serviceId: sid, techId: p.techId, station: p.station || '', status: 'waiting', cost: 0, assignedAt: nowBase + (i++) });
-  });
-  return out;
-}
+// The pure core now lives in checkin-workbench.js (shared with the new workbench state→entries
+// conversion). Re-exported here so the inline collect path + the existing test import path keep working.
+export { buildCheckinAssignments };
 // Tech options mirror the A&P picker — CHECKED-IN techs only (turns_order), appending an off-rotation
 // tech only when one is already selected — so assigning at check-in books a turn for someone on the floor.
 function _checkinTechOptions(sel) {
