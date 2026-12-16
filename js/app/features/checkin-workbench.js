@@ -129,6 +129,22 @@ export function workbenchStateToEntries(state, deps) {
   return entries;
 }
 
+// Waiver-aware footer chrome (pure decision; the UI maps it to DOM). Mirrors queue.js
+// refreshManualAddChrome so a kiosk handoff — or a check-in recorded WITHOUT a signed waiver — is never
+// a surprise. toKiosk only when the waiver is active, not bypassed, AND a kiosk is designated; otherwise
+// the party queues directly, and if that's because of bypass/no-kiosk we flag it (banner) so it's never
+// silent. The actual routing still lives in finalizeCheckinEntries/routeManualCheckin.
+export function workbenchWaiverChrome({ active, bypass, kioskSet, n }) {
+  const toKiosk = !!active && !bypass && !!kioskSet;
+  const count = n || 0;
+  return {
+    label: `${toKiosk ? 'Send to kiosk' : 'Check in'} (${count} guest${count === 1 ? '' : 's'})`,
+    icon: toKiosk ? 'send' : 'how_to_reg',
+    banner: (active && bypass) ? 'bypass' : (active && !kioskSet) ? 'nokiosk' : null,
+    showSkip: toKiosk,
+  };
+}
+
 // Which guests' phone-keyed customer-notes should be written back to the directory, applying the
 // data-safety guard that mirrors square-customers.js `_manualNoteShouldSkip`: an EMPTY note that was
 // never loaded from the directory (returning-customer autofill) nor typed into must NOT be persisted —

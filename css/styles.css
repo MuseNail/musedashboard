@@ -1813,6 +1813,15 @@
 .cwb-fbtn.sec:hover { background:var(--surface-container-low); }
 .cwb-fbtn.pri { border:0; background:var(--primary); color:#fff; font-weight:700; }
 .cwb-fbtn.pri:hover { background:var(--primary-dim); }
+.cwb-fbtn.skip { min-width:0; border:1px solid var(--brand-tint-border, rgba(154,107,0,.4)); background:rgba(245,200,112,.14); color:#8a5a00; font-weight:600; }
+.cwb-fbtn.skip:hover { background:rgba(245,200,112,.26); }
+/* waiver bypass warning banner (spans the footer width, above the actions) */
+.cwb-bypass-ban { display:flex; align-items:center; gap:7px; margin:0 22px; padding:9px 13px; border-radius:10px; background:rgba(245,200,112,.2); border:1px solid var(--brand-tint-border, rgba(154,107,0,.35)); color:var(--on-secondary-container, #7a4f00); font-size:12.5px; font-weight:600; line-height:1.35; }
+.cwb-bypass-ban .msym { font-size:17px; flex:none; color:#b8860b; }
+/* on-demand custom numpad opener inside the phone field */
+.cwb-npbtn { position:absolute; right:6px; top:26px; width:28px; height:28px; border:0; background:transparent; color:var(--on-surface-variant); cursor:pointer; font-size:19px; line-height:1; display:grid; place-items:center; border-radius:7px; }
+.cwb-npbtn:hover { background:var(--surface-container-low, rgba(0,0,0,.05)); color:var(--primary); }
+.cwb-fld input[inputmode="tel"] { padding-right:34px; }
 
 /* pop-ups (station picker · price · numpad) */
 .cwb-pop-ov { position:fixed; inset:0; background:rgba(28,25,23,.42); display:none; align-items:center; justify-content:center; z-index:60; padding:20px; }

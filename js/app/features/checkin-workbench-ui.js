@@ -11,7 +11,8 @@ import { getTechTurns, nextUpTechId, isAlwaysBonusService, getDedicatedBonusServ
 import { stationDefs, stationCategories, finalizeCheckinEntries, nextGroupColor } from './queue.js';
 import { isPaidStatus } from './status.js';
 import { filterCustomers, customerNote, preferredTechIdFor, persistCustomerNote } from './square-customers.js';
-import { checkinCounterCells, stationZones, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush } from './checkin-workbench.js';
+import { waiverActive } from '../waiver-util.js';
+import { checkinCounterCells, stationZones, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome } from './checkin-workbench.js';
 
 const cfg = () => getState().config || {};
 const svcById = id => (cfg().services || []).find(s => s.id === id);
@@ -131,7 +132,7 @@ function renderGuests() {
       </div>
       <div class="cwb-gbody ${act ? '' : 'collapsed'}">
         <div class="cwb-fields">
-          <div class="cwb-fld"><label>Phone</label><input value="${escAttrJs(g.phone)}" inputmode="tel" oninput="cwbSetField(${g.id},'phone',this.value)" onblur="cwbAcClose()" placeholder="(   )   -"><div class="cwb-ac hidden" id="cwb-ac-ph-${g.id}"></div></div>
+          <div class="cwb-fld"><label>Phone</label><input value="${escAttrJs(g.phone)}" inputmode="tel" oninput="cwbSetField(${g.id},'phone',this.value)" onblur="cwbAcClose()" placeholder="(   )   -"><button type="button" class="cwb-npbtn msym" tabindex="-1" onclick="cwbOpenNumpad()" title="Open number pad">dialpad</button><div class="cwb-ac hidden" id="cwb-ac-ph-${g.id}"></div></div>
           <div class="cwb-fld"><label>First name</label><input value="${escAttrJs(g.first)}" placeholder="e.g. Maria" oninput="cwbSetField(${g.id},'first',this.value)" onblur="cwbAcClose()"><div class="cwb-ac hidden" id="cwb-ac-fn-${g.id}"></div></div>
           <div class="cwb-fld"><label>Last name</label><input value="${escAttrJs(g.last)}" placeholder="e.g. Lopez" oninput="cwbSetField(${g.id},'last',this.value)"></div>
         </div>
@@ -151,7 +152,30 @@ function renderGuests() {
   let total = 0, any = false;
   state.guests.forEach(g => g.svcs.forEach(s => { const v = svcById(s.sid); if (v && v.baseCost != null && v.baseCost !== '') { total += Number(v.baseCost) || 0; any = true; } }));
   const est = $('cwb-estval'); if (est) est.textContent = any ? ('from ' + money(total)) : '—';
-  const cc = $('cwb-count'); if (cc) cc.textContent = state.guests.length;
+  _renderChrome();
+}
+
+// Primary-button label + bypass banner + "skip waiver" button, mirroring queue.js refreshManualAddChrome.
+// The actual routing still lives in finalizeCheckinEntries/routeManualCheckin — this only tells staff what
+// WILL happen so a kiosk handoff (or a waiver-less check-in) is never a surprise.
+function _renderChrome() {
+  const c = cfg();
+  const ch = workbenchWaiverChrome({
+    active: waiverActive(c), bypass: !!c.checkin_bypass_mode,
+    kioskSet: !!(c.kiosk_device_id || '').trim(), n: state.guests.length,
+  });
+  const lbl = $('cwb-pri-label'); if (lbl) lbl.textContent = ch.label;
+  const ic = $('cwb-pri-icon'); if (ic) ic.textContent = ch.icon;
+  const ban = $('cwb-bypass-ban');
+  if (ban) {
+    const txt = ch.banner === 'bypass'
+      ? '<span class="msym">warning</span>Bypass mode is on — this check-in is added <strong>without</strong> a signed waiver.'
+      : ch.banner === 'nokiosk'
+        ? '<span class="msym">warning</span>No check-in kiosk is set — this check-in is added <strong>without</strong> a signed waiver. Set one in Settings to have customers sign.'
+        : '';
+    if (txt) { ban.innerHTML = txt; ban.classList.remove('hidden'); } else ban.classList.add('hidden');
+  }
+  const skip = $('cwb-skip-btn'); if (skip) skip.classList.toggle('hidden', !ch.showSkip);
 }
 
 function renderNotes() {
@@ -306,4 +330,13 @@ export function cwbSubmit() {
   const entries = workbenchStateToEntries(_wbInput(), { newEntryId, now: Date.now(), groupColor: nextGroupColor() });
   cwbClose();
   finalizeCheckinEntries(entries);
+}
+// Deliberate escape hatch (shown only when the party would otherwise go to the kiosk): check in now and
+// record a bypassed waiver, same path as the old submitManualAddSkip.
+export function cwbSubmitSkip() {
+  const err = workbenchValidate(_wbInput());
+  if (err) { showToast(err); return; }
+  const entries = workbenchStateToEntries(_wbInput(), { newEntryId, now: Date.now(), groupColor: nextGroupColor() });
+  cwbClose();
+  finalizeCheckinEntries(entries, { skipWaiver: true });
 }

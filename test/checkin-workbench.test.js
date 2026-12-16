@@ -3,7 +3,7 @@
 // Run: node --test-force-exit --test test/checkin-workbench.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush } from '../js/app/features/checkin-workbench.js';
+import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome } from '../js/app/features/checkin-workbench.js';
 
 // deterministic deps
 const mkDeps = (over = {}) => {
@@ -176,4 +176,22 @@ test('notes flush: multiple guests, only the qualifying ones', () => {
     { phone: '', custNote: 'nophone', custNoteTouched: true },
   ]);
   assert.deepEqual(out, [{ phone: '5550000001', text: 'keep' }]);
+});
+
+// ── workbenchWaiverChrome: footer reflects what the check-in WILL do ──
+test('waiver chrome: waiver inactive → plain "Check in", no banner, no skip', () => {
+  assert.deepEqual(workbenchWaiverChrome({ active: false, bypass: false, kioskSet: true, n: 1 }),
+    { label: 'Check in (1 guest)', icon: 'how_to_reg', banner: null, showSkip: false });
+});
+test('waiver chrome: active + kiosk set + not bypass → "Send to kiosk" + skip offered, no banner', () => {
+  assert.deepEqual(workbenchWaiverChrome({ active: true, bypass: false, kioskSet: true, n: 2 }),
+    { label: 'Send to kiosk (2 guests)', icon: 'send', banner: null, showSkip: true });
+});
+test('waiver chrome: active + bypass → warns (banner "bypass"), queues directly, no skip', () => {
+  const r = workbenchWaiverChrome({ active: true, bypass: true, kioskSet: true, n: 1 });
+  assert.equal(r.banner, 'bypass'); assert.equal(r.showSkip, false); assert.equal(r.label, 'Check in (1 guest)');
+});
+test('waiver chrome: active + no kiosk → warns (banner "nokiosk"), queues directly, no skip', () => {
+  const r = workbenchWaiverChrome({ active: true, bypass: false, kioskSet: false, n: 3 });
+  assert.equal(r.banner, 'nokiosk'); assert.equal(r.showSkip, false); assert.equal(r.label, 'Check in (3 guests)');
 });

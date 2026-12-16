@@ -971,9 +971,14 @@ function collectManualEntries() {
 // the appointment guard (desk-only — offer to check in FROM today's appointment) then the duplicate
 // guard, then routeManualCheckin (which itself sends to the kiosk or straight to the queue per waiver
 // config). One path so the two front-ends can never drift.
-export function finalizeCheckinEntries(entries, { skipApptGuard } = {}) {
+export function finalizeCheckinEntries(entries, { skipApptGuard, skipWaiver } = {}) {
   if (!entries || !entries.length) return;
-  const proceed = () => checkDuplicatesThenRoute(entries, () => routeManualCheckin(entries));
+  // skipWaiver = the deliberate front-desk escape hatch (records a bypassed waiver), same path as
+  // submitManualAddSkip; otherwise routeManualCheckin decides plain-queue / bypass / send-to-kiosk.
+  const route = skipWaiver
+    ? () => finalizeManualBypass(entries, 'front-desk-bypass', getActiveUser()?.name || null)
+    : () => routeManualCheckin(entries);
+  const proceed = () => checkDuplicatesThenRoute(entries, route);
   if (skipApptGuard !== true && window.checkinApptGuard?.(entries.map(e => ({ name: e.name, phone: e.phone })), proceed)) return;
   proceed();
 }
