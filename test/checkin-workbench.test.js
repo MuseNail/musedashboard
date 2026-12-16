@@ -3,7 +3,7 @@
 // Run: node --test-force-exit --test test/checkin-workbench.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones } from '../js/app/features/checkin-workbench.js';
+import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush } from '../js/app/features/checkin-workbench.js';
 
 // deterministic deps
 const mkDeps = (over = {}) => {
@@ -146,4 +146,34 @@ test('stationZones: label falls back to id; unknown category max defaults to 1',
   assert.equal(zones[0].type, 'WAX');
   assert.equal(zones[0].tiles[0].label, 'Wax Room');
   assert.equal(zones[0].tiles[0].full, true); // 1 >= default max 1
+});
+
+// ── workbenchNotesToFlush: which guest customer-notes get written back (data-safety guard) ──
+test('notes flush: a typed (touched) note with a phone → persisted', () => {
+  const out = workbenchNotesToFlush([{ phone: '5551112222', custNote: ' allergic to acetone ', custNoteTouched: true }]);
+  assert.deepEqual(out, [{ phone: '5551112222', text: 'allergic to acetone' }]);
+});
+test('notes flush: a loaded-then-left note → persisted (re-writes same value, harmless)', () => {
+  const out = workbenchNotesToFlush([{ phone: '5551112222', custNote: 'VIP', custNoteLoaded: true }]);
+  assert.deepEqual(out, [{ phone: '5551112222', text: 'VIP' }]);
+});
+test('notes flush GUARD: empty + never-loaded + never-touched → SKIP (cannot wipe a saved note)', () => {
+  // front desk typed a known customer phone but never opened/edited the note box
+  const out = workbenchNotesToFlush([{ phone: '5551112222', custNote: '', custNoteLoaded: false, custNoteTouched: false }]);
+  assert.deepEqual(out, []);
+});
+test('notes flush: cleared a loaded note (empty + loaded) → persisted as deletion ("")', () => {
+  const out = workbenchNotesToFlush([{ phone: '5551112222', custNote: '  ', custNoteLoaded: true }]);
+  assert.deepEqual(out, [{ phone: '5551112222', text: '' }]);
+});
+test('notes flush: no phone → never persisted (note is phone-keyed)', () => {
+  assert.deepEqual(workbenchNotesToFlush([{ phone: '', custNote: 'x', custNoteTouched: true }]), []);
+});
+test('notes flush: multiple guests, only the qualifying ones', () => {
+  const out = workbenchNotesToFlush([
+    { phone: '5550000001', custNote: 'keep', custNoteTouched: true },
+    { phone: '5550000002', custNote: '', custNoteLoaded: false, custNoteTouched: false },
+    { phone: '', custNote: 'nophone', custNoteTouched: true },
+  ]);
+  assert.deepEqual(out, [{ phone: '5550000001', text: 'keep' }]);
 });

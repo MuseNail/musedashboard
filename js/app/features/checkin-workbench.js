@@ -128,3 +128,21 @@ export function workbenchStateToEntries(state, deps) {
 
   return entries;
 }
+
+// Which guests' phone-keyed customer-notes should be written back to the directory, applying the
+// data-safety guard that mirrors square-customers.js `_manualNoteShouldSkip`: an EMPTY note that was
+// never loaded from the directory (returning-customer autofill) nor typed into must NOT be persisted —
+// otherwise hand-typing a known customer's phone, with the note box shown but untouched, would wipe
+// their saved note on flush. A phone is required (notes are phone-keyed). A cleared loaded note persists
+// as "" so an intentional delete rides through. Returns [{phone, text}] for the UI to dispatch.
+export function workbenchNotesToFlush(guests) {
+  const out = [];
+  (guests || []).forEach(g => {
+    const phone = (g.phone || '').trim();
+    if (!phone) return;
+    const val = (g.custNote || '').trim();
+    if (!val && !g.custNoteLoaded && !g.custNoteTouched) return;   // guard: can't wipe an unseen note
+    out.push({ phone, text: val });
+  });
+  return out;
+}

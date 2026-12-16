@@ -320,6 +320,18 @@ export function manualCustNoteInput(idx) {
 export function flushManualCustNote(idx) { clearTimeout(_manualNoteTimers[idx]); _persistManualCustNote(idx); }
 export function flushAllManualCustNotes(count) { for (let i = 1; i <= (count || 0); i++) flushManualCustNote(i); }
 
+// Phone-keyed customer-note write, decoupled from any DOM. The check-in WORKBENCH holds notes in its
+// own state and flushes them through here on submit/close (the guard — never persist an empty, unseen
+// note — lives in the workbench pure core, so this just applies the decision). Same set/delete +
+// config.customer_notes dispatch as _persistManualCustNote.
+export function persistCustomerNote(phone, text) {
+  const key = notePhoneKey(phone); if (!key) return;
+  const val = (text || '').trim();
+  const notes = { ...(cfg().customer_notes || {}) };
+  if (val) notes[key] = val; else delete notes[key];
+  dispatch('config.set', { key: 'customer_notes', value: notes });
+}
+
 export function buildDropdown(customers, dropdownId, guestIdx, phoneId, firstId, lastId, maskPhone = false) {
   const dropdown = document.getElementById(dropdownId);
   if (!dropdown) return;
