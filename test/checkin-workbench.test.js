@@ -3,7 +3,7 @@
 // Run: node --test-force-exit --test test/checkin-workbench.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride, fmtPhoneDisplay, acNextIndex, techLiveStatus, techAssignTargets } from '../js/app/features/checkin-workbench.js';
+import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride, fmtPhoneDisplay, acNextIndex, techAssignTargets } from '../js/app/features/checkin-workbench.js';
 
 // ── checkinWbUrlOverride: ?checkinwb=1|0 → opt this browser in/out of the workbench (device-local) ──
 test('checkinWbUrlOverride reads ?checkinwb=1 / =0 and ignores everything else', () => {
@@ -296,23 +296,6 @@ test('acNextIndex: ArrowUp walks back, then releases to the input (-1)', () => {
 test('acNextIndex: empty list stays -1; unknown key leaves the index unchanged', () => {
   assert.equal(acNextIndex(-1, 'ArrowDown', 0), -1);
   assert.equal(acNextIndex(1, 'Enter', 3), 1);
-});
-
-// ── techLiveStatus (#2): tech dot colour = their live status (green when mid-service, else free) ──
-test('techLiveStatus: an in-service assignment on a non-paid entry → "inservice"; waiting-only → null', () => {
-  const q = [
-    { status: 'inservice', assignments: [{ techId: 't1', status: 'inservice' }] },
-    { status: 'waiting', assignments: [{ techId: 't2', status: 'waiting' }] },
-  ];
-  assert.equal(techLiveStatus('t1', q), 'inservice');
-  assert.equal(techLiveStatus('t2', q), null);
-  assert.equal(techLiveStatus('t3', q), null);
-});
-test('techLiveStatus: a paid / legacy-done entry is ignored (tech is free again); empty → null', () => {
-  assert.equal(techLiveStatus('t1', [{ status: 'paid', assignments: [{ techId: 't1', status: 'inservice' }] }]), null);
-  assert.equal(techLiveStatus('t1', [{ status: 'done', assignments: [{ techId: 't1', status: 'inservice' }] }]), null);
-  assert.equal(techLiveStatus('t1', []), null);
-  assert.equal(techLiveStatus('t1', undefined), null);
 });
 
 // ── techAssignTargets (#15): flat guest×service list for the tap-a-tech assign pop-up ──

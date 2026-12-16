@@ -227,20 +227,6 @@ export function acNextIndex(current, key, len) {
   return current;
 }
 
-// A technician's current live status for the column dot/outline (#2): "inservice" (green) when they
-// have an in-service assignment on a non-paid live-queue entry, else null (free). Paid/legacy-"done"
-// entries are ignored (the tech is free again). Pure: the UI passes getState().queue in.
-export function techLiveStatus(techId, queue) {
-  const paid = s => s === 'paid' || s === 'done';
-  for (const e of (queue || [])) {
-    if (paid(e.status)) continue;
-    for (const a of (e.assignments || [])) {
-      if (a.techId === techId && a.status === 'inservice') return 'inservice';
-    }
-  }
-  return null;
-}
-
 // Flatten the open party into one row per guest-service for the "tap a tech → which guest + service"
 // pop-up (#15). A guest with no services contributes nothing. guestName falls back to "Guest N".
 export function techAssignTargets(guests) {

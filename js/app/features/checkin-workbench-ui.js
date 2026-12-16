@@ -7,14 +7,14 @@
 // when the flag is on. Kept separate from the pure core so that core stays DOM-free + unit-testable.
 import { getState } from '../store.js';
 import { newEntryId, money, byName, showToast, escHtml, escAttrJs } from '../utils.js';
-import { getTechTurns, nextUpTechId, isAlwaysBonusService, getDedicatedBonusServices } from './turns.js';
+import { getTechTurns, nextUpTechId, isAlwaysBonusService, getDedicatedBonusServices, getTechStatusColor, turnsTechPalette } from './turns.js';
 import { stationDefs, stationCategories, categoryMaxTechs, finalizeCheckinEntries, nextGroupColor } from './queue.js';
 import { stationLayouts } from './floorplan.js';
-import { isPaidStatus, serviceLineStyle } from './status.js';
+import { isPaidStatus } from './status.js';
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { filterCustomers, customerNote, preferredRolesFor, persistCustomerNote } from './square-customers.js';
 import { waiverActive } from '../waiver-util.js';
-import { checkinCounterCells, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, fmtPhoneDisplay, acNextIndex, techLiveStatus, techAssignTargets } from './checkin-workbench.js';
+import { checkinCounterCells, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, fmtPhoneDisplay, acNextIndex, techAssignTargets } from './checkin-workbench.js';
 
 const cfg = () => getState().config || {};
 const svcById = id => (cfg().services || []).find(s => s.id === id);
@@ -101,27 +101,27 @@ function renderTechs() {
   const nextId = nextUpTechId();
   const waxId = _waxServiceId();
   const techs = _checkedInTechs();
-  const queue = qState();
   let h = '';
   if (!techs.length) h = `<div class="cwb-empty">No techs checked in.<br>Add from the Turns board.</div>`;
   techs.forEach(t => {
     const cells = checkinCounterCells(getTechTurns(t.id), waxId);
-    const isNext = t.id === nextId;
-    // #2 live status dot + avatar ring in the shared status palette: green while mid-service, else free.
-    const busy = techLiveStatus(t.id, queue) === 'inservice';
-    const sv = busy ? serviceLineStyle('inservice') : null;
-    const dotStyle = busy ? sv.dot : 'background:var(--outline-variant)';
-    const avRing = busy ? `;box-shadow:0 0 0 2px ${sv.bar}` : '';
-    const statusTxt = busy ? 'In service' : (isNext ? '↑ Next' : 'Ready');
-    const statusCls = busy ? ' busy' : (isNext ? ' next' : '');
+    // #5 status dot/ring/text come from the SAME source as the Turns board (getTechStatusColor →
+    // turnsTechPalette): Available = green, Working now = rose, plus On break / Off / Assigned.
+    const sc = getTechStatusColor(t.id);
+    const pal = turnsTechPalette(sc.label);
+    const avail = sc.label === 'Available';
+    const isNext = t.id === nextId && avail;   // only an idle, available tech is "next up"
+    const dotStyle = `background:${pal.line}`;
+    const avRing = avail ? '' : `;box-shadow:0 0 0 2px ${pal.line}`;
+    const statusTxt = isNext ? '↑ Next' : pal.word;
+    const statusColor = isNext ? 'var(--primary)' : pal.line;
     const tr = cells.map((c, i) => `<div class="cwb-tcell cwb-tc-${c.key}${c.n ? '' : ' z'}">${c.n}${['t', 'b', 'w'][i]}</div>`).join('');
     // Tap handler: in per-service select mode → assign to that service; otherwise (#15) open the
     // "which guest + which service" pop-up for this tech.
     const tap = sel ? `cwbAssignTech('${escAttrJs(t.id)}')` : `cwbTechTap('${escAttrJs(t.id)}')`;
-    // busy wins over next-up so the card highlight + status label never contradict each other.
-    h += `<div class="cwb-tech${isNext && !busy ? ' is-next' : ''}" onclick="${tap}">
+    h += `<div class="cwb-tech${isNext ? ' is-next' : ''}" onclick="${tap}">
       <div class="cwb-av" style="background:${_avColor(t)}${avRing}">${escHtml((t.name || '?').charAt(0).toUpperCase())}<span class="cwb-tdot" style="${dotStyle}"></span></div>
-      <div class="cwb-meta"><div class="cwb-nm">${escHtml(t.name || '')}</div><div class="cwb-st${statusCls}">${statusTxt}</div></div>
+      <div class="cwb-meta"><div class="cwb-nm">${escHtml(t.name || '')}</div><div class="cwb-st" style="color:${statusColor}">${statusTxt}</div></div>
       <div class="cwb-ttrack">${tr}</div></div>`;
   });
   const list = $('cwb-techlist'); if (list) list.innerHTML = h;
@@ -174,7 +174,7 @@ function renderGuests() {
       </div>
       <div class="cwb-gbody ${act ? '' : 'collapsed'}">
         <div class="cwb-fields">
-          <div class="cwb-fld"><label>Phone</label><input value="${escAttrJs(fmtPhoneDisplay(g.phone))}" inputmode="tel" oninput="cwbSetField(${g.id},'phone',this.value)" onkeydown="cwbAcKey(${g.id},'phone',event)" onblur="cwbPhoneBlur(${g.id})" placeholder="-"><button type="button" class="cwb-npbtn msym" tabindex="-1" onclick="cwbOpenNumpad()" title="Open number pad">dialpad</button><div class="cwb-ac hidden" id="cwb-ac-ph-${g.id}"></div></div>
+          <div class="cwb-fld"><label>Phone</label><div class="cwb-inpwrap"><input value="${escAttrJs(fmtPhoneDisplay(g.phone))}" inputmode="tel" oninput="cwbSetField(${g.id},'phone',this.value)" onkeydown="cwbAcKey(${g.id},'phone',event)" onblur="cwbPhoneBlur(${g.id})" placeholder="-"><button type="button" class="cwb-npbtn msym" tabindex="-1" onclick="cwbOpenNumpad()" title="Open number pad">dialpad</button><div class="cwb-ac hidden" id="cwb-ac-ph-${g.id}"></div></div></div>
           <div class="cwb-fld"><label>First name</label><input value="${escAttrJs(g.first)}" oninput="cwbSetField(${g.id},'first',this.value)" onkeydown="cwbAcKey(${g.id},'first',event)" onblur="cwbAcClose()"><div class="cwb-ac hidden" id="cwb-ac-fn-${g.id}"></div></div>
           <div class="cwb-fld"><label>Last name</label><input value="${escAttrJs(g.last)}" oninput="cwbSetField(${g.id},'last',this.value)"></div>
         </div>
@@ -335,7 +335,7 @@ export function cwbRmSvc(i) { _active().svcs.splice(i, 1); state.selecting = nul
 // Preferred tech is a plain front-desk note (#10): two role slots, remembered on the customer. Set a
 // role, flag touched so the entry re-stamps it; no re-render (the <select> keeps its own value).
 export function cwbSetPrefRole(id, role, v) { const g = state.guests.find(x => x.id === id); if (!g) return; if (role === 'hand') g.prefHand = v; else g.prefPedi = v; g.prefTouched = true; }
-export function cwbAddGuest() { const id = state.guests.length + 1; state.guests.push(_blankGuest(id, state.guests[0].phone)); state.active = id; renderAll(); }
+export function cwbAddGuest() { const id = state.guests.length + 1; state.guests.push(_blankGuest(id, '')); state.active = id; renderAll(); }
 export function cwbRmGuest(id) {
   // Track the active guest by object identity across the id reindex — removing a guest BEFORE the active
   // one shifts later ids down, so a plain clamp would silently move "Active" to the wrong card.
