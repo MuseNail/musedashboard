@@ -239,6 +239,15 @@ export function techAssignTargets(guests) {
   return out;
 }
 
+// Is the 4-column workbench the active check-in surface? (v6.45 go-live: default ON salon-wide.)
+// A device opt-in/out via ?checkinwb=1|0 (stored '1'/'0') wins; otherwise the salon setting applies, and
+// its default is ON — only an explicit config.checkin_workbench === false (instant rollback) turns it off.
+export function checkinWorkbenchEnabled(configVal, deviceFlag) {
+  if (deviceFlag === '1') return true;
+  if (deviceFlag === '0') return false;
+  return configVal !== false;
+}
+
 // A single check-in/ticket holds at most 4 people (front-desk cap; keeps the party tabs to one row).
 export const MAX_PARTY = 4;
 export function canAddPartyGuest(count) { return (count || 0) < MAX_PARTY; }

@@ -155,6 +155,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.45', items: [
+    { icon: 'groups', t: 'New check-in screen — handle a whole party on one page', d: 'Checking a guest in (or a group) now opens a single “Check In Guest / Party” screen with everything in one place: your technicians down the left in turn order (the next-up tech is marked), the service menu, each guest’s details in the middle, and a wider notes panel on the right. You can check in up to four people on one ticket, with a tab across the top for each person. The notes panel gives the customer note the most room, shows this visit’s note, and lists their last three visits, and the “preferred tech” pickers list your whole team in alphabetical order since that’s a lasting preference. If you ever want the old check-in box back on a device, add ?checkinwb=0 to the web address on that device.' },
+  ] },
   { v: 'v6.44', items: [
     { icon: 'admin_panel_settings', t: 'Settings is now the “Admin” hub — pick a category, then the setting', d: 'The Settings tab is now called Admin and is laid out in three columns: the list of categories on the left, the menu for the category you pick in the middle, and the setting itself on the right. Only the right-hand side scrolls, so the menus never slide off the screen on a long list. Your customer directory now lives inside Admin as its first category. Nothing from the old Settings was taken away — every tool is still here, just easier to find. Admin reopens to wherever you were last, and the search box up top jumps to any setting across every category.' },
   ] },

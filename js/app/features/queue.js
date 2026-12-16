@@ -18,7 +18,7 @@ import { squareUpsertCustomer, upsertPartyCustomers, showEditCustomer, customerD
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { waiverActive } from '../waiver-util.js';
 import { HANDOFF_TTL_MS, handoffNonce, handoffEntryId, buildHandoff, handoffTombstone, handoffIsTombstone, handoffResult, handoffPrimaryName, handoffMultiGuest } from './checkin-handoff.js';
-import { buildCheckinAssignments, checkinWbUrlOverride } from './checkin-workbench.js';
+import { buildCheckinAssignments, checkinWbUrlOverride, checkinWorkbenchEnabled } from './checkin-workbench.js';
 
 const cfg   = () => getState().config;
 const q     = () => getState().queue;
@@ -861,13 +861,12 @@ export function toggleManualSameContact(idx) {
   updateManualGuestBox(idx);   // same-contact changes which fields feed this guest's box
 }
 
-// Fallback flag for the new 4-column check-in workbench (v6.45). Default OFF → the existing modal.
-// Synced config key `checkin_workbench` flips all devices; the device-local `muse_checkin_wb` lets a
-// single iPad opt in for the real-device pass without touching synced config. Instant rollback = flip
-// the flag, no version-trio redeploy.
+// The 4-column check-in workbench is the DEFAULT check-in surface (v6.45 go-live). A single device can
+// opt out with ?checkinwb=0 (stored 'muse_checkin_wb'='0') or in with =1; instant salon-wide rollback =
+// set synced config.checkin_workbench = false. Predicate is pure + unit-tested (checkinWorkbenchEnabled).
 function _checkinWorkbenchOn() {
-  try { return getState().config?.checkin_workbench === true || localStorage.getItem('muse_checkin_wb') === '1'; }
-  catch { return false; }
+  try { return checkinWorkbenchEnabled(getState().config?.checkin_workbench, localStorage.getItem('muse_checkin_wb')); }
+  catch { return true; }
 }
 // Run once at boot: a `?checkinwb=1` link opts THIS browser in (sticky, device-local); `?checkinwb=0` opts out.
 // Lets the owner flip the workbench on one desktop for a real-use pass without a console or a synced-config change.

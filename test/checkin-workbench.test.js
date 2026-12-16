@@ -3,7 +3,19 @@
 // Run: node --test-force-exit --test test/checkin-workbench.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride, fmtPhoneDisplay, acNextIndex, techAssignTargets, MAX_PARTY, canAddPartyGuest, sortTechsAlpha } from '../js/app/features/checkin-workbench.js';
+import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride, fmtPhoneDisplay, acNextIndex, techAssignTargets, MAX_PARTY, canAddPartyGuest, sortTechsAlpha, checkinWorkbenchEnabled } from '../js/app/features/checkin-workbench.js';
+
+// ── checkinWorkbenchEnabled: v6.45 go-live — workbench is the DEFAULT check-in surface ──
+test('checkinWorkbenchEnabled: salon default is ON; config false is the instant rollback', () => {
+  assert.equal(checkinWorkbenchEnabled(undefined, null), true);   // fresh device, no opt-in → ON
+  assert.equal(checkinWorkbenchEnabled(true, null), true);
+  assert.equal(checkinWorkbenchEnabled(false, null), false);      // salon-wide rollback
+});
+test('checkinWorkbenchEnabled: a device opt-in/out ("1"/"0") overrides the salon setting', () => {
+  assert.equal(checkinWorkbenchEnabled(false, '1'), true);        // this device forced ON despite rollback
+  assert.equal(checkinWorkbenchEnabled(true, '0'), false);        // this device opted OUT despite salon ON
+  assert.equal(checkinWorkbenchEnabled(undefined, '0'), false);
+});
 
 // ── MAX_PARTY / canAddPartyGuest: a check-in holds at most 4 people ──
 test('canAddPartyGuest: allows up to MAX_PARTY (4), blocks the 5th', () => {
