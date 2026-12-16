@@ -73,6 +73,13 @@ function layout() { return cfg().station_layout || {}; }
 function layoutFor(id) { return { ...computedDefault(id), ...(layout()[id] || {}) }; }
 function saveLayout(next) { dispatch('config.set', { key: 'station_layout', value: next }); }
 
+// Read-only resolved geometry for every station (same positions/colors the Floor Plan tab draws),
+// for other views that want to mirror the real floor plan — e.g. the check-in station picker renders
+// a simplified, customer-card-free version of this. Reuses layoutFor so there is one layout source.
+export function stationLayouts() {
+  return getStations().map(id => { const L = layoutFor(id); return { id, label: stationLabel(id), type: stationType(id), x: L.x, y: L.y, w: L.w, h: L.h, color: L.fill || catColor(stationType(id)), shape: L.shape || 'rounded' }; });
+}
+
 // ── Live occupancy (one customer per station) ─────
 function activeAssignments(e) { return (e.assignments || []).filter(a => !isPaidStatus(getAssignmentStatus(e, a))); }
 function collectFloor() {

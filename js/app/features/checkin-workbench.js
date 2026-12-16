@@ -58,6 +58,32 @@ export function stationZones(stations, categories, occupancy) {
   return order.map(type => ({ type, label: labelFor[type] || type, tiles: byType.get(type) }));
 }
 
+// Scale the REAL floor-plan geometry (stationLayouts() from floorplan.js — same x/y/w/h/colors the
+// Floor Plan tab draws) to fit a pop-up, and classify every tile, so the check-in station picker mirrors
+// the actual floor plan, simplified (no customer cards). Pure: the UI supplies occupancy/party/selection.
+// occupancy = live-queue seat counts by station id; party = stations picked for OTHER rows in this
+// check-in; selected = the current row's pick. State: sel › party › full (in use, count≥max) › open.
+export function floorPickerModel(layouts, { occupancy = {}, maxByType = {}, selected = null, party = [], maxW = 720, maxH = 440, pad = 12 } = {}) {
+  const items = (layouts || []).filter(L => L && Number.isFinite(L.x) && Number.isFinite(L.y) && Number.isFinite(L.w) && Number.isFinite(L.h));
+  if (!items.length) return { scale: 1, width: 0, height: 0, tiles: [] };
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  items.forEach(L => { minX = Math.min(minX, L.x); minY = Math.min(minY, L.y); maxX = Math.max(maxX, L.x + L.w); maxY = Math.max(maxY, L.y + L.h); });
+  const contentW = Math.max(1, maxX - minX), contentH = Math.max(1, maxY - minY);
+  const fit = Math.min((maxW - 2 * pad) / contentW, (maxH - 2 * pad) / contentH);
+  const scale = Math.max(0.2, Math.min(2, fit));   // fill the box, but don't blow a 1-station floor up huge
+  const partySet = new Set(party || []);
+  const tiles = items.map(L => {
+    const count = occupancy[L.id] || 0, max = maxByType[L.type] || 1;
+    const state = selected === L.id ? 'sel' : partySet.has(L.id) ? 'party' : (count >= max ? 'full' : 'open');
+    return {
+      id: L.id, label: L.label || L.id, color: L.color || null, state,
+      left: Math.round(pad + (L.x - minX) * scale), top: Math.round(pad + (L.y - minY) * scale),
+      w: Math.round(L.w * scale), h: Math.round(L.h * scale),
+    };
+  });
+  return { scale, width: Math.round(contentW * scale + 2 * pad), height: Math.round(contentH * scale + 2 * pad), tiles };
+}
+
 // Validation parity with the old collectManualEntries: a party needs at least one guest, and every
 // guest needs a first name. Returns a toast-ready error string, or null when the party is OK.
 export function workbenchValidate(state) {
@@ -134,13 +160,16 @@ export function workbenchStateToEntries(state, deps) {
 // a surprise. toKiosk only when the waiver is active, not bypassed, AND a kiosk is designated; otherwise
 // the party queues directly, and if that's because of bypass/no-kiosk we flag it (banner) so it's never
 // silent. The actual routing still lives in finalizeCheckinEntries/routeManualCheckin.
-export function workbenchWaiverChrome({ active, bypass, kioskSet, n }) {
-  const toKiosk = !!active && !bypass && !!kioskSet;
+export function workbenchWaiverChrome({ active, bypass, kioskSet, kioskReady = true, n }) {
+  // kioskReady=false means the workbench can't hand off to a kiosk yet (that flow isn't built here),
+  // so even a configured kiosk is treated as unavailable: plain "Check in", and the active-waiver
+  // warning still fires so a waiver-less check-in is never silent.
+  const toKiosk = !!active && !bypass && !!kioskSet && kioskReady !== false;
   const count = n || 0;
   return {
     label: `${toKiosk ? 'Send to kiosk' : 'Check in'} (${count} guest${count === 1 ? '' : 's'})`,
     icon: toKiosk ? 'send' : 'how_to_reg',
-    banner: (active && bypass) ? 'bypass' : (active && !kioskSet) ? 'nokiosk' : null,
+    banner: (active && bypass) ? 'bypass' : (active && !toKiosk) ? 'nokiosk' : null,
     showSkip: toKiosk,
   };
 }

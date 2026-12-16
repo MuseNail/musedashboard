@@ -971,13 +971,14 @@ function collectManualEntries() {
 // the appointment guard (desk-only — offer to check in FROM today's appointment) then the duplicate
 // guard, then routeManualCheckin (which itself sends to the kiosk or straight to the queue per waiver
 // config). One path so the two front-ends can never drift.
-export function finalizeCheckinEntries(entries, { skipApptGuard, skipWaiver } = {}) {
+export function finalizeCheckinEntries(entries, { skipApptGuard, skipWaiver, noKiosk } = {}) {
   if (!entries || !entries.length) return;
   // skipWaiver = the deliberate front-desk escape hatch (records a bypassed waiver), same path as
   // submitManualAddSkip; otherwise routeManualCheckin decides plain-queue / bypass / send-to-kiosk.
+  // noKiosk = caller (the workbench) can't do a kiosk hand-off, so a designated kiosk is skipped.
   const route = skipWaiver
     ? () => finalizeManualBypass(entries, 'front-desk-bypass', getActiveUser()?.name || null)
-    : () => routeManualCheckin(entries);
+    : () => routeManualCheckin(entries, { noKiosk });
   const proceed = () => checkDuplicatesThenRoute(entries, route);
   if (skipApptGuard !== true && window.checkinApptGuard?.(entries.map(e => ({ name: e.name, phone: e.phone })), proceed)) return;
   proceed();
@@ -1076,12 +1077,12 @@ export function dupGuardGoTo(id) {
 // Decide what a manual check-in does, in priority order. Waiver-inactive keeps today's exact
 // behavior; bypass/no-kiosk record a bypassed waiver (owner-chosen); a designated kiosk gets the
 // handoff (the customer signs there).
-function routeManualCheckin(entries) {
+function routeManualCheckin(entries, { noKiosk } = {}) {
   const c = cfg();
   const byUser = getActiveUser()?.name || null;
   if (!waiverActive(c)) { finalizeManual(entries); return; }                    // (0) nothing to sign → plain queue
   if (c.checkin_bypass_mode) { finalizeManualBypass(entries, 'front-desk-bypass', byUser); return; }  // (1) bypass mode
-  const kioskId = (c.kiosk_device_id || '').trim();
+  const kioskId = noKiosk ? '' : (c.kiosk_device_id || '').trim();              // noKiosk caller skips the kiosk hand-off
   if (kioskId) { sendManualToKiosk(entries, kioskId, byUser); return; }         // (2/3) designated kiosk (this device or another)
   finalizeManualBypass(entries, 'front-desk-bypass', byUser);                    // (4) no kiosk → owner chose skip
 }

@@ -8,12 +8,13 @@
 import { getState } from '../store.js';
 import { newEntryId, money, byName, showToast, escHtml, escAttrJs } from '../utils.js';
 import { getTechTurns, nextUpTechId, isAlwaysBonusService, getDedicatedBonusServices } from './turns.js';
-import { stationDefs, stationCategories, finalizeCheckinEntries, nextGroupColor } from './queue.js';
+import { stationDefs, stationCategories, categoryMaxTechs, finalizeCheckinEntries, nextGroupColor } from './queue.js';
+import { stationLayouts } from './floorplan.js';
 import { isPaidStatus } from './status.js';
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { filterCustomers, customerNote, preferredTechIdFor, persistCustomerNote } from './square-customers.js';
 import { waiverActive } from '../waiver-util.js';
-import { checkinCounterCells, stationZones, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome } from './checkin-workbench.js';
+import { checkinCounterCells, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel } from './checkin-workbench.js';
 
 const cfg = () => getState().config || {};
 const svcById = id => (cfg().services || []).find(s => s.id === id);
@@ -159,11 +160,15 @@ function renderGuests() {
 // Primary-button label + bypass banner + "skip waiver" button, mirroring queue.js refreshManualAddChrome.
 // The actual routing still lives in finalizeCheckinEntries/routeManualCheckin — this only tells staff what
 // WILL happen so a kiosk handoff (or a waiver-less check-in) is never a surprise.
+// Kiosk hand-off from the workbench is not built yet (the "waiting for signature" view still targets the
+// old #manual-modal). Until that slice lands, the workbench never offers or routes to a kiosk — it checks
+// in directly (and finalizeCheckinEntries is called with {noKiosk:true} so routing can't reach it either).
+const KIOSK_READY = false;
 function _renderChrome() {
   const c = cfg();
   const ch = workbenchWaiverChrome({
     active: waiverActive(c), bypass: !!c.checkin_bypass_mode,
-    kioskSet: !!(c.kiosk_device_id || '').trim(), n: state.guests.length,
+    kioskSet: !!(c.kiosk_device_id || '').trim(), kioskReady: KIOSK_READY, n: state.guests.length,
   });
   const lbl = $('cwb-pri-label'); if (lbl) lbl.textContent = ch.label;
   const ic = $('cwb-pri-icon'); if (ic) ic.textContent = ch.icon;
@@ -172,7 +177,7 @@ function _renderChrome() {
     const txt = ch.banner === 'bypass'
       ? '<span class="msym">warning</span>Bypass mode is on — this check-in is added <strong>without</strong> a signed waiver.'
       : ch.banner === 'nokiosk'
-        ? '<span class="msym">warning</span>No check-in kiosk is set — this check-in is added <strong>without</strong> a signed waiver. Set one in Settings to have customers sign.'
+        ? '<span class="msym">warning</span>This check-in is added <strong>without</strong> a signed waiver.'
         : '';
     if (txt) { ban.innerHTML = txt; ban.classList.remove('hidden'); } else ban.classList.add('hidden');
   }
@@ -288,33 +293,36 @@ export function cwbFilterSvc(v) { renderSvcs(v); }
 
 // station floor-picker
 export function cwbOpenFloor(i) { state.stationFor = i; const g = _active(); const v = svcById(g.svcs[i].sid); const el = $('cwb-floorfor'); if (el) el.textContent = v ? (v.label || v.id) : ''; _renderFloor(); $('cwb-floor-ov')?.classList.add('on'); }
-function _stationOccupancy() {
+// Live-queue seat counts (one bump per seated, non-paid assignment) — the "in use" source.
+function _queueOccupancy() {
   const occ = {};
-  const bump = s => { if (s) occ[s] = (occ[s] || 0) + 1; };
-  qState().forEach(e => { if (!isPaidStatus(e.status)) (e.assignments || []).forEach(a => bump(a.station)); });
-  // seats already picked for OTHER rows in THIS open check-in (not the row being edited)
-  state.guests.forEach(g => g.svcs.forEach((s, i) => { if (!(g.id === state.active && i === state.stationFor)) bump(s.station); }));
+  qState().forEach(e => { if (!isPaidStatus(e.status)) (e.assignments || []).forEach(a => { if (a.station) occ[a.station] = (occ[a.station] || 0) + 1; }); });
   return occ;
 }
+// Stations already picked for OTHER rows in THIS open check-in (not the row being edited) → shown "Party".
+function _partyStations() {
+  const out = [];
+  state.guests.forEach(g => g.svcs.forEach((s, i) => { if (s.station && !(g.id === state.active && i === state.stationFor)) out.push(s.station); }));
+  return out;
+}
+// Simplified, customer-card-free mirror of the real Floor Plan: the same stations in their actual
+// saved positions/colors, scaled to fit the pop-up, each a tappable tile with an occupancy/pick state.
 function _renderFloor() {
   const g = _active(); const cur = g.svcs[state.stationFor]?.station || null;
-  const occ = _stationOccupancy();
-  const zones = stationZones(stationDefs(), stationCategories(), occ);
-  let h = '';
-  zones.forEach(z => {
-    const cls = z.type === 'P' ? 'z-pedi' : z.type === 'M' ? 'z-mani' : 'z-wax';
-    const cols = z.tiles.length > 8 ? 'repeat(8,1fr)' : z.tiles.length === 1 ? '110px' : `repeat(${Math.min(6, z.tiles.length)},1fr)`;
-    h += `<div class="cwb-zone"><div class="cwb-zt">${escHtml(z.label)}</div><div class="cwb-zgrid" style="grid-template-columns:${cols}">`;
-    z.tiles.forEach(t => {
-      const seld = cur === t.id;
-      const st = seld ? 'sel' : t.full ? 'full' : 'open';
-      const note = t.full ? '<small>in use</small>' : t.partial ? `<small>${t.count} / ${t.max}</small>` : '';
-      h += `<div class="cwb-tile ${cls} ${st}" onclick="cwbPickStation('${escAttrJs(t.id)}')">${escHtml(t.id)}${note}</div>`;
-    });
-    h += '</div></div>';
+  const maxByType = {}; stationCategories().forEach(c => { maxByType[c.id] = categoryMaxTechs(c.id); });
+  const model = floorPickerModel(stationLayouts(), {
+    occupancy: _queueOccupancy(), maxByType, selected: cur, party: _partyStations(), maxW: 720, maxH: 430,
   });
-  if (!h) h = `<div class="cwb-empty">No stations configured.</div>`;
-  const grid = $('cwb-floorgrid'); if (grid) grid.innerHTML = h;
+  const grid = $('cwb-floorgrid'); if (!grid) return;
+  if (!model.tiles.length) { grid.innerHTML = `<div class="cwb-empty">No stations configured.</div>`; return; }
+  const hex6 = c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
+  const tiles = model.tiles.map(t => {
+    const fs = Math.max(9, Math.min(15, Math.round(t.h * 0.34)));
+    let style = `left:${t.left}px;top:${t.top}px;width:${t.w}px;height:${t.h}px;font-size:${fs}px`;
+    if (t.state === 'open' && hex6(t.color)) style += `;background:${t.color}1f;border-color:${t.color}99;color:${t.color}`;
+    return `<div class="cwb-fp-tile ${t.state}" style="${style}" onclick="cwbPickStation('${escAttrJs(t.id)}')">${escHtml(t.label)}</div>`;
+  }).join('');
+  grid.innerHTML = `<div class="cwb-fp-canvas" style="width:${model.width}px;height:${model.height}px">${tiles}</div>`;
 }
 export function cwbPickStation(code) { const g = _active(); if (g.svcs[state.stationFor]) g.svcs[state.stationFor].station = code || null; cwbClosePop('cwb-floor-ov'); renderGuests(); if (code) showToast('Chair ' + code + ' selected'); }
 
@@ -347,7 +355,7 @@ export function cwbSubmit() {
   const err = workbenchValidate(_wbInput());
   if (err) { showToast(err); return; }
   const entries = workbenchStateToEntries(_wbInput(), { newEntryId, now: Date.now(), groupColor: nextGroupColor() });
-  finalizeCheckinEntries(entries);
+  finalizeCheckinEntries(entries, { noKiosk: !KIOSK_READY });   // workbench can't hand off to a kiosk yet
 }
 // Deliberate escape hatch (shown only when the party would otherwise go to the kiosk): check in now and
 // record a bypassed waiver, same path as the old submitManualAddSkip.

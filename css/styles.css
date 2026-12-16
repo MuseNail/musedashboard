@@ -1840,22 +1840,17 @@
 .cwb-popsub { font-size:12px; color:var(--on-surface-variant); font-weight:500; }
 .cwb-legend2 { margin-left:auto; display:flex; gap:12px; font-size:11px; font-weight:600; color:var(--on-surface-variant); }
 .cwb-dotk { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:4px; vertical-align:-1px; }
-.cwb-floor { width:780px; max-width:100%; padding:16px 18px; }
-.cwb-zone { margin-bottom:14px; }
-.cwb-zt { text-align:center; font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--on-surface-variant); margin-bottom:7px; }
-.cwb-zgrid { display:grid; gap:8px; }
-.cwb-tile { aspect-ratio:1.5; border-radius:11px; display:grid; place-content:center; text-align:center; font-weight:700; font-size:15px; cursor:pointer; border:1.5px solid; }
-.cwb-tile small { display:block; font-size:9px; font-weight:600; letter-spacing:.03em; margin-top:2px; }
-.cwb-tile.open { background:rgba(5,150,105,.08); border-color:rgba(5,150,105,.4); color:#065f46; }
-.cwb-tile.open:hover { background:rgba(5,150,105,.16); }
-.cwb-tile.full { background:var(--glass-tray-bg); border-color:var(--divider); color:var(--outline-variant); }
-.cwb-tile.full small { color:var(--outline-variant); }
-.cwb-tile.sel { background:var(--primary); border-color:var(--primary); color:#fff; }
-.cwb-tile.z-pedi { color:#0b6ea8; }
-.cwb-tile.z-pedi.open { background:rgba(24,95,165,.08); border-color:rgba(24,95,165,.38); color:#0b447c; }
-.cwb-tile.z-pedi.open:hover { background:rgba(24,95,165,.16); }
-.cwb-tile.z-wax { color:#5b3fa0; }
-.cwb-tile.z-wax.open { background:#ede7f6; border-color:rgba(124,58,237,.4); color:#42306b; }
+/* Station picker = a scaled, read-only mirror of the real Floor Plan (floorPickerModel positions the
+   tiles from stationLayouts()); no customer cards. Open tiles get an inline per-category tint. */
+.cwb-floor { padding:14px 16px; max-width:100%; max-height:62vh; overflow:auto; display:flex; justify-content:center; }
+.cwb-fp-canvas { position:relative; flex:none; }
+.cwb-fp-tile { position:absolute; box-sizing:border-box; border-radius:10px; border:1.5px solid var(--glass-card-border); background:var(--glass-card-bg); color:var(--on-surface-variant); display:grid; place-content:center; text-align:center; font-weight:700; line-height:1.05; cursor:pointer; overflow:hidden; }
+.cwb-fp-tile:hover { box-shadow:0 0 0 2px var(--brand-tint-border); }
+.cwb-fp-tile.full { background:var(--glass-tray-bg); border-color:var(--divider); color:var(--outline-variant); opacity:.68; }
+.cwb-fp-tile.full:hover { box-shadow:0 0 0 2px var(--divider); }
+.cwb-fp-tile.party { background:var(--brand-tint); border:1.5px dashed var(--brand-tint-border); color:var(--primary); }
+.cwb-fp-tile.sel { background:var(--primary); border-color:var(--primary); color:#fff; box-shadow:0 0 0 3px var(--brand-tint); }
+.cwb-fp-tile.sel:hover { box-shadow:0 0 0 3px var(--brand-tint); }
 .cwb-floorfoot { display:flex; align-items:center; gap:10px; padding:12px 18px; border-top:1px solid var(--divider); }
 .cwb-floorfoot .msym { font-size:16px; margin-right:5px; }
 .cwb-pd { width:360px; max-width:100%; padding:16px 18px; }

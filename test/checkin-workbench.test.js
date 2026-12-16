@@ -3,7 +3,7 @@
 // Run: node --test-force-exit --test test/checkin-workbench.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome } from '../js/app/features/checkin-workbench.js';
+import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel } from '../js/app/features/checkin-workbench.js';
 
 // deterministic deps
 const mkDeps = (over = {}) => {
@@ -194,4 +194,50 @@ test('waiver chrome: active + bypass → warns (banner "bypass"), queues directl
 test('waiver chrome: active + no kiosk → warns (banner "nokiosk"), queues directly, no skip', () => {
   const r = workbenchWaiverChrome({ active: true, bypass: false, kioskSet: false, n: 3 });
   assert.equal(r.banner, 'nokiosk'); assert.equal(r.showSkip, false); assert.equal(r.label, 'Check in (3 guests)');
+});
+// kioskReady:false (kiosk routing not yet wired into the workbench) suppresses the Send-to-kiosk path
+// even when a kiosk IS configured — the workbench must never offer or route to the kiosk until built.
+test('waiver chrome: kioskReady false + active + kiosk set → "Check in", no skip, still warns', () => {
+  const r = workbenchWaiverChrome({ active: true, bypass: false, kioskSet: true, kioskReady: false, n: 1 });
+  assert.equal(r.label, 'Check in (1 guest)'); assert.equal(r.icon, 'how_to_reg');
+  assert.equal(r.showSkip, false); assert.equal(r.banner, 'nokiosk');
+});
+test('waiver chrome: kioskReady false + bypass → bypass banner wins, no skip', () => {
+  const r = workbenchWaiverChrome({ active: true, bypass: true, kioskSet: true, kioskReady: false, n: 2 });
+  assert.equal(r.label, 'Check in (2 guests)'); assert.equal(r.showSkip, false); assert.equal(r.banner, 'bypass');
+});
+test('waiver chrome: kioskReady defaults true (back-compat with existing callers/tests)', () => {
+  const r = workbenchWaiverChrome({ active: true, bypass: false, kioskSet: true, n: 1 });
+  assert.equal(r.label, 'Send to kiosk (1 guest)'); assert.equal(r.showSkip, true);
+});
+
+// ── floorPickerModel: scale the real floor-plan geometry to fit + classify each tile ──
+test('floor picker model: empty layouts → zero canvas', () => {
+  assert.deepEqual(floorPickerModel([]), { scale: 1, width: 0, height: 0, tiles: [] });
+});
+test('floor picker model: states — selected / party / in-use / open', () => {
+  const layouts = [
+    { id: 'P1', x: 0, y: 0, w: 100, h: 80, type: 'P', label: 'P1', color: '#0b6ea8' },
+    { id: 'P2', x: 110, y: 0, w: 100, h: 80, type: 'P', label: 'P2' },
+    { id: 'M1', x: 0, y: 90, w: 100, h: 80, type: 'M', label: 'M1' },
+    { id: 'M2', x: 110, y: 90, w: 100, h: 80, type: 'M', label: 'M2' },
+  ];
+  const m = floorPickerModel(layouts, { occupancy: { M2: 1 }, maxByType: { P: 1, M: 1 }, selected: 'P1', party: ['P2'] });
+  const byId = Object.fromEntries(m.tiles.map(t => [t.id, t]));
+  assert.equal(byId.P1.state, 'sel');
+  assert.equal(byId.P2.state, 'party');
+  assert.equal(byId.M2.state, 'full');     // occupancy 1 >= max 1 → in use
+  assert.equal(byId.M1.state, 'open');
+  assert.equal(byId.P1.color, '#0b6ea8');
+});
+test('floor picker model: positions are relative to the bounding-box origin', () => {
+  const m = floorPickerModel([{ id: 'A', x: 50, y: 40, w: 100, h: 80, type: 'P' }], { pad: 10, maxW: 400, maxH: 400 });
+  assert.equal(m.tiles[0].left, 10);       // (50,40) origin → (pad,pad)
+  assert.equal(m.tiles[0].top, 10);
+  assert.ok(m.scale > 0 && m.scale <= 2);
+});
+test('floor picker model: a large floor scales down to fit inside maxW/maxH', () => {
+  const m = floorPickerModel([{ id: 'A', x: 0, y: 0, w: 1600, h: 1200, type: 'P' }], { maxW: 720, maxH: 440, pad: 12 });
+  assert.ok(m.scale < 1);
+  assert.ok(m.width <= 720 && m.height <= 440);
 });
