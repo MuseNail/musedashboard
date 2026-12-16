@@ -18,7 +18,7 @@ import { squareUpsertCustomer, upsertPartyCustomers, showEditCustomer, customerD
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { waiverActive } from '../waiver-util.js';
 import { HANDOFF_TTL_MS, handoffNonce, handoffEntryId, buildHandoff, handoffTombstone, handoffIsTombstone, handoffResult, handoffPrimaryName, handoffMultiGuest } from './checkin-handoff.js';
-import { buildCheckinAssignments } from './checkin-workbench.js';
+import { buildCheckinAssignments, checkinWbUrlOverride } from './checkin-workbench.js';
 
 const cfg   = () => getState().config;
 const q     = () => getState().queue;
@@ -868,6 +868,15 @@ export function toggleManualSameContact(idx) {
 function _checkinWorkbenchOn() {
   try { return getState().config?.checkin_workbench === true || localStorage.getItem('muse_checkin_wb') === '1'; }
   catch { return false; }
+}
+// Run once at boot: a `?checkinwb=1` link opts THIS browser in (sticky, device-local); `?checkinwb=0` opts out.
+// Lets the owner flip the workbench on one desktop for a real-use pass without a console or a synced-config change.
+export function applyCheckinWbUrlFlag() {
+  try {
+    const v = checkinWbUrlOverride(window.location?.search);
+    if (v === '1') { localStorage.setItem('muse_checkin_wb', '1'); window.toast?.('New check-in workbench ON for this browser'); }
+    else if (v === '0') { localStorage.removeItem('muse_checkin_wb'); window.toast?.('New check-in workbench OFF for this browser'); }
+  } catch {}
 }
 export function showManualAdd() {
   if (_checkinWorkbenchOn() && window.checkinWorkbenchOpen) { window.checkinWorkbenchOpen(); return; }

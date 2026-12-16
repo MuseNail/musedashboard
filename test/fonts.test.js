@@ -4,6 +4,8 @@
 //  - the 18 woff2 files are real, intact (magic + declared length + SHA-256 in fonts/README.md), carry the
 //    `tnum` feature the app's tabular-nums relies on, and the licence text ships with them;
 //  - preload / precache / @font-face all name the same files, and the offline cache can actually serve them.
+// R2 — Plus Jakarta Sans, modal-only (check-in workbench): its own tripwires live further down (3 variable
+//  subset files, Google's ranges, the OFL licence, and the --font-modal variable that feeds .muse-modal-typography).
 // Run: node --test-force-exit --test test/fonts.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -77,7 +79,7 @@ function parseWoff2(buf) {
   return info;
 }
 
-// Parse fonts.css into [{subset, weight, src, display, range, sizeAdjust}]
+// Parse fonts.css into [{subset, family, weight, weightRaw, src, display, range, sizeAdjust}]
 function fontFaces() {
   const css = read('css/fonts.css');
   return [...css.matchAll(/\/\*\s*([\w-]+)\s*\*\/\s*@font-face\s*\{([^}]*)\}/g)].map(([, subset, body]) => ({
@@ -88,8 +90,12 @@ function fontFaces() {
     display: body.match(/font-display:\s*(\w+)/)?.[1],
     range: body.match(/unicode-range:\s*([^;]+);/)?.[1],
     sizeAdjust: body.match(/size-adjust:\s*([^;]+);/)?.[1].trim(),
+    weightRaw: body.match(/font-weight:\s*([^;]+);/)?.[1].trim(),
   }));
 }
+// The Barlow tests below assert the whole-app face set; Plus Jakarta Sans (modal-only, check-in workbench) has
+// its own block further down, so scope the Barlow assertions to Barlow faces.
+const barlowFaces = () => fontFaces().filter(f => f.family === 'Barlow');
 
 // ── 1. nothing still names the old families ───────────────────────────────────────────────
 test('css/styles.css no longer names Inter or Manrope (comments ignored)', () => {
@@ -120,7 +126,7 @@ test('every font-family in styles.css is the variable, inherit, the icon font, o
   const bad = [];
   for (const m of css.matchAll(/font-family\s*:\s*([^;}]+)/g)) {
     const v = m[1].trim();
-    const ok = /^var\(--font-(sans|body|headline)\)$/.test(v) || v === 'inherit' || /^'Material Symbols Outlined'$/.test(v) || /^(ui-monospace|monospace)\b/.test(v);
+    const ok = /^var\(--font-(sans|body|headline|modal)\)$/.test(v) || v === 'inherit' || /^'Material Symbols Outlined'$/.test(v) || /^(ui-monospace|monospace)\b/.test(v);
     if (!ok) bad.push(v);
   }
   assert.deepEqual(bad, [], 'font-family must be var(--font-sans|body|headline) — a typo\'d variable name silently makes the rule inherit; no quoted fallback families, no var(--x,\'Inter\')');
@@ -157,7 +163,7 @@ const ORDER = WEIGHTS.flatMap(w => ['vietnamese', 'latin-ext', 'latin'].map(s =>
 const REFRESH = ' (re-download per fonts/README.md — never hand-edit a font file)';
 
 test('fonts.css declares 3 subsets x 6 weights in Google\'s exact order, with swap, Google\'s unicode-ranges and one size-adjust', () => {
-  const faces = fontFaces();
+  const faces = barlowFaces();
   assert.deepEqual(faces.map(f => `${f.weight} ${f.subset}`), ORDER, 'order matters: the ranges overlap (U+0304 U+0308 U+0329) and the face declared LAST wins');
   for (const f of faces) {
     const id = `${f.subset} ${f.weight}`;
@@ -170,7 +176,7 @@ test('fonts.css declares 3 subsets x 6 weights in Google\'s exact order, with sw
 });
 
 test('all 18 woff2 files exist, are real woff2, match their own declared length, and each really is the weight its name says', () => {
-  for (const f of fontFaces()) {
+  for (const f of barlowFaces()) {
     const p = `fonts/${fileName(f.subset, f.weight)}`;
     assert.ok(existsSync(new URL(p, root)), p + ' missing' + REFRESH);
     const b = raw(p);
@@ -184,7 +190,7 @@ test('fonts/README.md records the source, and each file\'s own table row carries
   const md = read('fonts/README.md');
   assert.match(md, /fonts\.googleapis\.com\/css2\?family=Barlow/, 'README must record the CSS URL');
   assert.match(md, /iPad/i, 'README must record the user agent (iPad -> unhinted files)');
-  for (const f of fontFaces()) {
+  for (const f of barlowFaces()) {
     const name = fileName(f.subset, f.weight);
     const row = md.split('\n').find(l => l.startsWith(`| \`${name}\``));
     assert.ok(row, `${name}: no row in the README table`);
@@ -195,7 +201,7 @@ test('fonts/README.md records the source, and each file\'s own table row carries
 });
 
 test('every file carries the Barlow copyright; the latin files keep the tabular-figures feature (tnum) the app\'s tabular-nums relies on', () => {
-  for (const f of fontFaces()) {
+  for (const f of barlowFaces()) {
     const info = parseWoff2(raw(`fonts/${fileName(f.subset, f.weight)}`));
     assert.match(info.copyright(), /Barlow Project Authors/, `${f.subset} ${f.weight}: copyright`);
     if (f.subset !== 'latin') continue;
@@ -210,6 +216,60 @@ test('the OFL licence ships with the fonts, unmodified', () => {
   assert.match(t, /Copyright 2017 The Barlow Project Authors/);
   assert.match(t, /SIL OPEN FONT LICENSE Version 1\.1/);
   assert.equal(raw('fonts/OFL.txt').length, 4377, 'must be google/fonts ofl/barlow/OFL.txt byte-for-byte');
+});
+
+// ── Plus Jakarta Sans (modal-only, self-hosted; VARIABLE font → ONE file per subset, weight range) ──
+const pjsFaces = () => fontFaces().filter(f => f.family === 'Plus Jakarta Sans');
+const PJS_ORDER = ['vietnamese', 'latin-ext', 'latin'];
+const pjsFile = subset => `plusjakartasans-${subset}.woff2`;
+
+test('fonts.css declares Plus Jakarta Sans as 3 variable subsets (vietnamese, latin-ext, latin), swap, Google ranges, no size-adjust', () => {
+  const faces = pjsFaces();
+  assert.deepEqual(faces.map(f => f.subset), PJS_ORDER, 'order matters: ranges overlap (U+0304 U+0308 U+0329) and the face declared LAST wins');
+  for (const f of faces) {
+    const id = `PJS ${f.subset}`;
+    assert.equal(f.display, 'swap', id + ': font-display must stay swap');
+    assert.equal(f.weightRaw, '400 800', id + ': one variable file covers the whole 400–800 range');
+    assert.equal(f.range, RANGES[f.subset], id + ': unicode-range differs from Google\'s' + REFRESH);
+    assert.equal(f.sizeAdjust, undefined, id + ': no size-adjust (additive modal font, not a swap-in for another face)');
+    assert.equal(f.src, `../fonts/${pjsFile(f.subset)}`, id + ': src must be relative to css/');
+  }
+});
+
+test('the 3 Plus Jakarta Sans files exist, are real woff2, match their declared length, are variable (fvar), and carry its copyright', () => {
+  for (const subset of PJS_ORDER) {
+    const p = `fonts/${pjsFile(subset)}`;
+    assert.ok(existsSync(new URL(p, root)), p + ' missing' + REFRESH);
+    const b = raw(p);
+    assert.equal(b.subarray(0, 4).toString('latin1'), 'wOF2', p + ' is not woff2' + REFRESH);
+    assert.equal(b.readUInt32BE(8), b.length, p + ' declared length != file size (truncated/corrupt)' + REFRESH);
+    const info = parseWoff2(b);
+    assert.ok(info.table('fvar'), p + ': expected a variable font (fvar table) — Google serves one file for the whole weight range' + REFRESH);
+    assert.match(info.copyright(), /Plus Jakarta Sans Project Authors/, p + ': copyright');
+  }
+});
+
+test('the Plus Jakarta Sans OFL licence ships with the fonts, unmodified', () => {
+  const t = read('fonts/OFL-PlusJakartaSans.txt');
+  assert.match(t, /Copyright 2020 The Plus Jakarta Sans Project Authors/);
+  assert.match(t, /SIL Open Font License, Version 1\.1/i);
+  assert.equal(raw('fonts/OFL-PlusJakartaSans.txt').length, 4402, 'must be google/fonts ofl/plusjakartasans/OFL.txt byte-for-byte');
+});
+
+test('fonts/README.md records each Plus Jakarta Sans file with its correct SHA-256', () => {
+  const md = read('fonts/README.md');
+  assert.match(md, /fonts\.googleapis\.com\/css2\?family=Plus\+Jakarta\+Sans/, 'README must record the PJS CSS URL');
+  for (const subset of PJS_ORDER) {
+    const name = pjsFile(subset);
+    const row = md.split('\n').find(l => l.startsWith(`| \`${name}\``));
+    assert.ok(row, `${name}: no row in the README table`);
+    const sha = createHash('sha256').update(raw(`fonts/${name}`)).digest('hex');
+    assert.ok(row.includes(sha), `${name}: SHA-256 in its README row is missing or stale`);
+  }
+});
+
+test('.gitattributes keeps the Plus Jakarta Sans licence byte-for-byte (no CRLF rewrite)', () => {
+  assert.match(read('.gitattributes'), /^fonts\/OFL-PlusJakartaSans\.txt\s+-text\s*$/m);
 });
 
 test('.gitattributes marks woff2 binary (core.autocrlf=true must never touch them)', () => {
@@ -230,7 +290,7 @@ test('each HTML entry links fonts.css BEFORE styles.css, keeps the icon font, dr
 });
 
 test('preload links are font/woff2 + crossorigin, point at the same relative file the CSS names, and sit before the blocking Tailwind script', () => {
-  const faces = new Set(fontFaces().map(f => `fonts/${fileName(f.subset, f.weight)}`));
+  const faces = new Set(barlowFaces().map(f => `fonts/${fileName(f.subset, f.weight)}`));
   for (const f of HTML) {
     const h = read(f);
     const links = [...h.matchAll(/<link\b[^>]*rel="preload"[^>]*>/g)].map(m => m[0]).filter(l => /as="font"/.test(l));

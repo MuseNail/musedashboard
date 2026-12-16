@@ -1192,6 +1192,7 @@ async function boot() {
   reporter.initReporter();            // flush any queued error reports + re-flush on reconnect
   setupBackHandler();                 // OS back returns to the previous screen, never reloads the PWA
   await sync.start();                 // hydrate from the cache (async — IndexedDB) BEFORE the first render/decisions
+  queue.applyCheckinWbUrlFlag();      // ?checkinwb=1|0 opts this browser in/out of the check-in workbench (device-local)
   store.subscribe(onStateChange);
   applyGlassTheme(savedThemeId());    // re-assert the saved Liquid-Glass palette after hydrate
 

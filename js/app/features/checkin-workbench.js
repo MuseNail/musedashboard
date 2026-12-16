@@ -191,3 +191,12 @@ export function workbenchNotesToFlush(guests) {
   });
   return out;
 }
+
+// ── Device-local opt-in switch ──────────────────────────────────────────────
+// ?checkinwb=1 opts THIS browser into the check-in workbench (device-local, sticky); ?checkinwb=0 opts out.
+// Lets the owner flip the workbench on a single desktop from a plain link — no console. Returns '1' | '0' | null.
+// Pure so it is unit-tested; the localStorage write (applyCheckinWbUrlFlag) lives in queue.js.
+export function checkinWbUrlOverride(search) {
+  const m = /[?&]checkinwb=([01])(?=&|$)/.exec(String(search || ''));
+  return m ? m[1] : null;
+}

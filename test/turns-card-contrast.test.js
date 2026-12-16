@@ -10,8 +10,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../js/app/features/turns.js';
 
-const css = fs.readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
-const themeSrc = fs.readFileSync(new URL('../js/app/features/theme.js', import.meta.url), 'utf8');
+// Normalise CRLF → LF: on a Windows checkout (core.autocrlf) the files have \r\n, and the \n-anchored
+// palette split below would otherwise find 0 palettes.
+const readLF = u => fs.readFileSync(new URL(u, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const css = readLF('../css/styles.css');
+const themeSrc = readLF('../js/app/features/theme.js');
 
 const tok = {};
 for (const m of css.matchAll(/--turn-([a-z0-9-]+):\s*([^;]+);/g)) tok[m[1]] = m[2].trim();

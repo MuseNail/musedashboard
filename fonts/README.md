@@ -77,3 +77,29 @@ without it every utility class is lost and the layout breaks), and the **Materia
 `fonts.googleapis.com` + the font file from `fonts.gstatic.com` — offline, icons show as their ligature words).
 Google therefore still sees every page load. The printed price menu / App Guide window loads its own Jost + Cormorant
 fonts from Google and is unchanged by this release.
+
+---
+
+## Plus Jakarta Sans (check-in workbench only)
+
+A **second** self-hosted family, used *only* by the front-desk check-in workbench and its pop-ups
+(`.muse-modal-typography` in `css/styles.css`). The rest of the app stays Barlow. @font-face blocks live in
+`css/fonts.css` after Barlow's; the licence ships as `fonts/OFL-PlusJakartaSans.txt`.
+
+**Variable font — one file per subset.** Plus Jakarta Sans is a variable font: Google serves the **same** woff2 for
+every weight in a subset (identical bytes for 400…800), so each subset is a single `@font-face` with a `font-weight: 400 800`
+range, not one file per weight. Three files total (latin, latin-ext, vietnamese). The service worker precaches latin +
+vietnamese; latin-ext is served cache-first on first use (`sw.js`).
+
+- CSS: `https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap`
+- Fetched with the same **iPad Safari user agent** (unhinted files); date 2026-12-16, gstatic path **v12**. Each file was checked
+  (`wOF2` header, declared length = file size, `fvar` table present → really variable, Plus Jakarta Sans copyright) before
+  being copied here. `test/fonts.test.js` re-runs those checks.
+- To refresh: same rule as Barlow above — new filename, never overwrite; update `css/fonts.css`, the `sw.js` PRECACHE list,
+  `pjsFile()` in `test/fonts.test.js`, and the rows below.
+
+| File | Bytes | SHA-256 | Source |
+|---|---|---|---|
+| `plusjakartasans-latin.woff2` | 27272 | `cd8db90cd950e26bc8761f65d323588bd5cd112d326d6d322bc7c8ea86771215` | https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko20yygg_vb.woff2 |
+| `plusjakartasans-latin-ext.woff2` | 21688 | `0303e02b53b0298fb26a0193941a2e8754f0f9a9fce50d90b178d8da3424873f` | https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko40yygg_vbd-E.woff2 |
+| `plusjakartasans-vietnamese.woff2` | 8292 | `5c913fc1b1f86f4b475e5df45a796aa480d1f7f0891ed6f1a5991d6d1be887c3` | https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko50yygg_vbd-E.woff2 |

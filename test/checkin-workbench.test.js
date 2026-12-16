@@ -3,7 +3,20 @@
 // Run: node --test-force-exit --test test/checkin-workbench.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel } from '../js/app/features/checkin-workbench.js';
+import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride } from '../js/app/features/checkin-workbench.js';
+
+// ── checkinWbUrlOverride: ?checkinwb=1|0 → opt this browser in/out of the workbench (device-local) ──
+test('checkinWbUrlOverride reads ?checkinwb=1 / =0 and ignores everything else', () => {
+  assert.equal(checkinWbUrlOverride('?checkinwb=1'), '1');
+  assert.equal(checkinWbUrlOverride('?checkinwb=0'), '0');
+  assert.equal(checkinWbUrlOverride('?foo=bar&checkinwb=1'), '1', 'works when not the first param');
+  assert.equal(checkinWbUrlOverride('?checkinwb=1&foo=bar'), '1', 'works when not the last param');
+  assert.equal(checkinWbUrlOverride('?checkinwb=2'), null, 'only 0 or 1 count');
+  assert.equal(checkinWbUrlOverride('?checkinwbx=1'), null, 'must be the exact key, not a prefix');
+  assert.equal(checkinWbUrlOverride('?xcheckinwb=1'), null, 'must be the exact key, not a suffix');
+  assert.equal(checkinWbUrlOverride(''), null, 'no query string');
+  assert.equal(checkinWbUrlOverride(undefined), null, 'undefined is safe');
+});
 
 // deterministic deps
 const mkDeps = (over = {}) => {
