@@ -10,6 +10,7 @@ import { newEntryId, money, byName, showToast, escHtml, escAttrJs } from '../uti
 import { getTechTurns, nextUpTechId, isAlwaysBonusService, getDedicatedBonusServices } from './turns.js';
 import { stationDefs, stationCategories, finalizeCheckinEntries, nextGroupColor } from './queue.js';
 import { isPaidStatus } from './status.js';
+import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { filterCustomers, customerNote, preferredTechIdFor, persistCustomerNote } from './square-customers.js';
 import { waiverActive } from '../waiver-util.js';
 import { checkinCounterCells, stationZones, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome } from './checkin-workbench.js';
@@ -188,17 +189,21 @@ function renderNotes() {
     <div class="cwb-nlbl">Customer note · <span>${escHtml(nm)}</span></div>
     <textarea class="cwb-narea" placeholder="Allergies, preferences…" oninput="cwbSetField(${g.id},'custNote',this.value)">${escHtml(g.custNote || '')}</textarea>
     <div class="cwb-nlbl">Last 3 visits · <span>${escHtml(nm)}</span></div>
-    <div class="cwb-hist">${_visitHistory(g.phone)}</div>
+    <div class="cwb-hist">${_visitHistory(g.phone, g.first)}</div>
     <div class="cwb-nlbl">Note for this visit · <span>${escHtml(nm)}</span></div>
     <textarea class="cwb-narea" placeholder="e.g. design on ring fingers…" oninput="cwbSetField(${g.id},'visitNote',this.value)">${escHtml(g.visitNote || '')}</textarea>`;
 }
-function _visitHistory(phone) {
-  const d = (phone || '').replace(/\D/g, '');
-  if (d.length < 10) return 'No phone yet';
-  const key = d.slice(-10);
-  const recs = (getState().records || []).filter(r => (r.phone || '').replace(/\D/g, '').slice(-10) === key);
-  if (!recs.length) return 'No visits on record yet';
-  return `${recs.length} previous visit${recs.length === 1 ? '' : 's'} on record`;
+// Real last-3 visit lines (date · services · tech · amount + note), reusing the same lastVisitsCompact
+// helper the old modal + A&P box use — parity, not a count placeholder.
+function _visitHistory(phone, name) {
+  if (!(phone || '').replace(/\D/g, '') && !(name || '').trim()) return '<div class="cwb-hist-empty">Add a phone number to see visit history</div>';
+  const visits = lastVisitsCompact(buildCombinedRecords(), phone, name, 3, sid => svcById(sid)?.label, tid => staffById(tid)?.name);
+  if (!visits.length) return '<div class="cwb-hist-empty">No visits on record yet</div>';
+  return visits.map(v => {
+    const d = new Date(v.dateMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const amt = (v.isRefund ? '-$' : '$') + Math.abs(v.amount).toFixed(0);
+    return `<div class="cwb-hist-row"><div class="cwb-hist-line"><span class="cwb-hist-d">${d}</span> · ${escHtml(v.services)}${v.tech ? ' · ' + escHtml(v.tech) : ''} · <b>${amt}</b>${v.isRefund ? ' · refund' : ''}</div>${v.note ? `<div class="cwb-hist-note">“${escHtml(v.note)}”</div>` : ''}</div>`;
+  }).join('');
 }
 
 // ── state mutations (inline handlers) ─────────────────────────────────────────────
@@ -227,8 +232,9 @@ export function cwbSetField(id, k, v) {
 export function cwbAcSearch(id, field, val) {
   const key = field === 'phone' ? 'ph' : 'fn';
   const drop = $(`cwb-ac-${key}-${id}`);
-  const other = $(`cwb-ac-${field === 'phone' ? 'fn' : 'ph'}-${id}`);
-  if (other) { other.innerHTML = ''; other.classList.add('hidden'); }
+  // Close EVERY other dropdown (not just the sibling) so only one is ever open — _acResults is a single
+  // shared buffer, so a dropdown left open on another guest could otherwise pick against the wrong data.
+  document.querySelectorAll('#cwb-guestlist .cwb-ac').forEach(d => { if (d !== drop) { d.innerHTML = ''; d.classList.add('hidden'); } });
   if (!drop) return;
   const results = filterCustomers(val || '', field === 'phone' ? 'phone' : 'first');
   _acResults = results;
@@ -262,7 +268,16 @@ export function cwbRmSvc(i) { _active().svcs.splice(i, 1); state.selecting = nul
 export function cwbAddPref(id) { const g = state.guests.find(x => x.id === id); if (!g.pref.length) g.pref = ['']; if (g.pref.length < 2) g.pref.push(''); renderGuests(); }
 export function cwbSetPref(id, i, v) { const g = state.guests.find(x => x.id === id); if (!g.pref.length) g.pref = ['']; g.pref[i] = v; g.prefTouched = true; }
 export function cwbAddGuest() { const id = state.guests.length + 1; state.guests.push(_blankGuest(id, state.guests[0].phone)); state.active = id; renderAll(); }
-export function cwbRmGuest(id) { state.guests = state.guests.filter(g => g.id !== id); state.guests.forEach((g, i) => g.id = i + 1); if (state.active > state.guests.length) state.active = state.guests.length; if (state.active < 1) state.active = 1; renderAll(); }
+export function cwbRmGuest(id) {
+  // Track the active guest by object identity across the id reindex — removing a guest BEFORE the active
+  // one shifts later ids down, so a plain clamp would silently move "Active" to the wrong card.
+  const activeGuest = state.guests.find(g => g.id === state.active);
+  state.guests = state.guests.filter(g => g.id !== id);
+  state.guests.forEach((g, i) => g.id = i + 1);
+  state.active = (activeGuest && state.guests.includes(activeGuest)) ? activeGuest.id : Math.min(state.active, state.guests.length) || 1;
+  state.selecting = null;
+  renderAll();
+}
 
 export function cwbStartSelect(i) { state.selecting = i; renderAll(); showToast('Pick a technician in the left column'); }
 export function cwbCancelSelect() { state.selecting = null; renderAll(); }
@@ -324,11 +339,14 @@ function _wbInput() {
     })),
   };
 }
+// Do NOT close here: finalizeCheckinEntries runs async guards (duplicate / appointment) whose "Cancel"
+// is meant to leave the builder open so staff can fix and retry. The shared success paths close the
+// workbench (afterManualFinalize / same-device kiosk send → window.cwbClose), so a cancelled guard
+// keeps the typed party intact.
 export function cwbSubmit() {
   const err = workbenchValidate(_wbInput());
   if (err) { showToast(err); return; }
   const entries = workbenchStateToEntries(_wbInput(), { newEntryId, now: Date.now(), groupColor: nextGroupColor() });
-  cwbClose();
   finalizeCheckinEntries(entries);
 }
 // Deliberate escape hatch (shown only when the party would otherwise go to the kiosk): check in now and
@@ -337,6 +355,5 @@ export function cwbSubmitSkip() {
   const err = workbenchValidate(_wbInput());
   if (err) { showToast(err); return; }
   const entries = workbenchStateToEntries(_wbInput(), { newEntryId, now: Date.now(), groupColor: nextGroupColor() });
-  cwbClose();
   finalizeCheckinEntries(entries, { skipWaiver: true });
 }

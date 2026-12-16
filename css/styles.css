@@ -1715,7 +1715,7 @@
 .cwb-selbanner button { margin-left:auto; font:inherit; font-size:12px; font-weight:700; border:0; background:rgba(255,255,255,.2); color:#fff; padding:3px 9px; border-radius:7px; cursor:pointer; }
 .cwb-tech { display:flex; align-items:center; gap:9px; padding:9px; border-radius:14px; background:var(--glass-card-bg); border:1px solid var(--glass-card-border); margin-bottom:8px; cursor:default; }
 .cwb-techcol.select .cwb-tech { cursor:pointer; border-color:var(--brand-tint-border); }
-.cwb-techcol.select .cwb-tech:hover { background:#fff; box-shadow:0 0 0 2px var(--primary); }
+.cwb-techcol.select .cwb-tech:hover { background:var(--glass-modal-bg); box-shadow:0 0 0 2px var(--primary); }
 .cwb-av { width:34px; height:34px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:13px; flex-shrink:0; color:#fff; }
 .cwb-meta { min-width:0; flex:1; }
 .cwb-nm { font-size:14px; font-weight:600; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -1753,7 +1753,9 @@
 .cwb-grm { margin-left:auto; width:26px; height:26px; border-radius:7px; border:0; background:transparent; color:var(--on-surface-variant); cursor:pointer; font-size:17px; display:grid; place-items:center; }
 .cwb-grm:hover { background:rgba(176,32,32,.1); color:var(--error); }
 .cwb-gbody { padding:4px 12px 12px; }
-.cwb-gbody.collapsed { opacity:.55; }
+/* inactive guest body is non-interactive (tap the header to activate) — prevents editing a non-active
+   guest's fields and opening an autocomplete that would resolve against the shared result buffer. */
+.cwb-gbody.collapsed { opacity:.55; pointer-events:none; }
 .cwb-fields { display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:8px; margin:6px 0 4px; }
 .cwb-fld { position:relative; }
 .cwb-fld label { display:block; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--outline); margin-bottom:4px; }
@@ -1778,10 +1780,10 @@
 .cwb-snm { flex:1; min-width:0; font-size:14px; font-weight:600; line-height:1.3; }
 .cwb-sp-right { display:flex; align-items:center; gap:6px; }
 .cwb-sprice { flex:none; width:84px; height:34px; font-size:13px; font-weight:700; color:var(--primary); background:var(--glass-tray-bg); border:0; border-radius:9px; cursor:pointer; display:grid; place-items:center; font-variant-numeric:tabular-nums; }
-.cwb-bub { display:inline-flex; align-items:center; justify-content:center; gap:5px; flex:none; width:92px; height:34px; font:inherit; font-size:12.5px; font-weight:600; white-space:nowrap; padding:0 8px; border-radius:9px; border:1px solid var(--glass-card-border); background:#fff; color:var(--on-surface-variant); cursor:pointer; overflow:hidden; }
+.cwb-bub { display:inline-flex; align-items:center; justify-content:center; gap:5px; flex:none; width:92px; height:34px; font:inherit; font-size:12.5px; font-weight:600; white-space:nowrap; padding:0 8px; border-radius:9px; border:1px solid var(--glass-card-border); background:var(--glass-modal-bg); color:var(--on-surface-variant); cursor:pointer; overflow:hidden; }
 .cwb-bub .cwb-blab { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cwb-bub .msym { font-size:15px; flex:none; }
-.cwb-bub:hover { background:#fff; border-color:var(--brand-tint-border); }
+.cwb-bub:hover { background:var(--glass-modal-bg); border-color:var(--brand-tint-border); }
 .cwb-bub.set { background:var(--turn-service-bg,#d1fae5); border-color:var(--turn-service-border,rgba(5,150,105,.44)); color:var(--turn-service-text,#064e3b); }
 .cwb-bub.station.set { background:var(--brand-tint); border-color:var(--brand-tint-border); color:var(--primary); }
 .cwb-srm { width:24px; height:24px; border-radius:7px; border:0; background:transparent; color:var(--on-surface-variant); cursor:pointer; font-size:16px; display:grid; place-items:center; flex:none; }
@@ -1800,7 +1802,13 @@
 .cwb-nlbl { font-size:11px; font-weight:700; color:var(--outline); margin:12px 0 5px; }
 .cwb-nlbl span { color:var(--on-surface-variant); }
 .cwb-narea { width:100%; font:inherit; font-size:13.5px; line-height:1.55; padding:10px; border-radius:10px; border:1px solid var(--input-border); background:var(--input-bg); color:var(--on-surface); resize:none; min-height:64px; }
-.cwb-hist { font-size:12.5px; color:var(--on-surface-variant); background:var(--glass-tray-bg); border-radius:10px; padding:10px; min-height:46px; display:grid; place-items:center; text-align:center; }
+.cwb-hist { font-size:12.5px; color:var(--on-surface-variant); background:var(--glass-tray-bg); border-radius:10px; padding:4px 10px; min-height:46px; }
+.cwb-hist-empty { display:grid; place-items:center; min-height:40px; text-align:center; font-style:italic; padding:6px; }
+.cwb-hist-row { padding:5px 0; border-bottom:1px solid var(--divider); }
+.cwb-hist-row:last-child { border-bottom:0; }
+.cwb-hist-line { font-size:12px; color:var(--on-surface); line-height:1.32; }
+.cwb-hist-line .cwb-hist-d { color:var(--on-surface-variant); }
+.cwb-hist-note { font-size:11px; font-style:italic; color:var(--on-surface-variant); line-height:1.3; margin-top:1px; }
 
 /* footer */
 .cwb-foot { display:flex; align-items:center; gap:14px; padding:13px 22px; border-top:1px solid var(--divider); flex-shrink:0; }
@@ -1809,7 +1817,7 @@
 .cwb-est b { color:var(--primary); }
 .cwb-foot-actions { margin-left:auto; display:flex; gap:10px; }
 .cwb-fbtn { font:inherit; font-size:14px; font-weight:600; min-width:150px; padding:13px 20px; border-radius:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; }
-.cwb-fbtn.sec { border:1px solid var(--glass-card-border); background:#fff; color:var(--on-surface); }
+.cwb-fbtn.sec { border:1px solid var(--glass-card-border); background:var(--glass-modal-bg); color:var(--on-surface); }
 .cwb-fbtn.sec:hover { background:var(--surface-container-low); }
 .cwb-fbtn.pri { border:0; background:var(--primary); color:#fff; font-weight:700; }
 .cwb-fbtn.pri:hover { background:var(--primary-dim); }
@@ -1860,6 +1868,18 @@
 .cwb-np-lbl { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--outline); text-align:center; margin-bottom:6px; }
 .cwb-np-disp { font-size:26px; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; background:var(--glass-tray-bg); border-radius:11px; padding:10px; margin-bottom:12px; min-height:50px; }
 .cwb-np-keys { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-.cwb-np-keys button { font:inherit; font-size:19px; font-weight:600; padding:14px 0; border-radius:11px; border:1px solid var(--glass-card-border); background:#fff; color:var(--on-surface); cursor:pointer; }
+.cwb-np-keys button { font:inherit; font-size:19px; font-weight:600; padding:14px 0; border-radius:11px; border:1px solid var(--glass-card-border); background:var(--glass-card-bg); color:var(--on-surface); cursor:pointer; }
 .cwb-np-keys button:hover { background:var(--brand-tint); }
 .cwb-np-wide { grid-column:span 3; background:var(--primary) !important; color:#fff !important; border-color:var(--primary) !important; font-weight:700; }
+
+/* Two-class .hidden guards — these elements default to display:flex and are toggled by Tailwind's
+   single-class .hidden; the Tailwind Play CDN injects its sheet at runtime, so .hidden only ties .cwb-*
+   on specificity and cascade order would otherwise decide. Mirrors .sync-banner.hidden / .hdr-badge.hidden. */
+.cwb-phonenote.hidden, .cwb-bypass-ban.hidden, .cwb-fbtn.hidden { display:none; }
+
+/* Narrow-width guard (desktop-first; full iPad tuning is the real-device ship gate). Keep the Guests
+   data-entry column usable and let the column strip scroll horizontally rather than collapse to zero. */
+@media (max-width:1180px) {
+  .cwb-card { max-width:98vw; }
+  .cwb-cols { grid-template-columns:184px 210px minmax(248px,1fr) 212px; overflow-x:auto; }
+}

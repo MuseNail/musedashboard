@@ -1108,6 +1108,7 @@ function afterManualFinalize(entries) {
   window.floorSeatPending?.(entries);   // auto-seat at the tapped floor chair, if any (before close) — Wave 2 #3
   renderQueue(); updateStats(); window.renderTurns?.();
   closeManualAdd();
+  window.cwbClose?.();   // close the workbench front-end too (no-op if the old modal was used)
   showToast(`${entries.map(e => e.name).join(' & ')} added to queue`);
 }
 
@@ -1121,7 +1122,7 @@ function sendManualToKiosk(entries, kioskId, byUser) {
   entries.forEach((e, i) => { e.id = handoffEntryId(nonce, i); });   // deterministic → a re-Confirm/replay collapses onto the same rows
   const h = buildHandoff(entries, kioskId, byUser, DEVICE_ID, nonce, Date.now());
   dispatch('config.set', { key: 'kiosk_handoff', value: h });
-  if (kioskId === DEVICE_ID) { closeManualAdd(); return; }   // single device: the kiosk ack opens here via onStateChange; no waiting scrim
+  if (kioskId === DEVICE_ID) { closeManualAdd(); window.cwbClose?.(); return; }   // single device: the kiosk ack opens here via onStateChange; no waiting scrim
   _deskWaiting = { nonce, entries };
   showManualWaitingView(h);
   clearTimeout(_deskWaitTimer);
