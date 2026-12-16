@@ -861,7 +861,16 @@ export function toggleManualSameContact(idx) {
   updateManualGuestBox(idx);   // same-contact changes which fields feed this guest's box
 }
 
+// Fallback flag for the new 4-column check-in workbench (v6.45). Default OFF → the existing modal.
+// Synced config key `checkin_workbench` flips all devices; the device-local `muse_checkin_wb` lets a
+// single iPad opt in for the real-device pass without touching synced config. Instant rollback = flip
+// the flag, no version-trio redeploy.
+function _checkinWorkbenchOn() {
+  try { return getState().config?.checkin_workbench === true || localStorage.getItem('muse_checkin_wb') === '1'; }
+  catch { return false; }
+}
 export function showManualAdd() {
+  if (_checkinWorkbenchOn() && window.checkinWorkbenchOpen) { window.checkinWorkbenchOpen(); return; }
   window.floorClearPendingSeat?.();   // any builder open retires a stale floor-plan chair target (Wave 2 #3)
   manualGuestCount = 0;
   document.getElementById('manual-guests-container').innerHTML = '';
@@ -957,17 +966,25 @@ function collectManualEntries() {
   return newEntries;
 }
 
+// Shared finalize for an already-built party of entries. Both the old DOM collector (submitManualAdd)
+// and the new check-in workbench build entries their own way, then hand off here for the SAME routing:
+// the appointment guard (desk-only — offer to check in FROM today's appointment) then the duplicate
+// guard, then routeManualCheckin (which itself sends to the kiosk or straight to the queue per waiver
+// config). One path so the two front-ends can never drift.
+export function finalizeCheckinEntries(entries, { skipApptGuard } = {}) {
+  if (!entries || !entries.length) return;
+  const proceed = () => checkDuplicatesThenRoute(entries, () => routeManualCheckin(entries));
+  if (skipApptGuard !== true && window.checkinApptGuard?.(entries.map(e => ({ name: e.name, phone: e.phone })), proceed)) return;
+  proceed();
+}
+// The party color for the next multi-guest group (rotates through GROUP_COLORS). Exported so the
+// workbench's pure state→entries conversion can be handed the same color source the collector uses.
+export function nextGroupColor() { return GROUP_COLORS[groupColorIndex++ % GROUP_COLORS.length]; }
 export function submitManualAdd(skipApptGuard) {
   flushAllManualCustNotes(manualGuestCount);   // persist any customer-note edit still inside the debounce window
   const entries = collectManualEntries();
   if (!entries) return;
-  // proceed = duplicate guard → routing. Wrapping the SAME callback passed to the appointment guard
-  // (which calls it directly on "Check In Separately") ensures that path is guarded too.
-  const proceed = () => checkDuplicatesThenRoute(entries, () => routeManualCheckin(entries));
-  // Appointment guard runs at the DESK (staff decision), never on the kiosk — offer to check in
-  // FROM today's appointment; only a clean party continues.
-  if (skipApptGuard !== true && window.checkinApptGuard?.(entries.map(e => ({ name: e.name, phone: e.phone })), proceed)) return;
-  proceed();
+  finalizeCheckinEntries(entries, { skipApptGuard });
 }
 // Deliberate escape hatch: skip the waiver for THIS check-in (records a bypassed waiver).
 export function submitManualAddSkip() {

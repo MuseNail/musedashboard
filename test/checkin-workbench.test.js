@@ -3,7 +3,7 @@
 // Run: node --test-force-exit --test test/checkin-workbench.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries } from '../js/app/features/checkin-workbench.js';
+import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones } from '../js/app/features/checkin-workbench.js';
 
 // deterministic deps
 const mkDeps = (over = {}) => {
@@ -100,4 +100,50 @@ test('party of 2 → group fields stamped (primary labelled)', () => {
 test('solo guest → no group fields', () => {
   const [e] = workbenchStateToEntries({ guests: [{ first: 'Solo', phone: '5559998888', services: [] }] }, mkDeps());
   assert.ok(!('groupId' in e));
+});
+
+// ── checkinCounterCells: the horizontal 3-cell row turns · bonus · wax ──
+test('checkinCounterCells: turns=total, bonus=bonus, wax=dedicated[waxId]', () => {
+  const cells = checkinCounterCells({ total: 6, bonus: 2, dedicated: { waxSvc: 1, other: 1 } }, 'waxSvc');
+  assert.deepEqual(cells, [
+    { key: 'turns', n: 6 },
+    { key: 'bonus', n: 2 },
+    { key: 'wax', n: 1 },
+  ]);
+});
+test('checkinCounterCells: no wax service configured → wax cell 0 (slot kept)', () => {
+  const cells = checkinCounterCells({ total: 4, bonus: 0, dedicated: {} }, null);
+  assert.deepEqual(cells.map(c => c.n), [4, 0, 0]);
+  assert.equal(cells[2].key, 'wax');
+});
+test('checkinCounterCells: empty/undefined turns → all zero, three cells', () => {
+  const cells = checkinCounterCells(undefined, 'waxSvc');
+  assert.deepEqual(cells.map(c => c.n), [0, 0, 0]);
+});
+
+// ── stationZones: group by category, capacity-aware tile state ──
+const CATS = [{ id: 'P', label: 'Pedicure', maxTechs: 3 }, { id: 'M', label: 'Manicure', maxTechs: 1 }];
+test('stationZones: one zone per category, in category order, tiles in station order', () => {
+  const st = [{ id: 'P1', type: 'P' }, { id: 'M1', type: 'M' }, { id: 'P2', type: 'P' }];
+  const zones = stationZones(st, CATS, {});
+  assert.deepEqual(zones.map(z => z.type), ['P', 'M']);
+  assert.deepEqual(zones[0].tiles.map(t => t.id), ['P1', 'P2']);
+  assert.equal(zones[0].label, 'Pedicure');
+});
+test('stationZones: capacity-aware — open/partial/full from occupancy vs maxTechs', () => {
+  const st = [{ id: 'P1', type: 'P' }, { id: 'P2', type: 'P' }, { id: 'M1', type: 'M' }, { id: 'M2', type: 'M' }];
+  const zones = stationZones(st, CATS, { P1: 1, P2: 3, M1: 1 });
+  const p = zones[0].tiles, m = zones[1].tiles;
+  // pedi max 3: P1 1/3 = partial (still selectable), P2 3/3 = full
+  assert.equal(p[0].count, 1); assert.equal(p[0].max, 3); assert.equal(p[0].full, false); assert.equal(p[0].partial, true);
+  assert.equal(p[1].full, true); assert.equal(p[1].partial, false);
+  // mani max 1: M1 1/1 = full, M2 0 = open
+  assert.equal(m[0].full, true);
+  assert.equal(m[1].count, 0); assert.equal(m[1].full, false); assert.equal(m[1].partial, false);
+});
+test('stationZones: label falls back to id; unknown category max defaults to 1', () => {
+  const zones = stationZones([{ id: 'W', type: 'WAX', label: 'Wax Room' }], CATS, { W: 1 });
+  assert.equal(zones[0].type, 'WAX');
+  assert.equal(zones[0].tiles[0].label, 'Wax Room');
+  assert.equal(zones[0].tiles[0].full, true); // 1 >= default max 1
 });

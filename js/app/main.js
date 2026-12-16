@@ -51,10 +51,11 @@ import * as support from './features/support.js';
 import * as bubblePrefs from './features/bubble-prefs.js';
 import * as notifications from './features/notifications.js';
 import * as rebook from './features/rebook.js';
+import * as checkinWb from './features/checkin-workbench-ui.js';   // v6.45 4-column check-in workbench (flag-gated)
 import { syncBannerModel, syncBannerIcon, syncPillModel, makeSyncPillPainter } from './features/sync-banner.js';
 
 // Expose every module's exports for inline onclick= handlers + cross-module glue.
-[utils, auth, photos, catalog, sqCust, sqCat, sqPos, staff, checkin, statusMod, queue, turns, reports, giftcards, settings, calendar, floorplan, theme, servicetime, chat, apptReminders, recovery, audit, cashdrawer, sms, timeclock, fdSchedule, helcim, quicksale, search, boSync, guide, receipt, diagnostics, waiver, pricemenuEditor, support, bubblePrefs, notifications, rebook]
+[utils, auth, photos, catalog, sqCust, sqCat, sqPos, staff, checkin, statusMod, queue, turns, reports, giftcards, settings, calendar, floorplan, theme, servicetime, chat, apptReminders, recovery, audit, cashdrawer, sms, timeclock, fdSchedule, helcim, quicksale, search, boSync, guide, receipt, diagnostics, waiver, pricemenuEditor, support, bubblePrefs, notifications, rebook, checkinWb]
   .forEach(ns => Object.assign(window, ns));
 window.dispatch     = sync.dispatch;
 window.calEventsFor = calendar.getCalEvents;

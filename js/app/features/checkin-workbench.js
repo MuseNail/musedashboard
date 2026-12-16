@@ -23,6 +23,41 @@ export function buildCheckinAssignments(selectedServiceIds, picks, nowBase) {
   return out;
 }
 
+// The technicians column's horizontal 3-cell turn tracker: turns · bonus · wax, same slots for EVERY
+// tech so rows align (a tech who does no wax still shows the wax slot, at 0, dimmed by the renderer).
+// Pure reshape of getTechTurns(techId) → cells; waxServiceId is the live dedicated-bonus service used as
+// the 3rd counter (null when none is configured → wax cell stays 0). turns = total (half folded in).
+export function checkinCounterCells(turns, waxServiceId) {
+  const t = turns || {};
+  const ded = t.dedicated || {};
+  return [
+    { key: 'turns', n: t.total || 0 },
+    { key: 'bonus', n: t.bonus || 0 },
+    { key: 'wax', n: waxServiceId ? (ded[waxServiceId] || 0) : 0 },
+  ];
+}
+
+// Station floor-picker grouping: one zone per station category (in `categories` order), each tile marked
+// capacity-aware. `occupancy` maps stationId → in-use count (live non-paid assignments + seats already
+// picked by other rows in this workbench). full = count >= the category's maxTechs (pedicure holds 3, so
+// 1/3 is `partial` and still selectable — soft override, matching today's "(occupied)" label). The
+// pedicure left/right-wing split and the Dry/Waiting placeholder are pure presentation done in the render;
+// this stays a simple, testable grouping.
+export function stationZones(stations, categories, occupancy) {
+  const maxFor = {}, labelFor = {};
+  (categories || []).forEach(c => { maxFor[c.id] = Math.max(1, parseInt(c.maxTechs, 10) || 1); labelFor[c.id] = c.label || c.id; });
+  const occ = occupancy || {};
+  const order = [];
+  const byType = new Map();
+  (stations || []).forEach(s => {
+    if (!byType.has(s.type)) { byType.set(s.type, []); order.push(s.type); }
+    const max = maxFor[s.type] || 1;
+    const count = occ[s.id] || 0;
+    byType.get(s.type).push({ id: s.id, label: s.label || s.id, type: s.type, count, max, full: count >= max, partial: count > 0 && count < max });
+  });
+  return order.map(type => ({ type, label: labelFor[type] || type, tiles: byType.get(type) }));
+}
+
 // Validation parity with the old collectManualEntries: a party needs at least one guest, and every
 // guest needs a first name. Returns a toast-ready error string, or null when the party is OK.
 export function workbenchValidate(state) {

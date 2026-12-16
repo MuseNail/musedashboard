@@ -1,0 +1,246 @@
+// ── Check-In Workbench — UI layer (v6.45, behind the `checkin_workbench` fallback flag) ─────────────
+// The 4-column front-desk workbench (Technicians · Services · Guests · Notes & history) + the station
+// floor-picker, display-only price details, and phone numpad pop-ups. Renders into the static shell in
+// index.html (#cwb-*). Holds an explicit in-memory party-state object and converts it to queue entries
+// via the pure core (checkin-workbench.js) — no DOM scraping. Inline on* handlers are the cwb* exports
+// (window-glued in main.js). The live #manual-modal is untouched; showManualAdd delegates here only
+// when the flag is on. Kept separate from the pure core so that core stays DOM-free + unit-testable.
+import { getState } from '../store.js';
+import { newEntryId, money, byName, showToast, escHtml, escAttrJs } from '../utils.js';
+import { getTechTurns, nextUpTechId, isAlwaysBonusService, getDedicatedBonusServices } from './turns.js';
+import { stationDefs, stationCategories, finalizeCheckinEntries, nextGroupColor } from './queue.js';
+import { isPaidStatus } from './status.js';
+import { checkinCounterCells, stationZones, workbenchValidate, workbenchStateToEntries } from './checkin-workbench.js';
+
+const cfg = () => getState().config || {};
+const svcById = id => (cfg().services || []).find(s => s.id === id);
+const activeStaff = () => (cfg().staff || []).filter(s => !(cfg().inactive_staff || []).includes(s.id));
+const staffById = id => (cfg().staff || []).find(s => s.id === id);
+const qState = () => getState().queue || [];
+const $ = id => document.getElementById(id);
+
+const _AV = ['#7c5cbf', '#1a7aa8', '#2a7a4f', '#b0612a', '#8f1a5c', '#1a5252', '#7a4f1a'];
+function _avColor(t) { let h = 0; for (const ch of String((t && (t.id || t.name)) || '')) h = (h * 31 + ch.charCodeAt(0)) % 9973; return _AV[h % _AV.length]; }
+// The dedicated bonus service that drives the 3rd ("wax") counter cell. Data-driven: the first live
+// always-bonus service whose abbr/label reads as wax; null when none is configured (cell shows 0).
+function _waxServiceId() { const m = getDedicatedBonusServices().find(d => /wax/i.test(d.abbr || '') || /wax/i.test(d.label || '')); return m ? m.id : null; }
+// Base price → label, null-guarded (this salon is heavily tech-priced, so baseCost is often null).
+function _priceLabel(s) { return (s && s.baseCost != null && s.baseCost !== '') ? money(s.baseCost) : '—'; }
+// Checked-in techs (same pool as the A&P/old-collector picker): active staff on today's turns order.
+function _checkedInTechs() { const order = cfg().turns_order || []; return activeStaff().filter(s => order.includes(s.id)).sort(byName); }
+
+// In-memory party state. Guests keep a numeric id (1..N). pref holds up to 2 tech IDs.
+let state = null;
+function _blankGuest(id, phone) { return { id, first: '', last: '', phone: phone || '', pref: [''], prefTouched: false, custNote: '', visitNote: '', svcs: [] }; }
+function _active() { return state.guests.find(g => g.id === state.active); }
+
+export function checkinWorkbenchOpen() {
+  window.floorClearPendingSeat?.();   // retire any stale floor-plan chair target, like showManualAdd
+  state = { guests: [_blankGuest(1, '')], active: 1, selecting: null, stationFor: null, isAppointment: false };
+  const m = $('cwb-modal'); if (!m) { showToast('Check-in workbench unavailable'); return; }
+  m.classList.remove('hidden'); m.style.display = 'flex';
+  renderAll();
+}
+export function cwbClose() { const m = $('cwb-modal'); if (m) { m.classList.add('hidden'); m.style.display = ''; } state = null; }
+
+// ── render ──────────────────────────────────────────────────────────────────────
+function renderAll() { if (!state) return; renderHead(); renderTechs(); renderSvcs($('cwb-svcsearch')?.value || ''); renderGuests(); renderNotes(); }
+
+function renderHead() {
+  const n = state.guests.length;
+  const sub = $('cwb-sub'); if (sub) sub.textContent = n > 1 ? `· Party of ${n}` : '· Single guest';
+  $('cwb-appt')?.classList.toggle('on', state.isAppointment);
+}
+
+function renderTechs() {
+  const sel = state.selecting != null;
+  $('cwb-techcol')?.classList.toggle('select', sel);
+  if (sel) { const g = _active(); const s = g && g.svcs[state.selecting]; const sv = s && svcById(s.sid); const el = $('cwb-selfor'); if (el) el.textContent = sv ? (sv.abbr || sv.label) : '—'; }
+  const nextId = nextUpTechId();
+  const waxId = _waxServiceId();
+  const techs = _checkedInTechs();
+  let h = '';
+  if (!techs.length) h = `<div class="cwb-empty">No techs checked in.<br>Add from the Turns board.</div>`;
+  techs.forEach(t => {
+    const cells = checkinCounterCells(getTechTurns(t.id), waxId);
+    const isNext = t.id === nextId;
+    const tr = cells.map((c, i) => `<div class="cwb-tcell cwb-tc-${c.key}${c.n ? '' : ' z'}">${c.n}${['t', 'b', 'w'][i]}</div>`).join('');
+    h += `<div class="cwb-tech" ${sel ? `onclick="cwbAssignTech('${escAttrJs(t.id)}')"` : ''}>
+      <div class="cwb-av" style="background:${_avColor(t)}">${escHtml((t.name || '?').charAt(0).toUpperCase())}</div>
+      <div class="cwb-meta"><div class="cwb-nm">${escHtml(t.name || '')}</div><div class="cwb-st${isNext ? ' next' : ''}">${isNext ? '↑ Next' : 'Ready'}</div></div>
+      <div class="cwb-ttrack">${tr}</div></div>`;
+  });
+  const list = $('cwb-techlist'); if (list) list.innerHTML = h;
+}
+
+function renderSvcs(f) {
+  f = (f || '').toLowerCase().trim();
+  const g = _active();
+  const has = id => g.svcs.some(s => s.sid === id);
+  let h = '';
+  (cfg().services || []).forEach(s => {
+    const hay = ((s.label || '') + ' ' + (s.abbr || '')).toLowerCase();
+    if (f && !hay.includes(f)) return;
+    const bonus = isAlwaysBonusService(s.id);
+    h += `<div class="cwb-svc ${has(s.id) ? 'on' : ''}">
+      <button class="cwb-add" onclick="cwbToggleSvc('${escAttrJs(s.id)}')"><span class="msym">${has(s.id) ? 'check_circle' : 'add_circle'}</span><span class="cwb-svcnm">${escHtml(s.label || s.id)}</span>${bonus ? ' <span class="cwb-star">★</span>' : ''}</button>
+      <button class="cwb-price" onclick="cwbOpenPrice('${escAttrJs(s.id)}')">${_priceLabel(s)}</button></div>`;
+  });
+  if (!h) h = `<div class="cwb-empty">No matching services.</div>`;
+  const list = $('cwb-svclist'); if (list) list.innerHTML = h;
+}
+
+function renderGuests() {
+  const techName = id => staffById(id)?.name || '';
+  let h = '';
+  state.guests.forEach(g => {
+    const act = g.id === state.active;
+    let srows = '';
+    g.svcs.forEach((s, i) => {
+      const v = svcById(s.sid); if (!v) return;
+      const tn = s.tech ? techName(s.tech) : '';
+      srows += `<div class="cwb-srow">
+        <span class="cwb-snm">${escHtml(v.label || v.id)}${isAlwaysBonusService(v.id) ? ' <span class="cwb-star">★</span>' : ''}</span>
+        <div class="cwb-sp-right">
+          <button class="cwb-sprice" onclick="cwbOpenPrice('${escAttrJs(s.sid)}')">${_priceLabel(v)}</button>
+          <button class="cwb-bub ${tn ? 'set' : ''}" onclick="cwbStartSelect(${i})"><span class="msym">${tn ? 'person_check' : 'person_add'}</span><span class="cwb-blab">${tn ? escHtml(tn) : 'Tech'}</span></button>
+          <button class="cwb-bub station ${s.station ? 'set' : ''}" onclick="cwbOpenFloor(${i})"><span class="msym">chair</span><span class="cwb-blab">${s.station ? escHtml(s.station) : 'Station'}</span></button>
+          <button class="cwb-srm msym" onclick="cwbRmSvc(${i})" title="Remove service">close</button>
+        </div></div>`;
+    });
+    if (!g.svcs.length) srows = `<div class="cwb-nosvc">No services yet — tap one in the catalog.</div>`;
+    const prefs = g.pref && g.pref.length ? g.pref : [''];
+    const techOpts = pSel => _checkedInTechs().map(t => `<option value="${escAttrJs(t.id)}"${pSel === t.id ? ' selected' : ''}>${escHtml(t.name || '')}</option>`).join('');
+    const phoneClean = (g.phone || '').trim();
+    h += `<div class="cwb-gcard ${act ? 'active' : ''}">
+      <div class="cwb-ghead" onclick="cwbSetActive(${g.id})">
+        <span class="cwb-gbadge">GUEST ${g.id}</span>
+        <span class="cwb-gname">${escHtml(g.first || ('Guest ' + g.id))}</span>
+        ${act ? '<span class="cwb-gactive">Active</span>' : ''}
+        ${g.id !== 1 ? `<button class="cwb-grm msym" onclick="event.stopPropagation();cwbRmGuest(${g.id})" title="Remove guest">person_remove</button>` : ''}
+      </div>
+      <div class="cwb-gbody ${act ? '' : 'collapsed'}">
+        <div class="cwb-fields">
+          <div class="cwb-fld"><label>Phone</label><input value="${escAttrJs(g.phone)}" inputmode="tel" oninput="cwbSetField(${g.id},'phone',this.value)" onfocus="cwbOpenNumpad()" placeholder="(   )   -"></div>
+          <div class="cwb-fld"><label>First name</label><input value="${escAttrJs(g.first)}" placeholder="e.g. Maria" oninput="cwbSetField(${g.id},'first',this.value)"></div>
+          <div class="cwb-fld"><label>Last name</label><input value="${escAttrJs(g.last)}" placeholder="e.g. Lopez" oninput="cwbSetField(${g.id},'last',this.value)"></div>
+        </div>
+        ${phoneClean ? '' : '<div class="cwb-phonenote"><span class="msym">info</span>No phone — checked in, but not saved to the directory</div>'}
+        <div class="cwb-prefrow">
+          <span class="cwb-preflbl"><span class="msym">star</span>Preferred tech</span>
+          ${prefs.map((p, pi) => `<select class="cwb-prefsel" onchange="cwbSetPref(${g.id},${pi},this.value)"><option value="">— none —</option>${techOpts(p)}</select>`).join('')}
+          ${prefs.length < 2 ? `<button class="cwb-prefadd" onclick="cwbAddPref(${g.id})" title="Add a second preferred tech"><span class="msym">add</span></button>` : ''}
+        </div>
+        <div class="cwb-seclbl">Services (${g.svcs.length})</div>
+        ${srows}
+      </div></div>`;
+  });
+  h += `<button class="cwb-addperson" onclick="cwbAddGuest()"><span class="msym">group_add</span>Add another person to party</button>`;
+  const list = $('cwb-guestlist'); if (list) list.innerHTML = h;
+  // Est. from $NN (owner decision A — priced services only; "—" when none priced)
+  let total = 0, any = false;
+  state.guests.forEach(g => g.svcs.forEach(s => { const v = svcById(s.sid); if (v && v.baseCost != null && v.baseCost !== '') { total += Number(v.baseCost) || 0; any = true; } }));
+  const est = $('cwb-estval'); if (est) est.textContent = any ? ('from ' + money(total)) : '—';
+  const cc = $('cwb-count'); if (cc) cc.textContent = state.guests.length;
+}
+
+function renderNotes() {
+  const g = _active();
+  const nm = g.first || ('Guest ' + g.id);
+  const pills = state.guests.map(x => `<button class="cwb-pill ${x.id === state.active ? 'on' : ''}" onclick="cwbSetActive(${x.id})">${escHtml(x.first || ('Guest ' + x.id))}</button>`).join('');
+  const col = $('cwb-notescol'); if (!col) return;
+  col.innerHTML = `
+    <div class="cwb-ownerban"><div class="ob-g">GUEST ${g.id}</div><div class="ob-nm">${escHtml(nm)}</div><div class="ob-ph">${escHtml(g.phone || 'no phone yet')}</div><div class="cwb-pills">${pills}</div></div>
+    <div class="cwb-nlbl">Customer note · <span>${escHtml(nm)}</span></div>
+    <textarea class="cwb-narea" placeholder="Allergies, preferences…" oninput="cwbSetField(${g.id},'custNote',this.value)">${escHtml(g.custNote || '')}</textarea>
+    <div class="cwb-nlbl">Last 3 visits · <span>${escHtml(nm)}</span></div>
+    <div class="cwb-hist">${_visitHistory(g.phone)}</div>
+    <div class="cwb-nlbl">Note for this visit · <span>${escHtml(nm)}</span></div>
+    <textarea class="cwb-narea" placeholder="e.g. design on ring fingers…" oninput="cwbSetField(${g.id},'visitNote',this.value)">${escHtml(g.visitNote || '')}</textarea>`;
+}
+function _visitHistory(phone) {
+  const d = (phone || '').replace(/\D/g, '');
+  if (d.length < 10) return 'No phone yet';
+  const key = d.slice(-10);
+  const recs = (getState().records || []).filter(r => (r.phone || '').replace(/\D/g, '').slice(-10) === key);
+  if (!recs.length) return 'No visits on record yet';
+  return `${recs.length} previous visit${recs.length === 1 ? '' : 's'} on record`;
+}
+
+// ── state mutations (inline handlers) ─────────────────────────────────────────────
+export function cwbSetActive(id) { state.active = id; state.selecting = null; renderAll(); }
+export function cwbSetField(id, k, v) { const g = state.guests.find(x => x.id === id); if (!g) return; g[k] = v; if (k === 'phone' || k === 'first') { renderGuests(); renderNotes(); } }
+export function cwbToggleSvc(sid) { const g = _active(); const i = g.svcs.findIndex(s => s.sid === sid); if (i >= 0) g.svcs.splice(i, 1); else g.svcs.push({ sid, tech: null, station: null }); state.selecting = null; renderAll(); }
+export function cwbRmSvc(i) { _active().svcs.splice(i, 1); state.selecting = null; renderAll(); }
+export function cwbAddPref(id) { const g = state.guests.find(x => x.id === id); if (!g.pref.length) g.pref = ['']; if (g.pref.length < 2) g.pref.push(''); renderGuests(); }
+export function cwbSetPref(id, i, v) { const g = state.guests.find(x => x.id === id); if (!g.pref.length) g.pref = ['']; g.pref[i] = v; g.prefTouched = true; }
+export function cwbAddGuest() { const id = state.guests.length + 1; state.guests.push(_blankGuest(id, state.guests[0].phone)); state.active = id; renderAll(); }
+export function cwbRmGuest(id) { state.guests = state.guests.filter(g => g.id !== id); state.guests.forEach((g, i) => g.id = i + 1); if (state.active > state.guests.length) state.active = state.guests.length; if (state.active < 1) state.active = 1; renderAll(); }
+
+export function cwbStartSelect(i) { state.selecting = i; renderAll(); showToast('Pick a technician in the left column'); }
+export function cwbCancelSelect() { state.selecting = null; renderAll(); }
+export function cwbAssignTech(tid) { const g = _active(); if (state.selecting == null || !g.svcs[state.selecting]) return; g.svcs[state.selecting].tech = tid; state.selecting = null; renderAll(); showToast((staffById(tid)?.name || 'Tech') + ' assigned'); }
+
+export function cwbToggleAppt() { state.isAppointment = !state.isAppointment; renderHead(); }
+export function cwbFilterSvc(v) { renderSvcs(v); }
+
+// station floor-picker
+export function cwbOpenFloor(i) { state.stationFor = i; const g = _active(); const v = svcById(g.svcs[i].sid); const el = $('cwb-floorfor'); if (el) el.textContent = v ? (v.label || v.id) : ''; _renderFloor(); $('cwb-floor-ov')?.classList.add('on'); }
+function _stationOccupancy() {
+  const occ = {};
+  const bump = s => { if (s) occ[s] = (occ[s] || 0) + 1; };
+  qState().forEach(e => { if (!isPaidStatus(e.status)) (e.assignments || []).forEach(a => bump(a.station)); });
+  // seats already picked for OTHER rows in THIS open check-in (not the row being edited)
+  state.guests.forEach(g => g.svcs.forEach((s, i) => { if (!(g.id === state.active && i === state.stationFor)) bump(s.station); }));
+  return occ;
+}
+function _renderFloor() {
+  const g = _active(); const cur = g.svcs[state.stationFor]?.station || null;
+  const occ = _stationOccupancy();
+  const zones = stationZones(stationDefs(), stationCategories(), occ);
+  let h = '';
+  zones.forEach(z => {
+    const cls = z.type === 'P' ? 'z-pedi' : z.type === 'M' ? 'z-mani' : 'z-wax';
+    const cols = z.tiles.length > 8 ? 'repeat(8,1fr)' : z.tiles.length === 1 ? '110px' : `repeat(${Math.min(6, z.tiles.length)},1fr)`;
+    h += `<div class="cwb-zone"><div class="cwb-zt">${escHtml(z.label)}</div><div class="cwb-zgrid" style="grid-template-columns:${cols}">`;
+    z.tiles.forEach(t => {
+      const seld = cur === t.id;
+      const st = seld ? 'sel' : t.full ? 'full' : 'open';
+      const note = t.full ? '<small>in use</small>' : t.partial ? `<small>${t.count} / ${t.max}</small>` : '';
+      h += `<div class="cwb-tile ${cls} ${st}" onclick="cwbPickStation('${escAttrJs(t.id)}')">${escHtml(t.id)}${note}</div>`;
+    });
+    h += '</div></div>';
+  });
+  if (!h) h = `<div class="cwb-empty">No stations configured.</div>`;
+  const grid = $('cwb-floorgrid'); if (grid) grid.innerHTML = h;
+}
+export function cwbPickStation(code) { const g = _active(); if (g.svcs[state.stationFor]) g.svcs[state.stationFor].station = code || null; cwbClosePop('cwb-floor-ov'); renderGuests(); if (code) showToast('Chair ' + code + ' selected'); }
+
+// price details (display-only)
+export function cwbOpenPrice(sid) { const v = svcById(sid); if (!v) return; const n = $('cwb-pd-name'); if (n) n.textContent = v.label || v.id; const p = $('cwb-pd-price'); if (p) p.textContent = _priceLabel(v); const d = $('cwb-pd-desc'); if (d) d.textContent = v.desc || 'No description on file. Final pricing is set by the tech at checkout.'; $('cwb-price-ov')?.classList.add('on'); }
+
+// phone numpad
+export function cwbOpenNumpad() { const g = _active(); const el = $('cwb-np-disp'); if (el) el.textContent = g.phone || '—'; $('cwb-np-ov')?.classList.add('on'); }
+export function cwbNumKey(k) { const g = _active(); if (k === 'ac') g.phone = ''; else if (k === 'back') g.phone = (g.phone || '').slice(0, -1); else g.phone = (g.phone || '') + k; const el = $('cwb-np-disp'); if (el) el.textContent = g.phone || '—'; renderGuests(); renderNotes(); }
+export function cwbClosePop(id) { $(id)?.classList.remove('on'); }
+
+// submit — build entries from the pure core, hand to the shared queue routing
+function _wbInput() {
+  return {
+    isAppointment: state.isAppointment,
+    guests: state.guests.map(g => ({
+      first: g.first, last: g.last, phone: g.phone,
+      services: g.svcs.map(s => ({ sid: s.sid, techId: s.tech, station: s.station })),
+      visitNote: g.visitNote || '',
+      prefTouched: !!g.prefTouched,
+      preferredTechIds: (g.pref || []).filter(Boolean),
+    })),
+  };
+}
+export function cwbSubmit() {
+  const err = workbenchValidate(_wbInput());
+  if (err) { showToast(err); return; }
+  const entries = workbenchStateToEntries(_wbInput(), { newEntryId, now: Date.now(), groupColor: nextGroupColor() });
+  cwbClose();
+  finalizeCheckinEntries(entries);
+}

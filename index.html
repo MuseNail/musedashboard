@@ -24,6 +24,9 @@
 <link rel="preload" href="fonts/barlow-latin-700.woff2" as="font" type="font/woff2" crossorigin>
 <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<!-- Plus Jakarta Sans: scoped to the check-in / A&P modals only (.muse-modal-typography); rest of app stays Barlow -->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>
 tailwind.config = {
   darkMode: "class",
@@ -1726,6 +1729,85 @@ tailwind.config = {
     <div id="manual-notes-row" class="flex gap-3 overflow-x-auto overflow-y-hidden px-4 pb-4" style="scrollbar-width:thin"></div>
   </div>
   </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     CHECK-IN WORKBENCH (v6.45) — 4-column front-desk check-in, flag-gated
+     (config.checkin_workbench OR localStorage muse_checkin_wb). ADDITIVE: the live
+     #manual-modal above is untouched; showManualAdd delegates here only when the flag is on.
+═══════════════════════════════════════════════ -->
+<div id="cwb-modal" class="fixed inset-0 z-50 hidden items-center justify-center px-4" style="background:rgba(28,25,23,.42)">
+  <div class="cwb-card muse-modal-typography">
+    <div class="cwb-head">
+      <h2>Check In Guest / Party</h2>
+      <span class="cwb-sub" id="cwb-sub">· Single guest</span>
+      <div class="cwb-appt" id="cwb-appt" onclick="cwbToggleAppt()"><span class="box msym">check</span>Appointment arrival</div>
+      <button class="cwb-x msym" onclick="cwbClose()" aria-label="Close">close</button>
+    </div>
+    <div class="cwb-cols">
+      <div class="cwb-col cwb-techcol" id="cwb-techcol">
+        <div class="cwb-colhead"><span class="cwb-ct">Technicians</span></div>
+        <div class="cwb-selbanner">Select for <span id="cwb-selfor" style="margin:0 3px">—</span><button onclick="cwbCancelSelect()">Cancel</button></div>
+        <div class="cwb-colbody" id="cwb-techlist"></div>
+      </div>
+      <div class="cwb-col">
+        <div class="cwb-colhead"><span class="cwb-ct">Services</span></div>
+        <div class="cwb-srch"><span class="msym">search</span><input id="cwb-svcsearch" placeholder="Filter services…" oninput="cwbFilterSvc(this.value)"></div>
+        <div class="cwb-colbody" id="cwb-svclist"></div>
+      </div>
+      <div class="cwb-col">
+        <div class="cwb-colhead"><span class="cwb-ct">Guests</span></div>
+        <div class="cwb-colbody" id="cwb-guestlist"></div>
+      </div>
+      <div class="cwb-col">
+        <div class="cwb-colhead"><span class="cwb-ct">Notes &amp; history</span><span class="cwb-cr msym">sticky_note_2</span></div>
+        <div class="cwb-colbody" id="cwb-notescol"></div>
+      </div>
+    </div>
+    <div class="cwb-foot">
+      <span class="cwb-linked">Party linked together</span>
+      <span class="cwb-est">Est. <b id="cwb-estval">—</b></span>
+      <div class="cwb-foot-actions">
+        <button class="cwb-fbtn sec" onclick="cwbClose()">Cancel</button>
+        <button class="cwb-fbtn pri" onclick="cwbSubmit()"><span class="msym">how_to_reg</span><span>Check in (<span id="cwb-count">1</span> guests)</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- station floor-picker -->
+<div class="cwb-pop-ov" id="cwb-floor-ov" onclick="if(event.target===this)cwbClosePop('cwb-floor-ov')">
+  <div class="cwb-pop muse-modal-typography">
+    <div class="cwb-pophead"><span class="msym" style="font-size:20px;color:var(--primary)">pin_drop</span><div><h3>Select chair</h3><span class="cwb-popsub" id="cwb-floorfor"></span></div>
+      <div class="cwb-legend2"><span><span class="cwb-dotk" style="background:#1d9e75"></span>Open</span><span><span class="cwb-dotk" style="background:#b3afaa"></span>In use</span><span><span class="cwb-dotk" style="background:var(--primary)"></span>Selected</span></div>
+    </div>
+    <div class="cwb-floor" id="cwb-floorgrid"></div>
+    <div class="cwb-floorfoot"><button class="cwb-fbtn sec" onclick="cwbPickStation(null)"><span class="msym">block</span>Clear / no chair</button><button class="cwb-fbtn sec" style="margin-left:auto" onclick="cwbClosePop('cwb-floor-ov')">Cancel</button></div>
+  </div>
+</div>
+<!-- service price details (display-only) -->
+<div class="cwb-pop-ov" id="cwb-price-ov" onclick="if(event.target===this)cwbClosePop('cwb-price-ov')">
+  <div class="cwb-pop muse-modal-typography">
+    <div class="cwb-pophead"><div><h3 id="cwb-pd-name"></h3><span class="cwb-popsub">Service details</span></div><button class="cwb-x msym" style="margin-left:auto" onclick="cwbClosePop('cwb-price-ov')" aria-label="Close">close</button></div>
+    <div class="cwb-pd">
+      <div class="cwb-pd-base"><span style="font-size:14px;font-weight:600">Base price</span><span class="cwb-pd-pv" id="cwb-pd-price">—</span></div>
+      <div class="cwb-pd-desc" id="cwb-pd-desc"></div>
+      <div class="cwb-pd-note"><span class="msym">info</span>Display only — final pricing is set by the tech at checkout, as it is today.</div>
+    </div>
+  </div>
+</div>
+<!-- phone numpad -->
+<div class="cwb-pop-ov" id="cwb-np-ov" onclick="if(event.target===this)cwbClosePop('cwb-np-ov')">
+  <div class="cwb-pop muse-modal-typography"><div class="cwb-np">
+    <div class="cwb-np-lbl">Phone number</div>
+    <div class="cwb-np-disp" id="cwb-np-disp">—</div>
+    <div class="cwb-np-keys">
+      <button onclick="cwbNumKey('1')">1</button><button onclick="cwbNumKey('2')">2</button><button onclick="cwbNumKey('3')">3</button>
+      <button onclick="cwbNumKey('4')">4</button><button onclick="cwbNumKey('5')">5</button><button onclick="cwbNumKey('6')">6</button>
+      <button onclick="cwbNumKey('7')">7</button><button onclick="cwbNumKey('8')">8</button><button onclick="cwbNumKey('9')">9</button>
+      <button onclick="cwbNumKey('back')"><span class="msym">backspace</span></button><button onclick="cwbNumKey('0')">0</button><button onclick="cwbNumKey('ac')">AC</button>
+      <button class="cwb-np-wide" onclick="cwbClosePop('cwb-np-ov')">Done</button>
+    </div>
+  </div></div>
 </div>
 
 <!-- ═══════════════════════════════════════════════
