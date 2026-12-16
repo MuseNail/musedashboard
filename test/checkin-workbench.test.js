@@ -3,7 +3,7 @@
 // Run: node --test-force-exit --test test/checkin-workbench.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride } from '../js/app/features/checkin-workbench.js';
+import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride, fmtPhoneDisplay, acNextIndex, techLiveStatus, techAssignTargets } from '../js/app/features/checkin-workbench.js';
 
 // ── checkinWbUrlOverride: ?checkinwb=1|0 → opt this browser in/out of the workbench (device-local) ──
 test('checkinWbUrlOverride reads ?checkinwb=1 / =0 and ignores everything else', () => {
@@ -76,17 +76,32 @@ test('last name optional; a service with no tech → no assignments key', () => 
   assert.ok(!('assignments' in e));
 });
 
-test('preferred techs: touched w/ 2 ids → singular first + additive array; untouched → neither key', () => {
-  const touched = workbenchStateToEntries({ guests: [{ first: 'A', phone: '5551112222', prefTouched: true, preferredTechIds: ['t5', 't9'], services: [] }] }, mkDeps())[0];
-  assert.equal(touched.preferredTechId, 't5');
-  assert.deepEqual(touched.preferredTechIds, ['t5', 't9']);
-  const untouched = workbenchStateToEntries({ guests: [{ first: 'B', phone: '5553334444', services: [] }] }, mkDeps())[0];
-  assert.ok(!('preferredTechId' in untouched));
-  assert.ok(!('preferredTechIds' in untouched));
+// ── preferred Hand/Pedi techs (#10): two role slots → role keys + legacy keys for old readers ──
+test('preferred hand/pedi: touched w/ both → role keys + legacy primary(hand) + legacy array', () => {
+  const e = workbenchStateToEntries({ guests: [{ first: 'A', phone: '5551112222', prefTouched: true, preferredHandTechId: 't5', preferredPediTechId: 't9', services: [] }] }, mkDeps())[0];
+  assert.equal(e.preferredHandTechId, 't5');
+  assert.equal(e.preferredPediTechId, 't9');
+  assert.equal(e.preferredTechId, 't5');                   // legacy primary = hand (back-compat readers)
+  assert.deepEqual(e.preferredTechIds, ['t5', 't9']);      // legacy array
 });
-
-test('preferred tech: touched but cleared → preferredTechId null, no array', () => {
-  const e = workbenchStateToEntries({ guests: [{ first: 'C', phone: '5550001111', prefTouched: true, preferredTechIds: [], services: [] }] }, mkDeps())[0];
+test('preferred hand/pedi: pedi only (hand empty) → legacy primary falls back to pedi', () => {
+  const e = workbenchStateToEntries({ guests: [{ first: 'A', phone: '5551112222', prefTouched: true, preferredHandTechId: '', preferredPediTechId: 't9', services: [] }] }, mkDeps())[0];
+  assert.equal(e.preferredHandTechId, null);
+  assert.equal(e.preferredPediTechId, 't9');
+  assert.equal(e.preferredTechId, 't9');
+  assert.deepEqual(e.preferredTechIds, ['t9']);
+});
+test('preferred hand/pedi: untouched → NONE of the keys present (tri-state parity)', () => {
+  const e = workbenchStateToEntries({ guests: [{ first: 'B', phone: '5553334444', services: [] }] }, mkDeps())[0];
+  assert.ok(!('preferredHandTechId' in e));
+  assert.ok(!('preferredPediTechId' in e));
+  assert.ok(!('preferredTechId' in e));
+  assert.ok(!('preferredTechIds' in e));
+});
+test('preferred hand/pedi: touched but both cleared → role keys null, legacy primary null, no array', () => {
+  const e = workbenchStateToEntries({ guests: [{ first: 'C', phone: '5550001111', prefTouched: true, preferredHandTechId: '', preferredPediTechId: '', services: [] }] }, mkDeps())[0];
+  assert.equal(e.preferredHandTechId, null);
+  assert.equal(e.preferredPediTechId, null);
   assert.equal(e.preferredTechId, null);
   assert.ok(!('preferredTechIds' in e));
 });
@@ -253,4 +268,66 @@ test('floor picker model: a large floor scales down to fit inside maxW/maxH', ()
   const m = floorPickerModel([{ id: 'A', x: 0, y: 0, w: 1600, h: 1200, type: 'P' }], { maxW: 720, maxH: 440, pad: 12 });
   assert.ok(m.scale < 1);
   assert.ok(m.width <= 720 && m.height <= 440);
+});
+
+// ── fmtPhoneDisplay (#5): empty → "" (field shows a "-" placeholder); 10 digits → (xxx) xxx-xxxx ──
+test('fmtPhoneDisplay: 10 digits formats; leading 1 stripped; already-formatted stays', () => {
+  assert.equal(fmtPhoneDisplay('9095550100'), '(909) 555-0100');
+  assert.equal(fmtPhoneDisplay('19095550100'), '(909) 555-0100');
+  assert.equal(fmtPhoneDisplay('(909) 555-0100'), '(909) 555-0100');
+});
+test('fmtPhoneDisplay: empty → "" ; partial digits pass through (keep typing)', () => {
+  assert.equal(fmtPhoneDisplay(''), '');
+  assert.equal(fmtPhoneDisplay(undefined), '');
+  assert.equal(fmtPhoneDisplay('909555'), '909555');
+});
+
+// ── acNextIndex (#7): keyboard nav over the returning-customer suggestion list ──
+test('acNextIndex: ArrowDown enters the list (-1→0) then advances, clamped at the last row', () => {
+  assert.equal(acNextIndex(-1, 'ArrowDown', 3), 0);
+  assert.equal(acNextIndex(0, 'ArrowDown', 3), 1);
+  assert.equal(acNextIndex(2, 'ArrowDown', 3), 2);
+});
+test('acNextIndex: ArrowUp walks back, then releases to the input (-1)', () => {
+  assert.equal(acNextIndex(2, 'ArrowUp', 3), 1);
+  assert.equal(acNextIndex(0, 'ArrowUp', 3), -1);
+  assert.equal(acNextIndex(-1, 'ArrowUp', 3), -1);
+});
+test('acNextIndex: empty list stays -1; unknown key leaves the index unchanged', () => {
+  assert.equal(acNextIndex(-1, 'ArrowDown', 0), -1);
+  assert.equal(acNextIndex(1, 'Enter', 3), 1);
+});
+
+// ── techLiveStatus (#2): tech dot colour = their live status (green when mid-service, else free) ──
+test('techLiveStatus: an in-service assignment on a non-paid entry → "inservice"; waiting-only → null', () => {
+  const q = [
+    { status: 'inservice', assignments: [{ techId: 't1', status: 'inservice' }] },
+    { status: 'waiting', assignments: [{ techId: 't2', status: 'waiting' }] },
+  ];
+  assert.equal(techLiveStatus('t1', q), 'inservice');
+  assert.equal(techLiveStatus('t2', q), null);
+  assert.equal(techLiveStatus('t3', q), null);
+});
+test('techLiveStatus: a paid / legacy-done entry is ignored (tech is free again); empty → null', () => {
+  assert.equal(techLiveStatus('t1', [{ status: 'paid', assignments: [{ techId: 't1', status: 'inservice' }] }]), null);
+  assert.equal(techLiveStatus('t1', [{ status: 'done', assignments: [{ techId: 't1', status: 'inservice' }] }]), null);
+  assert.equal(techLiveStatus('t1', []), null);
+  assert.equal(techLiveStatus('t1', undefined), null);
+});
+
+// ── techAssignTargets (#15): flat guest×service list for the tap-a-tech assign pop-up ──
+test('techAssignTargets: one row per guest service, with current tech + guest name', () => {
+  const guests = [
+    { id: 1, first: 'Ann', svcs: [{ sid: 'gel', tech: 't1' }, { sid: 'pedi', tech: null }] },
+    { id: 2, first: 'Bo', svcs: [] },
+  ];
+  assert.deepEqual(techAssignTargets(guests), [
+    { guestId: 1, guestName: 'Ann', svcIndex: 0, sid: 'gel', currentTech: 't1' },
+    { guestId: 1, guestName: 'Ann', svcIndex: 1, sid: 'pedi', currentTech: null },
+  ]);
+});
+test('techAssignTargets: nameless guest → "Guest N"; a guest with no services contributes nothing', () => {
+  assert.deepEqual(techAssignTargets([{ id: 3, first: '', svcs: [{ sid: 'x', tech: null }] }]),
+    [{ guestId: 3, guestName: 'Guest 3', svcIndex: 0, sid: 'x', currentTech: null }]);
+  assert.deepEqual(techAssignTargets([{ id: 4, first: 'Zed', svcs: [] }]), []);
 });

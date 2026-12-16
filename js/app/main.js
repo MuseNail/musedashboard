@@ -125,6 +125,10 @@ function goTo(screenId, param) {
   if (window.pmEditorHasUnsaved?.() && window.pmGuardLeave) { window.pmGuardLeave(() => goTo(screenId, param)); return; }
   if (window.catalogHasUnsaved?.() && window.catalogGuardLeave) { window.catalogGuardLeave(() => goTo(screenId, param)); return; }
   closeAllModals();   // a screen change never leaves a modal orphaned over the new screen
+  // The check-in workbench modal is intentionally OUTSIDE MODAL_CLOSERS (so showDashPanel's
+  // closeAllModals can't close it on open, and Esc never closes the builder). A real screen change
+  // (incl. the OS back gesture) must still tear it down — flushing notes + removing its document listeners.
+  { const wb = document.getElementById('cwb-modal'); if (wb && !wb.classList.contains('hidden')) window.cwbClose?.(); }
   const prevScreen = document.querySelector('.screen.active')?.id;
   if (prevScreen && prevScreen !== screenId && !_navBack) {
     _screenStack.push(prevScreen);

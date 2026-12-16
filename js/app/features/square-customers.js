@@ -41,6 +41,17 @@ function _prefIndex() {
   return _prefIdx;
 }
 export const preferredTechIdFor = phone => { const pk = notePhoneKey(phone); return pk ? (_prefIndex().get(pk) || null) : null; };
+// Resolve a phone to the stored Hand/Pedi preferred techs (#10), for check-in autofill. Hand falls
+// back to the legacy singular `preferredTechId` so records saved before the split still populate.
+export function preferredRolesFor(phone) {
+  const pk = notePhoneKey(phone);
+  if (!pk) return { hand: null, pedi: null };
+  // Duplicate records sharing a phone are common — prefer the one that actually HAS a preference set
+  // (mirrors resolvePreferredTechId/_prefIndex), so autofill doesn't come back empty from a pref-less dup.
+  const matches = (getState().customers || []).filter(x => notePhoneKey(x.phone) === pk);
+  const c = matches.find(x => x.preferredHandTechId || x.preferredPediTechId || x.preferredTechId) || matches[0];
+  return { hand: (c && (c.preferredHandTechId || c.preferredTechId)) || null, pedi: (c && c.preferredPediTechId) || null };
+}
 // Resolve a phone to the preferred tech's FIRST name, or '' if none / removed / deactivated.
 export function preferredTechName(phone) {
   const id = preferredTechIdFor(phone);
@@ -574,9 +585,15 @@ export async function mergeCustomers(keepId, removeIds) {
     const custs = getState().customers || [];
     const match = (c, key) => c && (String(c.id) === String(key) || String(c.squareId) === String(key));
     const keep = custs.find(c => match(c, keepId));
-    if (keep && !keep.preferredTechId) {
-      const donor = (removeIds || []).map(id => custs.find(c => match(c, id))).find(c => c && c.preferredTechId);
-      if (donor) dispatch('customer.upsert', { customer: { ...keep, preferredTechId: donor.preferredTechId } });
+    const hasAnyPref = c => c && (c.preferredTechId || c.preferredHandTechId || c.preferredPediTechId);
+    if (keep && !hasAnyPref(keep)) {
+      const donor = (removeIds || []).map(id => custs.find(c => match(c, id))).find(hasAnyPref);
+      // Carry the whole role split, not just the legacy single — else a Pedi preference degrades to a
+      // Hand fallback on the next autofill (preferredRolesFor reads the split first).
+      if (donor) dispatch('customer.upsert', { customer: { ...keep,
+        preferredTechId: donor.preferredTechId || null,
+        preferredHandTechId: donor.preferredHandTechId || null,
+        preferredPediTechId: donor.preferredPediTechId || null } });
     }
   } catch {}
   let removed = 0;
@@ -824,6 +841,11 @@ export function ensureCustomerInStore(entry, squareLink, opts = {}) {
   // serialization). TRI-STATE: own key present with an id = set; present with null = clear; ABSENT = leave.
   const hasPref = Object.prototype.hasOwnProperty.call(entry, 'preferredTechId');
   const prefVal = entry.preferredTechId ?? null;   // id or null (cleared)
+  // Hand/Pedi roles (#10) ride the same tri-state: own key present = set/clear, absent = leave alone.
+  const hasHand = Object.prototype.hasOwnProperty.call(entry, 'preferredHandTechId');
+  const handVal = entry.preferredHandTechId ?? null;
+  const hasPedi = Object.prototype.hasOwnProperty.call(entry, 'preferredPediTechId');
+  const pediVal = entry.preferredPediTechId ?? null;
   const existing = (getState().customers || []).find(c => notePhoneKey(c.phone) === pk);
   if (existing) {
     // No name churn by default (shared phones). opts.updateName = an explicit, confirmed
@@ -837,11 +859,16 @@ export function ensureCustomerInStore(entry, squareLink, opts = {}) {
       if (email && email !== (existing.email || '')) patch.email = email;
     }
     if (hasPref && prefVal !== (existing.preferredTechId ?? null)) patch.preferredTechId = prefVal;
+    if (hasHand && handVal !== (existing.preferredHandTechId ?? null)) patch.preferredHandTechId = handVal;
+    if (hasPedi && pediVal !== (existing.preferredPediTechId ?? null)) patch.preferredPediTechId = pediVal;
     if (Object.keys(patch).length) dispatch('customer.upsert', { customer: { ...existing, ...patch } });
     return existing.id;
   }
   const id = 'cust-' + pk;
-  dispatch('customer.upsert', { customer: { id, firstName, lastName, phone: entry.phone, email: (entry.email || '').trim(), squareId: squareLink || null, createdAt: Date.now(), ...(hasPref && prefVal ? { preferredTechId: prefVal } : {}) } });
+  dispatch('customer.upsert', { customer: { id, firstName, lastName, phone: entry.phone, email: (entry.email || '').trim(), squareId: squareLink || null, createdAt: Date.now(),
+    ...(hasPref && prefVal ? { preferredTechId: prefVal } : {}),
+    ...(hasHand && handVal ? { preferredHandTechId: handVal } : {}),
+    ...(hasPedi && pediVal ? { preferredPediTechId: pediVal } : {}) } });
   return id;
 }
 

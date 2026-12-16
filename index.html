@@ -1810,6 +1810,13 @@ tailwind.config = {
     </div>
   </div></div>
 </div>
+<!-- tap a tech → which guest + service (#15) -->
+<div class="cwb-pop-ov" id="cwb-techassign-ov" onclick="if(event.target===this)cwbClosePop('cwb-techassign-ov')">
+  <div class="cwb-pop muse-modal-typography">
+    <div class="cwb-pophead"><div><h3>Assign <span id="cwb-ta-tech"></span></h3><span class="cwb-popsub">Pick a guest &amp; service</span></div><button class="cwb-x msym" style="margin-left:auto" onclick="cwbClosePop('cwb-techassign-ov')" aria-label="Close">close</button></div>
+    <div class="cwb-ta" id="cwb-ta-body"></div>
+  </div>
+</div>
 
 <!-- ═══════════════════════════════════════════════
      CHECK-IN KIOSK HANDOFF (pushed from the front desk; customer signs here)

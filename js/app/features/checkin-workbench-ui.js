@@ -10,11 +10,11 @@ import { newEntryId, money, byName, showToast, escHtml, escAttrJs } from '../uti
 import { getTechTurns, nextUpTechId, isAlwaysBonusService, getDedicatedBonusServices } from './turns.js';
 import { stationDefs, stationCategories, categoryMaxTechs, finalizeCheckinEntries, nextGroupColor } from './queue.js';
 import { stationLayouts } from './floorplan.js';
-import { isPaidStatus } from './status.js';
+import { isPaidStatus, serviceLineStyle } from './status.js';
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
-import { filterCustomers, customerNote, preferredTechIdFor, persistCustomerNote } from './square-customers.js';
+import { filterCustomers, customerNote, preferredRolesFor, persistCustomerNote } from './square-customers.js';
 import { waiverActive } from '../waiver-util.js';
-import { checkinCounterCells, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel } from './checkin-workbench.js';
+import { checkinCounterCells, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, fmtPhoneDisplay, acNextIndex, techLiveStatus, techAssignTargets } from './checkin-workbench.js';
 
 const cfg = () => getState().config || {};
 const svcById = id => (cfg().services || []).find(s => s.id === id);
@@ -33,27 +33,56 @@ function _priceLabel(s) { return (s && s.baseCost != null && s.baseCost !== '') 
 // Checked-in techs (same pool as the A&P/old-collector picker): active staff on today's turns order.
 function _checkedInTechs() { const order = cfg().turns_order || []; return activeStaff().filter(s => order.includes(s.id)).sort(byName); }
 
-// In-memory party state. Guests keep a numeric id (1..N). pref holds up to 2 tech IDs.
+// In-memory party state. Guests keep a numeric id (1..N). prefHand/prefPedi hold the two role tech IDs.
 // custNoteLoaded/custNoteTouched drive the data-safety flush guard (workbenchNotesToFlush).
 let state = null;
 let _acResults = [];   // last returning-customer autocomplete matches (one dropdown open at a time)
-function _blankGuest(id, phone) { return { id, first: '', last: '', phone: phone || '', pref: [''], prefTouched: false, custNote: '', custNoteLoaded: false, custNoteTouched: false, visitNote: '', svcs: [] }; }
+let _acIndex = -1;     // keyboard-highlighted row in the open autocomplete list (-1 = focus in the input)
+function _blankGuest(id, phone) { return { id, first: '', last: '', phone: phone || '', prefHand: '', prefPedi: '', prefTouched: false, custNote: '', custNoteLoaded: false, custNoteTouched: false, visitNote: '', svcs: [] }; }
 function _active() { return state.guests.find(g => g.id === state.active); }
-function _fmtPhone(p) { const d = (p || '').replace(/\D/g, '').replace(/^1(\d{10})$/, '$1').slice(0, 10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : (p || ''); }
+// <option> list for a preferred-tech select, selecting the stored id.
+function _techOpts(selId) { return `<option value="">— none —</option>` + _checkedInTechs().map(t => `<option value="${escAttrJs(t.id)}"${selId === t.id ? ' selected' : ''}>${escHtml(t.name || '')}</option>`).join(''); }
 
 export function checkinWorkbenchOpen() {
   window.floorClearPendingSeat?.();   // retire any stale floor-plan chair target, like showManualAdd
-  state = { guests: [_blankGuest(1, '')], active: 1, selecting: null, stationFor: null, isAppointment: false };
+  state = { guests: [_blankGuest(1, '')], active: 1, selecting: null, stationFor: null, techAssignFor: null, isAppointment: false };
+  _acIndex = -1;
   const m = $('cwb-modal'); if (!m) { showToast('Check-in workbench unavailable'); return; }
   m.classList.remove('hidden'); m.style.display = 'flex';
+  document.addEventListener('keydown', _cwbKeydown, true);
+  document.addEventListener('click', _cwbClickAway);
   renderAll();
 }
 export function cwbClose() {
   // Persist phone-keyed customer notes (kept-on-file, independent of whether they checked in). The pure
   // core applies the guard so an empty, never-seen note can't wipe a saved one.
   if (state) workbenchNotesToFlush(state.guests).forEach(n => persistCustomerNote(n.phone, n.text));
+  document.removeEventListener('keydown', _cwbKeydown, true);
+  document.removeEventListener('click', _cwbClickAway);
   const m = $('cwb-modal'); if (m) { m.classList.add('hidden'); m.style.display = ''; }
   state = null;
+}
+
+// Esc priority (desktop): close the topmost open pop-up (numpad #6 / station #13 / price / tech-assign
+// #15) → else close the autocomplete dropdown (#7) → else cancel a pending tech-select (#12b). Never
+// closes the whole workbench on Esc. Capture phase so it beats field-level handlers.
+function _cwbKeydown(ev) {
+  if (!state || ev.key !== 'Escape') return;
+  const pop = ['cwb-np-ov', 'cwb-floor-ov', 'cwb-price-ov', 'cwb-techassign-ov'].map($).find(el => el && el.classList.contains('on'));
+  if (pop) { ev.preventDefault(); ev.stopPropagation(); pop.classList.remove('on'); if (pop.id === 'cwb-techassign-ov') state.techAssignFor = null; return; }
+  const acOpen = document.querySelector('#cwb-guestlist .cwb-ac:not(.hidden)');
+  if (acOpen) { ev.preventDefault(); _acIndex = -1; document.querySelectorAll('#cwb-guestlist .cwb-ac').forEach(d => { d.innerHTML = ''; d.classList.add('hidden'); }); return; }
+  if (state.selecting != null) { ev.preventDefault(); cwbCancelSelect(); }
+}
+// Click anywhere that isn't a technician card (or the service "Tech" button that started/switches it)
+// while a per-service tech-select is pending → cancel the select (#12b). Bubble phase (NOT capture) so
+// the clicked control's own onclick runs FIRST and isn't swallowed; a click on a .cwb-tech assigns via
+// its own onclick, and the exemption excludes the Station button (.cwb-bub.station) so picking a station
+// cancels the pending tech-select instead of leaving both modes active.
+function _cwbClickAway(ev) {
+  if (!state || state.selecting == null || !ev.target.closest) return;
+  if (ev.target.closest('.cwb-tech') || ev.target.closest('.cwb-bub:not(.station)')) return;
+  cwbCancelSelect();
 }
 
 // ── render ──────────────────────────────────────────────────────────────────────
@@ -72,15 +101,27 @@ function renderTechs() {
   const nextId = nextUpTechId();
   const waxId = _waxServiceId();
   const techs = _checkedInTechs();
+  const queue = qState();
   let h = '';
   if (!techs.length) h = `<div class="cwb-empty">No techs checked in.<br>Add from the Turns board.</div>`;
   techs.forEach(t => {
     const cells = checkinCounterCells(getTechTurns(t.id), waxId);
     const isNext = t.id === nextId;
+    // #2 live status dot + avatar ring in the shared status palette: green while mid-service, else free.
+    const busy = techLiveStatus(t.id, queue) === 'inservice';
+    const sv = busy ? serviceLineStyle('inservice') : null;
+    const dotStyle = busy ? sv.dot : 'background:var(--outline-variant)';
+    const avRing = busy ? `;box-shadow:0 0 0 2px ${sv.bar}` : '';
+    const statusTxt = busy ? 'In service' : (isNext ? '↑ Next' : 'Ready');
+    const statusCls = busy ? ' busy' : (isNext ? ' next' : '');
     const tr = cells.map((c, i) => `<div class="cwb-tcell cwb-tc-${c.key}${c.n ? '' : ' z'}">${c.n}${['t', 'b', 'w'][i]}</div>`).join('');
-    h += `<div class="cwb-tech" ${sel ? `onclick="cwbAssignTech('${escAttrJs(t.id)}')"` : ''}>
-      <div class="cwb-av" style="background:${_avColor(t)}">${escHtml((t.name || '?').charAt(0).toUpperCase())}</div>
-      <div class="cwb-meta"><div class="cwb-nm">${escHtml(t.name || '')}</div><div class="cwb-st${isNext ? ' next' : ''}">${isNext ? '↑ Next' : 'Ready'}</div></div>
+    // Tap handler: in per-service select mode → assign to that service; otherwise (#15) open the
+    // "which guest + which service" pop-up for this tech.
+    const tap = sel ? `cwbAssignTech('${escAttrJs(t.id)}')` : `cwbTechTap('${escAttrJs(t.id)}')`;
+    // busy wins over next-up so the card highlight + status label never contradict each other.
+    h += `<div class="cwb-tech${isNext && !busy ? ' is-next' : ''}" onclick="${tap}">
+      <div class="cwb-av" style="background:${_avColor(t)}${avRing}">${escHtml((t.name || '?').charAt(0).toUpperCase())}<span class="cwb-tdot" style="${dotStyle}"></span></div>
+      <div class="cwb-meta"><div class="cwb-nm">${escHtml(t.name || '')}</div><div class="cwb-st${statusCls}">${statusTxt}</div></div>
       <div class="cwb-ttrack">${tr}</div></div>`;
   });
   const list = $('cwb-techlist'); if (list) list.innerHTML = h;
@@ -122,11 +163,10 @@ function renderGuests() {
         </div></div>`;
     });
     if (!g.svcs.length) srows = `<div class="cwb-nosvc">No services yet — tap one in the catalog.</div>`;
-    const prefs = g.pref && g.pref.length ? g.pref : [''];
-    const techOpts = pSel => _checkedInTechs().map(t => `<option value="${escAttrJs(t.id)}"${pSel === t.id ? ' selected' : ''}>${escHtml(t.name || '')}</option>`).join('');
-    const phoneClean = (g.phone || '').trim();
-    h += `<div class="cwb-gcard ${act ? 'active' : ''}">
-      <div class="cwb-ghead" onclick="cwbSetActive(${g.id})">
+    // #4 clicking anywhere on an INACTIVE card switches to it (the collapsed body is pointer-events:none,
+    // so inner controls never fire); the active card has no card-level click so its focused fields survive.
+    h += `<div class="cwb-gcard ${act ? 'active' : ''}"${act ? '' : ` onclick="cwbSetActive(${g.id})"`}>
+      <div class="cwb-ghead">
         <span class="cwb-gbadge">GUEST ${g.id}</span>
         <span class="cwb-gname">${escHtml(g.first || ('Guest ' + g.id))}</span>
         ${act ? '<span class="cwb-gactive">Active</span>' : ''}
@@ -134,15 +174,9 @@ function renderGuests() {
       </div>
       <div class="cwb-gbody ${act ? '' : 'collapsed'}">
         <div class="cwb-fields">
-          <div class="cwb-fld"><label>Phone</label><input value="${escAttrJs(g.phone)}" inputmode="tel" oninput="cwbSetField(${g.id},'phone',this.value)" onblur="cwbAcClose()" placeholder="(   )   -"><button type="button" class="cwb-npbtn msym" tabindex="-1" onclick="cwbOpenNumpad()" title="Open number pad">dialpad</button><div class="cwb-ac hidden" id="cwb-ac-ph-${g.id}"></div></div>
-          <div class="cwb-fld"><label>First name</label><input value="${escAttrJs(g.first)}" placeholder="e.g. Maria" oninput="cwbSetField(${g.id},'first',this.value)" onblur="cwbAcClose()"><div class="cwb-ac hidden" id="cwb-ac-fn-${g.id}"></div></div>
-          <div class="cwb-fld"><label>Last name</label><input value="${escAttrJs(g.last)}" placeholder="e.g. Lopez" oninput="cwbSetField(${g.id},'last',this.value)"></div>
-        </div>
-        <div class="cwb-phonenote${phoneClean ? ' hidden' : ''}"><span class="msym">info</span>No phone — checked in, but not saved to the directory</div>
-        <div class="cwb-prefrow">
-          <span class="cwb-preflbl"><span class="msym">star</span>Preferred tech</span>
-          ${prefs.map((p, pi) => `<select class="cwb-prefsel" onchange="cwbSetPref(${g.id},${pi},this.value)"><option value="">— none —</option>${techOpts(p)}</select>`).join('')}
-          ${prefs.length < 2 ? `<button class="cwb-prefadd" onclick="cwbAddPref(${g.id})" title="Add a second preferred tech"><span class="msym">add</span></button>` : ''}
+          <div class="cwb-fld"><label>Phone</label><input value="${escAttrJs(fmtPhoneDisplay(g.phone))}" inputmode="tel" oninput="cwbSetField(${g.id},'phone',this.value)" onkeydown="cwbAcKey(${g.id},'phone',event)" onblur="cwbPhoneBlur(${g.id})" placeholder="-"><button type="button" class="cwb-npbtn msym" tabindex="-1" onclick="cwbOpenNumpad()" title="Open number pad">dialpad</button><div class="cwb-ac hidden" id="cwb-ac-ph-${g.id}"></div></div>
+          <div class="cwb-fld"><label>First name</label><input value="${escAttrJs(g.first)}" oninput="cwbSetField(${g.id},'first',this.value)" onkeydown="cwbAcKey(${g.id},'first',event)" onblur="cwbAcClose()"><div class="cwb-ac hidden" id="cwb-ac-fn-${g.id}"></div></div>
+          <div class="cwb-fld"><label>Last name</label><input value="${escAttrJs(g.last)}" oninput="cwbSetField(${g.id},'last',this.value)"></div>
         </div>
         <div class="cwb-seclbl">Services (${g.svcs.length})</div>
         ${srows}
@@ -190,12 +224,17 @@ function renderNotes() {
   const pills = state.guests.map(x => `<button class="cwb-pill ${x.id === state.active ? 'on' : ''}" onclick="cwbSetActive(${x.id})">${escHtml(x.first || ('Guest ' + x.id))}</button>`).join('');
   const col = $('cwb-notescol'); if (!col) return;
   col.innerHTML = `
-    <div class="cwb-ownerban"><div class="ob-g">GUEST ${g.id}</div><div class="ob-nm">${escHtml(nm)}</div><div class="ob-ph">${escHtml(g.phone || 'no phone yet')}</div><div class="cwb-pills">${pills}</div></div>
-    <div class="cwb-nlbl">Customer note · <span>${escHtml(nm)}</span></div>
+    <div class="cwb-ownerban"><div class="ob-g">GUEST ${g.id}</div><div class="ob-nm">${escHtml(nm)}</div><div class="ob-ph">${escHtml(fmtPhoneDisplay(g.phone) || 'no phone yet')}</div><div class="cwb-pills">${pills}</div></div>
+    <div class="cwb-nlbl">Preferred techs</div>
+    <div class="cwb-prefnotes">
+      <label class="cwb-prefrole"><span>Hand</span><select onchange="cwbSetPrefRole(${g.id},'hand',this.value)">${_techOpts(g.prefHand)}</select></label>
+      <label class="cwb-prefrole"><span>Pedi</span><select onchange="cwbSetPrefRole(${g.id},'pedi',this.value)">${_techOpts(g.prefPedi)}</select></label>
+    </div>
+    <div class="cwb-nlbl">Customer note</div>
     <textarea class="cwb-narea" placeholder="Allergies, preferences…" oninput="cwbSetField(${g.id},'custNote',this.value)">${escHtml(g.custNote || '')}</textarea>
-    <div class="cwb-nlbl">Last 3 visits · <span>${escHtml(nm)}</span></div>
+    <div class="cwb-nlbl">Last 3 visits</div>
     <div class="cwb-hist">${_visitHistory(g.phone, g.first)}</div>
-    <div class="cwb-nlbl">Note for this visit · <span>${escHtml(nm)}</span></div>
+    <div class="cwb-nlbl">Note for this visit</div>
     <textarea class="cwb-narea" placeholder="e.g. design on ring fingers…" oninput="cwbSetField(${g.id},'visitNote',this.value)">${escHtml(g.visitNote || '')}</textarea>`;
 }
 // Real last-3 visit lines (date · services · tech · amount + note), reusing the same lastVisitsCompact
@@ -212,7 +251,7 @@ function _visitHistory(phone, name) {
 }
 
 // ── state mutations (inline handlers) ─────────────────────────────────────────────
-export function cwbSetActive(id) { state.active = id; state.selecting = null; renderAll(); }
+export function cwbSetActive(id) { if (state.active === id) return; state.active = id; state.selecting = null; renderAll(); }
 // Text fields: update state + ONLY the derived chrome — never re-render the guest list on a keystroke,
 // or the focused input (and the open autocomplete dropdown under it) would be destroyed mid-type.
 export function cwbSetField(id, k, v) {
@@ -221,8 +260,6 @@ export function cwbSetField(id, k, v) {
   if (k === 'custNote') { g.custNoteTouched = true; return; }   // textarea keeps its own value
   if (k === 'visitNote') return;
   if (k === 'phone') {
-    const card = $('cwb-guestlist')?.querySelector('.cwb-gcard.active');
-    card?.querySelector('.cwb-phonenote')?.classList.toggle('hidden', !!(v || '').trim());
     cwbAcSearch(id, 'phone', v);
     renderNotes();   // banner phone + visit history (notes column — not the focused input)
   } else if (k === 'first') {
@@ -243,35 +280,61 @@ export function cwbAcSearch(id, field, val) {
   if (!drop) return;
   const results = filterCustomers(val || '', field === 'phone' ? 'phone' : 'first');
   _acResults = results;
+  _acIndex = -1;   // a fresh result set starts with focus in the input (not on any row)
   if (!results.length) { drop.innerHTML = ''; drop.classList.add('hidden'); return; }
   drop.innerHTML = results.map((c, i) =>
-    `<div class="cwb-aci" onmousedown="cwbAcPick(${id},${i})">
+    `<div class="cwb-aci" data-i="${i}" onmousedown="cwbAcPick(${id},${i})">
       <div class="cwb-acnm">${escHtml(c.display) || '—'}</div>
-      <div class="cwb-acph">${escHtml(_fmtPhone(c.phone)) || 'No phone'}</div>
+      <div class="cwb-acph">${escHtml(fmtPhoneDisplay(c.phone)) || 'No phone'}</div>
     </div>`).join('');
   drop.classList.remove('hidden');
 }
-export function cwbAcClose() { setTimeout(() => { if (!state) return; document.querySelectorAll('#cwb-guestlist .cwb-ac').forEach(d => { d.innerHTML = ''; d.classList.add('hidden'); }); }, 120); }
+export function cwbAcClose() { setTimeout(() => { if (!state) return; _acIndex = -1; document.querySelectorAll('#cwb-guestlist .cwb-ac').forEach(d => { d.innerHTML = ''; d.classList.add('hidden'); }); }, 120); }
+// Keyboard nav over the open suggestion list (#7): Down enters/advances, Up walks back to the input,
+// Enter/Space select the highlighted row (Space only WHILE a row is highlighted, so a space mid-name
+// still types). Pure acNextIndex owns the index math; this only moves the highlight + fires the pick.
+export function cwbAcKey(id, field, ev) {
+  const key = field === 'phone' ? 'ph' : 'fn';
+  const drop = $(`cwb-ac-${key}-${id}`);
+  if (!drop || drop.classList.contains('hidden')) return;
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    ev.preventDefault();
+    _acIndex = acNextIndex(_acIndex, ev.key, _acResults.length);
+    drop.querySelectorAll('.cwb-aci').forEach(el => el.classList.toggle('active', +el.dataset.i === _acIndex));
+    const act = drop.querySelector('.cwb-aci.active'); if (act) act.scrollIntoView({ block: 'nearest' });
+  } else if ((ev.key === 'Enter' || ev.key === ' ') && _acIndex >= 0) {
+    ev.preventDefault();
+    cwbAcPick(id, _acIndex);
+  }
+}
 export function cwbAcPick(id, i) {
   const c = _acResults[i]; if (!c) return;
   const g = state.guests.find(x => x.id === id); if (!g) return;
-  g.phone = _fmtPhone(c.phone);
+  g.phone = fmtPhoneDisplay(c.phone);
   g.first = c.given_name || '';
   g.last = c.family_name || '';
   // Load this returning customer's saved note (phone-keyed) and mark it loaded, so a later flush is
   // allowed to write it back; an autofill that leaves it untouched re-persists the same value (harmless).
   g.custNote = customerNote(c.phone); g.custNoteLoaded = true; g.custNoteTouched = false;
-  // Show their stored preferred tech (display only; prefTouched stays false → the entry doesn't re-stamp
-  // a preference the directory already holds).
-  const pref = preferredTechIdFor(c.phone); if (pref) g.pref = [pref];
-  _acResults = [];
+  // Show their stored preferred Hand/Pedi techs (display only; prefTouched stays false → the entry
+  // doesn't re-stamp a preference the directory already holds).
+  const roles = preferredRolesFor(c.phone); g.prefHand = roles.hand || ''; g.prefPedi = roles.pedi || '';
+  _acResults = []; _acIndex = -1;
   document.querySelectorAll('#cwb-guestlist .cwb-ac').forEach(d => { d.innerHTML = ''; d.classList.add('hidden'); });
   renderGuests(); renderNotes();
 }
+// Format the phone on blur (#5): 10 digits → (xxx) xxx-xxxx; empty stays empty so the "-" placeholder
+// shows. Then close the autocomplete (its onmousedown pick already ran, guarded by cwbAcClose's delay).
+export function cwbPhoneBlur(id) {
+  const g = state.guests.find(x => x.id === id);
+  if (g) { g.phone = fmtPhoneDisplay(g.phone); const inp = $('cwb-guestlist')?.querySelector('.cwb-gcard.active input[inputmode="tel"]'); if (inp) inp.value = g.phone; }
+  cwbAcClose();
+}
 export function cwbToggleSvc(sid) { const g = _active(); const i = g.svcs.findIndex(s => s.sid === sid); if (i >= 0) g.svcs.splice(i, 1); else g.svcs.push({ sid, tech: null, station: null }); state.selecting = null; renderAll(); }
 export function cwbRmSvc(i) { _active().svcs.splice(i, 1); state.selecting = null; renderAll(); }
-export function cwbAddPref(id) { const g = state.guests.find(x => x.id === id); if (!g.pref.length) g.pref = ['']; if (g.pref.length < 2) g.pref.push(''); renderGuests(); }
-export function cwbSetPref(id, i, v) { const g = state.guests.find(x => x.id === id); if (!g.pref.length) g.pref = ['']; g.pref[i] = v; g.prefTouched = true; }
+// Preferred tech is a plain front-desk note (#10): two role slots, remembered on the customer. Set a
+// role, flag touched so the entry re-stamps it; no re-render (the <select> keeps its own value).
+export function cwbSetPrefRole(id, role, v) { const g = state.guests.find(x => x.id === id); if (!g) return; if (role === 'hand') g.prefHand = v; else g.prefPedi = v; g.prefTouched = true; }
 export function cwbAddGuest() { const id = state.guests.length + 1; state.guests.push(_blankGuest(id, state.guests[0].phone)); state.active = id; renderAll(); }
 export function cwbRmGuest(id) {
   // Track the active guest by object identity across the id reindex — removing a guest BEFORE the active
@@ -287,6 +350,48 @@ export function cwbRmGuest(id) {
 export function cwbStartSelect(i) { state.selecting = i; renderAll(); showToast('Pick a technician in the left column'); }
 export function cwbCancelSelect() { state.selecting = null; renderAll(); }
 export function cwbAssignTech(tid) { const g = _active(); if (state.selecting == null || !g.svcs[state.selecting]) return; g.svcs[state.selecting].tech = tid; state.selecting = null; renderAll(); showToast((staffById(tid)?.name || 'Tech') + ' assigned'); }
+
+// ── Tap a tech directly in column 1 (#15): a pop-up to pick which guest + which service ──
+// Opens when a tech card is tapped outside per-service select mode. Lists every guest-service row in
+// the party; picking one assigns the tapped tech to that service (mirrors the Assign & Price idea).
+export function cwbTechTap(tid) {
+  state.techAssignFor = tid;
+  _renderTechAssign();
+  $('cwb-techassign-ov')?.classList.add('on');
+}
+function _renderTechAssign() {
+  const tid = state.techAssignFor;
+  const lbl = $('cwb-ta-tech'); if (lbl) lbl.textContent = staffById(tid)?.name || 'tech';
+  const body = $('cwb-ta-body'); if (!body) return;
+  const targets = techAssignTargets(state.guests);
+  if (!state.guests.length) { body.innerHTML = `<div class="cwb-empty">No guests yet.</div>`; return; }
+  // One block per guest (the WHOLE party) so a service-less guest shows a hint instead of silently
+  // vanishing from the list — reads as "Ann: Gel · Pedi" / "Bea: No services yet".
+  let h = '';
+  state.guests.forEach(g => {
+    const rows = targets.filter(t => t.guestId === g.id);
+    h += `<div class="cwb-ta-guest"><div class="cwb-ta-gname">${escHtml(g.first || ('Guest ' + g.id))}</div>`;
+    if (!rows.length) { h += `<div class="cwb-ta-none">No services yet</div>`; }
+    else rows.forEach(t => {
+      const v = svcById(t.sid); const curName = t.currentTech ? (staffById(t.currentTech)?.name || '') : '';
+      const mine = t.currentTech === tid;
+      h += `<button class="cwb-ta-row${mine ? ' mine' : ''}" onclick="cwbAssignTechTo(${t.guestId},${t.svcIndex})">
+        <span class="cwb-ta-svc">${escHtml(v ? (v.label || v.id) : t.sid)}</span>
+        <span class="cwb-ta-cur">${mine ? '✓ ' + escHtml(staffById(tid)?.name || '') : (curName ? 'now: ' + escHtml(curName) : 'unassigned')}</span></button>`;
+    });
+    h += '</div>';
+  });
+  body.innerHTML = h;
+}
+export function cwbAssignTechTo(guestId, svcIndex) {
+  const tid = state.techAssignFor;
+  const g = state.guests.find(x => x.id === guestId);
+  if (g && g.svcs[svcIndex]) { g.svcs[svcIndex].tech = tid; showToast((staffById(tid)?.name || 'Tech') + ' assigned'); }
+  state.techAssignFor = null;
+  $('cwb-techassign-ov')?.classList.remove('on');
+  state.active = guestId;   // surface the guest they just assigned
+  renderAll();
+}
 
 export function cwbToggleAppt() { state.isAppointment = !state.isAppointment; renderHead(); }
 export function cwbFilterSvc(v) { renderSvcs(v); }
@@ -330,9 +435,17 @@ export function cwbPickStation(code) { const g = _active(); if (g.svcs[state.sta
 export function cwbOpenPrice(sid) { const v = svcById(sid); if (!v) return; const n = $('cwb-pd-name'); if (n) n.textContent = v.label || v.id; const p = $('cwb-pd-price'); if (p) p.textContent = _priceLabel(v); const d = $('cwb-pd-desc'); if (d) d.textContent = v.desc || 'No description on file. Final pricing is set by the tech at checkout.'; $('cwb-price-ov')?.classList.add('on'); }
 
 // phone numpad
-export function cwbOpenNumpad() { const g = _active(); const el = $('cwb-np-disp'); if (el) el.textContent = g.phone || '—'; $('cwb-np-ov')?.classList.add('on'); }
-export function cwbNumKey(k) { const g = _active(); if (k === 'ac') g.phone = ''; else if (k === 'back') g.phone = (g.phone || '').slice(0, -1); else g.phone = (g.phone || '') + k; const el = $('cwb-np-disp'); if (el) el.textContent = g.phone || '—'; renderGuests(); renderNotes(); }
-export function cwbClosePop(id) { $(id)?.classList.remove('on'); }
+export function cwbOpenNumpad() { const g = _active(); const el = $('cwb-np-disp'); if (el) el.textContent = fmtPhoneDisplay(g.phone) || '—'; $('cwb-np-ov')?.classList.add('on'); }
+// Edit on the DIGITS (so backspace works through a formatted string), then store + show formatted (#5).
+export function cwbNumKey(k) {
+  const g = _active();
+  let d = (g.phone || '').replace(/\D/g, '');
+  if (k === 'ac') d = ''; else if (k === 'back') d = d.slice(0, -1); else d = (d + k).slice(0, 11);
+  g.phone = fmtPhoneDisplay(d);
+  const el = $('cwb-np-disp'); if (el) el.textContent = g.phone || '—';
+  renderGuests(); renderNotes();
+}
+export function cwbClosePop(id) { if (state && id === 'cwb-techassign-ov') state.techAssignFor = null; $(id)?.classList.remove('on'); }
 
 // submit — build entries from the pure core, hand to the shared queue routing
 function _wbInput() {
@@ -343,7 +456,8 @@ function _wbInput() {
       services: g.svcs.map(s => ({ sid: s.sid, techId: s.tech, station: s.station })),
       visitNote: g.visitNote || '',
       prefTouched: !!g.prefTouched,
-      preferredTechIds: (g.pref || []).filter(Boolean),
+      preferredHandTechId: g.prefHand || '',
+      preferredPediTechId: g.prefPedi || '',
     })),
   };
 }

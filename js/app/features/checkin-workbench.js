@@ -6,7 +6,8 @@
 //
 // The entry shape here is the fixed contract shared with the old collect path + the kiosk:
 //   { id, name, phone, services[], status:'waiting', checkinTime, isNew:false, skipSquare, isAppointment,
-//     txnNote?, preferredTechId?, preferredTechIds?, assignments?, groupId?, groupColor?, groupLabel? }
+//     txnNote?, preferredTechId?, preferredTechIds?, preferredHandTechId?, preferredPediTechId?,
+//     assignments?, groupId?, groupColor?, groupLabel? }
 
 // W2-7 assign-at-check-in core (moved here from queue.js, verbatim). One assignment per selected
 // service that HAS a tech chosen — a blank service contributes nothing, so an unassigned walk-in keeps
@@ -127,13 +128,19 @@ export function workbenchStateToEntries(state, deps) {
     const vn = (g.visitNote || '').trim();
     if (vn) entry.txnNote = vn;
 
-    // Preferred techs — up to 2. Only stamp when the picker was touched (tri-state parity: id = set,
-    // cleared = null, untouched = key absent). `preferredTechId` keeps the legacy singular value (the
-    // FIRST id) so every existing reader works unchanged; `preferredTechIds` is the additive array.
+    // Preferred techs — two explicit roles (Hand / Pedi). Only stamp when the picker was touched
+    // (tri-state parity: id = set, cleared = null, untouched = keys absent). The role keys are the
+    // additive truth; the legacy `preferredTechId` (= Hand, or Pedi when no Hand) and `preferredTechIds`
+    // array are kept populated so every existing reader (badge/nudge, ensureCustomerInStore) works
+    // unchanged.
     if (g.prefTouched) {
-      const prefs = (g.preferredTechIds || []).filter(Boolean).slice(0, 2);
-      entry.preferredTechId = prefs[0] || null;
-      if (prefs.length) entry.preferredTechIds = prefs;
+      const hand = g.preferredHandTechId || null;
+      const pedi = g.preferredPediTechId || null;
+      entry.preferredHandTechId = hand;
+      entry.preferredPediTechId = pedi;
+      entry.preferredTechId = hand || pedi || null;
+      const list = [hand, pedi].filter(Boolean);
+      if (list.length) entry.preferredTechIds = list;
     }
 
     const asn = buildCheckinAssignments(services, picks, now);
@@ -199,4 +206,49 @@ export function workbenchNotesToFlush(guests) {
 export function checkinWbUrlOverride(search) {
   const m = /[?&]checkinwb=([01])(?=&|$)/.exec(String(search || ''));
   return m ? m[1] : null;
+}
+
+// ── Small UI-logic helpers (pure so they are unit-tested; the UI module wires them to the DOM) ──
+// Phone display formatter: 10 digits → "(xxx) xxx-xxxx" (leading US "1" stripped); anything shorter
+// passes through unchanged so a half-typed number keeps its digits; empty → "" (the field then shows
+// its "-" placeholder). Single source of truth for #5 (field blur + the numpad display).
+export function fmtPhoneDisplay(raw) {
+  const d = String(raw || '').replace(/\D/g, '').replace(/^1(\d{10})$/, '$1').slice(0, 10);
+  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : String(raw || '');
+}
+
+// Keyboard nav over the returning-customer autocomplete list (#7). `current` is the highlighted row
+// index (-1 = focus still in the input). ArrowDown enters the list and advances, clamped at the last
+// row; ArrowUp walks back and releases to the input at -1; any other key leaves the index unchanged.
+export function acNextIndex(current, key, len) {
+  const n = len | 0;
+  if (key === 'ArrowDown') return n ? Math.min((current < 0 ? -1 : current) + 1, n - 1) : -1;
+  if (key === 'ArrowUp') return current <= 0 ? -1 : current - 1;
+  return current;
+}
+
+// A technician's current live status for the column dot/outline (#2): "inservice" (green) when they
+// have an in-service assignment on a non-paid live-queue entry, else null (free). Paid/legacy-"done"
+// entries are ignored (the tech is free again). Pure: the UI passes getState().queue in.
+export function techLiveStatus(techId, queue) {
+  const paid = s => s === 'paid' || s === 'done';
+  for (const e of (queue || [])) {
+    if (paid(e.status)) continue;
+    for (const a of (e.assignments || [])) {
+      if (a.techId === techId && a.status === 'inservice') return 'inservice';
+    }
+  }
+  return null;
+}
+
+// Flatten the open party into one row per guest-service for the "tap a tech → which guest + service"
+// pop-up (#15). A guest with no services contributes nothing. guestName falls back to "Guest N".
+export function techAssignTargets(guests) {
+  const out = [];
+  (guests || []).forEach(g => {
+    (g.svcs || []).forEach((s, i) => {
+      out.push({ guestId: g.id, guestName: g.first || ('Guest ' + g.id), svcIndex: i, sid: s.sid, currentTech: s.tech || null });
+    });
+  });
+  return out;
 }
