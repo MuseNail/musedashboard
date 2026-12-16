@@ -14,11 +14,13 @@ import { isPaidStatus } from './status.js';
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { filterCustomers, customerNote, preferredRolesFor, persistCustomerNote } from './square-customers.js';
 import { waiverActive } from '../waiver-util.js';
-import { checkinCounterCells, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, fmtPhoneDisplay, acNextIndex, techAssignTargets } from './checkin-workbench.js';
+import { checkinCounterCells, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, fmtPhoneDisplay, acNextIndex, techAssignTargets, MAX_PARTY, canAddPartyGuest, sortTechsAlpha } from './checkin-workbench.js';
 
 const cfg = () => getState().config || {};
 const svcById = id => (cfg().services || []).find(s => s.id === id);
 const staffById = id => (cfg().staff || []).find(s => s.id === id);
+// ALL active techs, alphabetical — the preferred-tech picker is customer-level, not today's turn order.
+const _allTechsAlpha = () => sortTechsAlpha((cfg().staff || []).filter(s => !(cfg().inactive_staff || []).includes(s.id)));
 const qState = () => getState().queue || [];
 const $ = id => document.getElementById(id);
 
@@ -41,7 +43,7 @@ let _acIndex = -1;     // keyboard-highlighted row in the open autocomplete list
 function _blankGuest(id, phone) { return { id, first: '', last: '', phone: phone || '', prefHand: '', prefPedi: '', prefTouched: false, custNote: '', custNoteLoaded: false, custNoteTouched: false, visitNote: '', svcs: [] }; }
 function _active() { return state.guests.find(g => g.id === state.active); }
 // <option> list for a preferred-tech select, selecting the stored id.
-function _techOpts(selId) { return `<option value="">— none —</option>` + _checkedInTechs().map(t => `<option value="${escAttrJs(t.id)}"${selId === t.id ? ' selected' : ''}>${escHtml(t.name || '')}</option>`).join(''); }
+function _techOpts(selId) { return `<option value="">— none —</option>` + _allTechsAlpha().map(t => `<option value="${escAttrJs(t.id)}"${selId === t.id ? ' selected' : ''}>${escHtml(t.name || '')}</option>`).join(''); }
 
 export function checkinWorkbenchOpen() {
   window.floorClearPendingSeat?.();   // retire any stale floor-plan chair target, like showManualAdd
@@ -182,7 +184,9 @@ function renderGuests() {
         ${srows}
       </div></div>`;
   });
-  h += `<button class="cwb-addperson" onclick="cwbAddGuest()"><span class="msym">group_add</span>Add another person to party</button>`;
+  h += canAddPartyGuest(state.guests.length)
+    ? `<button class="cwb-addperson" onclick="cwbAddGuest()"><span class="msym">group_add</span>Add another person to party</button>`
+    : `<div class="cwb-addperson cwb-addperson-max"><span class="msym">group</span>Max ${MAX_PARTY} people per check-in</div>`;
   const list = $('cwb-guestlist'); if (list) list.innerHTML = h;
   // Est. from $NN (owner decision A — priced services only; "—" when none priced)
   let total = 0, any = false;
@@ -231,11 +235,11 @@ function renderNotes() {
       <label class="cwb-prefrole"><span>Pedi</span><select onchange="cwbSetPrefRole(${g.id},'pedi',this.value)">${_techOpts(g.prefPedi)}</select></label>
     </div>
     <div class="cwb-nlbl">Customer note</div>
-    <textarea class="cwb-narea" placeholder="Allergies, preferences…" oninput="cwbSetField(${g.id},'custNote',this.value)">${escHtml(g.custNote || '')}</textarea>
+    <textarea class="cwb-narea cwb-narea--cust" placeholder="Allergies, preferences…" oninput="cwbSetField(${g.id},'custNote',this.value)">${escHtml(g.custNote || '')}</textarea>
     <div class="cwb-nlbl">Last 3 visits</div>
     <div class="cwb-hist">${_visitHistory(g.phone, g.first)}</div>
     <div class="cwb-nlbl">Note for this visit</div>
-    <textarea class="cwb-narea" placeholder="e.g. design on ring fingers…" oninput="cwbSetField(${g.id},'visitNote',this.value)">${escHtml(g.visitNote || '')}</textarea>`;
+    <textarea class="cwb-narea cwb-narea--visit" placeholder="e.g. design on ring fingers…" oninput="cwbSetField(${g.id},'visitNote',this.value)">${escHtml(g.visitNote || '')}</textarea>`;
 }
 // Real last-3 visit lines (date · services · tech · amount + note), reusing the same lastVisitsCompact
 // helper the old modal + A&P box use — parity, not a count placeholder.
@@ -335,7 +339,7 @@ export function cwbRmSvc(i) { _active().svcs.splice(i, 1); state.selecting = nul
 // Preferred tech is a plain front-desk note (#10): two role slots, remembered on the customer. Set a
 // role, flag touched so the entry re-stamps it; no re-render (the <select> keeps its own value).
 export function cwbSetPrefRole(id, role, v) { const g = state.guests.find(x => x.id === id); if (!g) return; if (role === 'hand') g.prefHand = v; else g.prefPedi = v; g.prefTouched = true; }
-export function cwbAddGuest() { const id = state.guests.length + 1; state.guests.push(_blankGuest(id, '')); state.active = id; renderAll(); }
+export function cwbAddGuest() { if (!canAddPartyGuest(state.guests.length)) return; const id = state.guests.length + 1; state.guests.push(_blankGuest(id, '')); state.active = id; renderAll(); }
 export function cwbRmGuest(id) {
   // Track the active guest by object identity across the id reindex — removing a guest BEFORE the active
   // one shifts later ids down, so a plain clamp would silently move "Active" to the wrong card.

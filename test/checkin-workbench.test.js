@@ -3,7 +3,31 @@
 // Run: node --test-force-exit --test test/checkin-workbench.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride, fmtPhoneDisplay, acNextIndex, techAssignTargets } from '../js/app/features/checkin-workbench.js';
+import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride, fmtPhoneDisplay, acNextIndex, techAssignTargets, MAX_PARTY, canAddPartyGuest, sortTechsAlpha } from '../js/app/features/checkin-workbench.js';
+
+// ── MAX_PARTY / canAddPartyGuest: a check-in holds at most 4 people ──
+test('canAddPartyGuest: allows up to MAX_PARTY (4), blocks the 5th', () => {
+  assert.equal(MAX_PARTY, 4);
+  assert.equal(canAddPartyGuest(0), true);
+  assert.equal(canAddPartyGuest(undefined), true);   // (count||0) fallback
+  assert.equal(canAddPartyGuest(1), true);
+  assert.equal(canAddPartyGuest(3), true);
+  assert.equal(canAddPartyGuest(4), false);   // already at the cap
+  assert.equal(canAddPartyGuest(5), false);
+});
+
+// ── sortTechsAlpha: preferred-tech list is customer-level → ALL techs, alphabetical (not turn order) ──
+test('sortTechsAlpha: sorts by name case-insensitively, leaves input unmutated', () => {
+  const techs = [{ id: 't1', name: 'Bao' }, { id: 't2', name: 'anna' }, { id: 't3', name: 'Carmen' }];
+  const out = sortTechsAlpha(techs);
+  assert.deepEqual(out.map(t => t.name), ['anna', 'Bao', 'Carmen']);
+  assert.deepEqual(techs.map(t => t.name), ['Bao', 'anna', 'Carmen']);   // original untouched
+});
+test('sortTechsAlpha: missing/blank names sort last; empty input → []', () => {
+  const out = sortTechsAlpha([{ id: 'a', name: 'Zoe' }, { id: 'b' }, { id: 'c', name: 'Amy' }]);
+  assert.deepEqual(out.map(t => t.id), ['c', 'a', 'b']);
+  assert.deepEqual(sortTechsAlpha([]), []);
+});
 
 // ── checkinWbUrlOverride: ?checkinwb=1|0 → opt this browser in/out of the workbench (device-local) ──
 test('checkinWbUrlOverride reads ?checkinwb=1 / =0 and ignores everything else', () => {

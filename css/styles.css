@@ -1700,7 +1700,7 @@
 .cwb-x { width:34px; height:34px; border-radius:9px; border:0; background:transparent; color:var(--on-surface-variant); cursor:pointer; font-size:22px; display:grid; place-items:center; }
 .cwb-x:hover { background:var(--glass-tray-bg); }
 
-.cwb-cols { display:grid; grid-template-columns:224px 258px minmax(0,1fr) 262px; flex:1 1 auto; min-height:0; height:min(820px,86vh); }
+.cwb-cols { display:grid; grid-template-columns:224px 258px minmax(0,1fr) 360px; flex:1 1 auto; min-height:0; height:min(820px,86vh); }
 .cwb-col { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--divider); }
 .cwb-col:last-child { border-right:0; }
 .cwb-colhead { display:flex; align-items:center; gap:8px; padding:12px 14px; flex-shrink:0; }
@@ -1804,25 +1804,33 @@
 .cwb-srm:hover { background:rgba(176,32,32,.1); color:var(--error); }
 .cwb-addperson { width:100%; display:flex; align-items:center; justify-content:center; gap:8px; font:inherit; font-size:13.5px; font-weight:600; color:var(--on-surface-variant); background:transparent; border:1.5px dashed var(--outline-variant); border-radius:14px; padding:13px; cursor:pointer; }
 .cwb-addperson:hover { background:var(--brand-tint); border-color:var(--brand-tint-border); color:var(--primary); }
+/* at the 4-person cap the button becomes a muted, non-interactive notice */
+.cwb-addperson-max, .cwb-addperson-max:hover { cursor:default; border-style:solid; opacity:.65; background:transparent; border-color:var(--outline-variant); color:var(--on-surface-variant); }
 
 /* notes */
 /* #3 the "guest information" banner is a dark-brown OUTLINE + much lighter fill (not the solid-brown
    button look) — only the footer Check-in button stays solid brown. The active-guest pill is emphasized
    with the same outline+tint, never a second solid-brown control. */
-.cwb-ownerban { border-radius:14px; background:var(--brand-tint); border:1.5px solid var(--primary); color:var(--on-surface); padding:10px 13px; margin-bottom:10px; }
+.cwb-ownerban { flex:none; border-radius:14px; background:var(--brand-tint); border:1.5px solid var(--primary); color:var(--on-surface); padding:10px 13px; margin-bottom:10px; }
 .cwb-ownerban .ob-g { font-size:10px; font-weight:800; letter-spacing:.05em; color:var(--primary); }
 .cwb-ownerban .ob-nm { font-size:16px; font-weight:700; margin-top:1px; }
 .cwb-ownerban .ob-ph { font-size:12px; color:var(--on-surface-variant); font-weight:500; }
-.cwb-pills { display:flex; gap:6px; margin-top:9px; flex-wrap:wrap; }
-.cwb-pill { font:inherit; font-size:12px; font-weight:600; padding:4px 11px; border-radius:999px; border:1px solid var(--outline-variant); background:transparent; color:var(--on-surface-variant); cursor:pointer; }
+/* Equal-width tabs so all 4 (the party cap) always sit on one line; long names truncate with … */
+.cwb-pills { display:flex; gap:6px; margin-top:9px; }
+.cwb-pill { flex:1 1 0; min-width:0; max-width:110px; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:inherit; font-size:12px; font-weight:600; padding:4px 8px; border-radius:999px; border:1px solid var(--outline-variant); background:transparent; color:var(--on-surface-variant); cursor:pointer; }
 .cwb-pill.on { background:var(--glass-modal-bg); border-color:var(--primary); color:var(--primary); font-weight:700; }
 /* preferred Hand/Pedi techs (#10) — two labelled selects at the TOP of the notes column (reference only) */
-.cwb-prefnotes { display:flex; gap:8px; margin-bottom:2px; }
+.cwb-prefnotes { flex:none; display:flex; gap:8px; margin-bottom:2px; }
 .cwb-prefrole { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--outline); }
 .cwb-prefrole select { font:inherit; font-size:12.5px; font-weight:500; text-transform:none; letter-spacing:0; color:var(--on-surface); padding:6px 8px; border-radius:7px; border:1px solid var(--input-border); background:var(--input-bg); }
-.cwb-nlbl { font-size:11px; font-weight:700; color:var(--outline); margin:12px 0 5px; }
+.cwb-nlbl { font-size:11px; font-weight:700; color:var(--outline); margin:12px 0 5px; flex:none; }
 .cwb-narea { width:100%; font:inherit; font-size:13.5px; line-height:1.55; padding:10px; border-radius:10px; border:1px solid var(--input-border); background:var(--input-bg); color:var(--on-surface); resize:none; min-height:64px; }
-.cwb-hist { font-size:12.5px; color:var(--on-surface-variant); background:var(--glass-tray-bg); border-radius:10px; padding:4px 10px; min-height:46px; }
+/* Notes column spreads vertically: Customer note takes the leftover room, visit history gets a set
+   height, and "Note for this visit" is a fixed 3 lines. #cwb-notescol is a .cwb-colbody (flex:1 already). */
+#cwb-notescol { display:flex; flex-direction:column; }
+.cwb-narea--cust { flex:1 1 auto; min-height:90px; }
+.cwb-narea--visit { flex:none; height:84px; min-height:0; }   /* ≈ 3 lines (3×1.55em + padding) */
+.cwb-hist { font-size:12.5px; color:var(--on-surface-variant); background:var(--glass-tray-bg); border-radius:10px; padding:4px 10px; flex:none; height:132px; overflow-y:auto; scrollbar-width:thin; }
 .cwb-hist-empty { display:grid; place-items:center; min-height:40px; text-align:center; font-style:italic; padding:6px; }
 .cwb-hist-row { padding:5px 0; border-bottom:1px solid var(--divider); }
 .cwb-hist-row:last-child { border-bottom:0; }

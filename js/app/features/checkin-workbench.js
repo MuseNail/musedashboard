@@ -238,3 +238,20 @@ export function techAssignTargets(guests) {
   });
   return out;
 }
+
+// A single check-in/ticket holds at most 4 people (front-desk cap; keeps the party tabs to one row).
+export const MAX_PARTY = 4;
+export function canAddPartyGuest(count) { return (count || 0) < MAX_PARTY; }
+
+// Preferred tech is a CUSTOMER-level note (persists with the person, not this visit), so its picker lists
+// every (active) tech alphabetically — unlike the Technicians column, which follows today's turn order.
+// Blank names sort last. Returns a new array; never mutates the input.
+export function sortTechsAlpha(techs) {
+  return (techs || []).slice().sort((a, b) => {
+    const an = (a && a.name || '').trim(), bn = (b && b.name || '').trim();
+    if (!an && !bn) return 0;
+    if (!an) return 1;
+    if (!bn) return -1;
+    return an.localeCompare(bn, undefined, { sensitivity: 'base' });
+  });
+}
