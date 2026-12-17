@@ -248,6 +248,29 @@ export function checkinWorkbenchEnabled(configVal, deviceFlag) {
   return configVal !== false;
 }
 
+// Is the reskinned Assign & Price picker (turn-board tech cards + chair picker + notes spread) active?
+// Mirrors checkinWorkbenchEnabled's device-override shape BUT defaults OFF: A&P is the money modal on
+// every ticket, so the parity reskin ships dark until the owner flips config.ap_parity=true salon-wide
+// (and a device can force it on/off via ?apparity=1|0 for verification). Default: only an explicit
+// config.ap_parity === true turns it on.
+export function apParityEnabled(configVal, deviceFlag) {
+  if (deviceFlag === '1') return true;
+  if (deviceFlag === '0') return false;
+  return configVal === true;
+}
+// Device opt-in/out for the A&P parity picker via ?apparity=1|0 (mirrors checkinWbUrlOverride).
+export function apParityUrlOverride(search) {
+  const m = /[?&]apparity=([01])(?=&|$)/.exec(String(search || ''));
+  return m ? m[1] : null;
+}
+// The ONE wax-detection rule (first dedicated-bonus service whose abbr/label reads as wax), shared by
+// the check-in workbench AND Assign & Price so the 3rd counter cell can never drift between them. Pure:
+// callers pass getDedicatedBonusServices() — this module stays DOM/turns-free.
+export function waxBonusServiceId(dedicatedBonusServices) {
+  const m = (dedicatedBonusServices || []).find(d => /wax/i.test(d.abbr || '') || /wax/i.test(d.label || ''));
+  return m ? m.id : null;
+}
+
 // A single check-in/ticket holds at most 4 people (front-desk cap; keeps the party tabs to one row).
 export const MAX_PARTY = 4;
 export function canAddPartyGuest(count) { return (count || 0) < MAX_PARTY; }

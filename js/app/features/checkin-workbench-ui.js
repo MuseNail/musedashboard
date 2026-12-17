@@ -14,7 +14,8 @@ import { isPaidStatus } from './status.js';
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { filterCustomers, customerNote, preferredRolesFor, persistCustomerNote } from './square-customers.js';
 import { waiverActive } from '../waiver-util.js';
-import { checkinCounterCells, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, fmtPhoneDisplay, acNextIndex, techAssignTargets, MAX_PARTY, canAddPartyGuest, sortTechsAlpha } from './checkin-workbench.js';
+import { checkinCounterCells, workbenchValidate, workbenchStateToEntries, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, fmtPhoneDisplay, acNextIndex, techAssignTargets, MAX_PARTY, canAddPartyGuest, sortTechsAlpha, waxBonusServiceId } from './checkin-workbench.js';
+import { techCardHtml, floorTilesHtml, techAvatarColor } from './pickers-shared.js';
 
 const cfg = () => getState().config || {};
 const svcById = id => (cfg().services || []).find(s => s.id === id);
@@ -24,11 +25,9 @@ const _allTechsAlpha = () => sortTechsAlpha((cfg().staff || []).filter(s => !(cf
 const qState = () => getState().queue || [];
 const $ = id => document.getElementById(id);
 
-const _AV = ['#7c5cbf', '#1a7aa8', '#2a7a4f', '#b0612a', '#8f1a5c', '#1a5252', '#7a4f1a'];
-function _avColor(t) { let h = 0; for (const ch of String((t && (t.id || t.name)) || '')) h = (h * 31 + ch.charCodeAt(0)) % 9973; return _AV[h % _AV.length]; }
 // The dedicated bonus service that drives the 3rd ("wax") counter cell. Data-driven: the first live
 // always-bonus service whose abbr/label reads as wax; null when none is configured (cell shows 0).
-function _waxServiceId() { const m = getDedicatedBonusServices().find(d => /wax/i.test(d.abbr || '') || /wax/i.test(d.label || '')); return m ? m.id : null; }
+function _waxServiceId() { return waxBonusServiceId(getDedicatedBonusServices()); }
 // Base price → label, null-guarded (this salon is heavily tech-priced, so baseCost is often null).
 function _priceLabel(s) { return (s && s.baseCost != null && s.baseCost !== '') ? money(s.baseCost) : '—'; }
 // Checked-in techs IN TURN-BOARD ORDER (getActiveTurnsOrder = the exact sequence the Turns board shows),
@@ -113,18 +112,11 @@ function renderTechs() {
     const pal = turnsTechPalette(sc.label);
     const avail = sc.label === 'Available';
     const isNext = t.id === nextId && avail;   // only an idle, available tech is "next up"
-    const dotStyle = `background:${pal.line}`;
-    const avRing = avail ? '' : `;box-shadow:0 0 0 2px ${pal.line}`;
-    const tr = cells.map((c, i) => `<div class="cwb-tcell cwb-tc-${c.key}${c.n ? '' : ' z'}">${c.n}${['t', 'b', 'w'][i]}</div>`).join('');
     // Tap handler: in per-service select mode → assign to that service; otherwise (#15) open the
     // "which guest + which service" pop-up for this tech.
     const tap = sel ? `cwbAssignTech('${escAttrJs(t.id)}')` : `cwbTechTap('${escAttrJs(t.id)}')`;
-    // Status word is ALWAYS the real status (e.g. "Available"); the next-up tech keeps that word and gets
-    // a separate "Next" badge BELOW it (mirrors the Turns board, which shows Available + a Next-up badge).
-    h += `<div class="cwb-tech${isNext ? ' is-next' : ''}" onclick="${tap}">
-      <div class="cwb-av" style="background:${_avColor(t)}${avRing}">${escHtml((t.name || '?').charAt(0).toUpperCase())}<span class="cwb-tdot" style="${dotStyle}"></span></div>
-      <div class="cwb-meta"><div class="cwb-nm">${escHtml(t.name || '')}</div><div class="cwb-st" style="color:${pal.line}">${pal.word}</div>${isNext ? '<div class="cwb-nextbadge"><span class="msym">arrow_upward</span>Next</div>' : ''}</div>
-      <div class="cwb-ttrack">${tr}</div></div>`;
+    // Card markup is the SHARED builder (pickers-shared.js) so Assign & Price renders identically.
+    h += techCardHtml({ name: t.name, avColor: techAvatarColor(t), palLine: pal.line, palWord: pal.word, isNext, avail, cells, onclick: tap });
   });
   const list = $('cwb-techlist'); if (list) list.innerHTML = h;
 }
@@ -424,14 +416,7 @@ function _renderFloor() {
   });
   const grid = $('cwb-floorgrid'); if (!grid) return;
   if (!model.tiles.length) { grid.innerHTML = `<div class="cwb-empty">No stations configured.</div>`; return; }
-  const hex6 = c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
-  const tiles = model.tiles.map(t => {
-    const fs = Math.max(9, Math.min(15, Math.round(t.h * 0.34)));
-    let style = `left:${t.left}px;top:${t.top}px;width:${t.w}px;height:${t.h}px;font-size:${fs}px`;
-    if (t.state === 'open' && hex6(t.color)) style += `;background:${t.color}1f;border-color:${t.color}99;color:${t.color}`;
-    return `<div class="cwb-fp-tile ${t.state}" style="${style}" onclick="cwbPickStation('${escAttrJs(t.id)}')">${escHtml(t.label)}</div>`;
-  }).join('');
-  grid.innerHTML = `<div class="cwb-fp-canvas" style="width:${model.width}px;height:${model.height}px">${tiles}</div>`;
+  grid.innerHTML = floorTilesHtml(model, 'cwbPickStation');   // shared builder (pickers-shared.js)
 }
 export function cwbPickStation(code) { const g = _active(); if (g.svcs[state.stationFor]) g.svcs[state.stationFor].station = code || null; cwbClosePop('cwb-floor-ov'); renderGuests(); if (code) showToast('Chair ' + code + ' selected'); }
 

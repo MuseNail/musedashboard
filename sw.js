@@ -60,6 +60,7 @@ const PRECACHE_URLS = [
   '/musedashboard/js/app/features/checkin-handoff.js',
   '/musedashboard/js/app/features/checkin-workbench.js',
   '/musedashboard/js/app/features/checkin-workbench-ui.js',
+  '/musedashboard/js/app/features/pickers-shared.js',
   '/musedashboard/js/app/features/dup-guard.js',
   '/musedashboard/js/app/features/sync-banner.js',
   '/musedashboard/js/app/features/status.js',

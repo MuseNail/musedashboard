@@ -3,7 +3,16 @@
 // Run: node --test-force-exit --test test/checkin-workbench.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride, fmtPhoneDisplay, acNextIndex, techAssignTargets, MAX_PARTY, canAddPartyGuest, sortTechsAlpha, checkinWorkbenchEnabled } from '../js/app/features/checkin-workbench.js';
+import { buildCheckinAssignments, workbenchValidate, workbenchStateToEntries, checkinCounterCells, stationZones, workbenchNotesToFlush, workbenchWaiverChrome, floorPickerModel, checkinWbUrlOverride, fmtPhoneDisplay, acNextIndex, techAssignTargets, MAX_PARTY, canAddPartyGuest, sortTechsAlpha, checkinWorkbenchEnabled, waxBonusServiceId } from '../js/app/features/checkin-workbench.js';
+
+// ── waxBonusServiceId: the ONE wax-detection rule, shared by check-in + Assign & Price (no drift) ──
+test('waxBonusServiceId: first dedicated-bonus service whose abbr or label reads as wax', () => {
+  assert.equal(waxBonusServiceId([{ id: 'a', abbr: 'GEL' }, { id: 'w', abbr: 'WAX' }, { id: 'w2', label: 'Eyebrow Wax' }]), 'w');  // abbr match, first wins
+  assert.equal(waxBonusServiceId([{ id: 'x', label: 'Waxing' }]), 'x');   // label match, case-insensitive
+  assert.equal(waxBonusServiceId([{ id: 'a', abbr: 'GEL' }]), null);      // no wax service
+  assert.equal(waxBonusServiceId([]), null);
+  assert.equal(waxBonusServiceId(undefined), null);                       // defensive: no list
+});
 
 // ── checkinWorkbenchEnabled: v6.45 go-live — workbench is the DEFAULT check-in surface ──
 test('checkinWorkbenchEnabled: salon default is ON; config false is the instant rollback', () => {

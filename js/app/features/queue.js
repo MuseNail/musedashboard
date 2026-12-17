@@ -18,7 +18,8 @@ import { squareUpsertCustomer, upsertPartyCustomers, showEditCustomer, customerD
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { waiverActive } from '../waiver-util.js';
 import { HANDOFF_TTL_MS, handoffNonce, handoffEntryId, buildHandoff, handoffTombstone, handoffIsTombstone, handoffResult, handoffPrimaryName, handoffMultiGuest } from './checkin-handoff.js';
-import { buildCheckinAssignments, checkinWbUrlOverride, checkinWorkbenchEnabled } from './checkin-workbench.js';
+import { buildCheckinAssignments, checkinWbUrlOverride, checkinWorkbenchEnabled, apParityEnabled, apParityUrlOverride, checkinCounterCells, floorPickerModel, waxBonusServiceId } from './checkin-workbench.js';
+import { techCardHtml, floorTilesHtml, techAvatarColor } from './pickers-shared.js';
 
 const cfg   = () => getState().config;
 const q     = () => getState().queue;
@@ -663,10 +664,17 @@ function _manualHistoryHtml(phone, name, records) {
 // box's three sections. `recs` is buildCombinedRecords() computed ONCE per render and threaded in
 // (a party would otherwise rebuild it per guest). `seenKeys` tracks phone keys already given an
 // editable box so a second party member sharing a phone gets a read-only shared view (no collision).
-function _assignGuestNotesHtml(e, recs, seenKeys) {
+function _assignGuestNotesHtml(e, recs, seenKeys, apOn) {
   // Styled to look EXACTLY like the check-in notes box (manualGuestBoxHtml): same 248px column, the
-  // same _MANUAL_TA / _NOTE6_H textareas, a borderless 124px history, and margin-top label spacing.
+  // same _MANUAL_TA / _NOTE6_H textareas, a borderless history, and margin-top label spacing.
+  // Parity (apOn): spread the fields like the check-in Notes column — customer note flex:1 (dominant)
+  // with a protective min-height so it only ever GROWS, never collapses below today's size; history a
+  // fixed box; visit note ~3 lines. The .ga-note-box.ap-spread CSS bounds the box height. The SAVE
+  // hooks are untouched: .ga-custnote / .ga-visitnote / [data-assign-entry] / .ga-phone all preserved.
   const lab = 'text-[11px] font-body font-semibold text-primary uppercase tracking-widest block mb-1';
+  const noteStyle = apOn ? 'flex:1 1 auto;min-height:134px' : _NOTE6_H;
+  const histStyle = apOn ? 'height:132px' : 'height:124px';
+  const visitStyle = apOn ? 'height:84px' : _NOTE6_H;
   const pk = notePhoneKey(e.phone);
   const dupe = !!pk && seenKeys.has(pk);
   if (pk) seenKeys.add(pk);
@@ -675,13 +683,13 @@ function _assignGuestNotesHtml(e, recs, seenKeys) {
   if (!pk) {
     // No phone on file → no key to save under. Disable the box so a typed note isn't silently dropped
     // (the FD adds a phone, then the note field enables on the next re-render), mirroring the old panel.
-    custBox = `<textarea class="${_MANUAL_TA} opacity-60" disabled placeholder="Add a phone number to save a customer note" style="${_NOTE6_H}"></textarea>`;
+    custBox = `<textarea class="${_MANUAL_TA} opacity-60" disabled placeholder="Add a phone number to save a customer note" style="${noteStyle}"></textarea>`;
   } else if (dupe) {
-    custBox = `<div class="w-full rounded-lg border border-dashed border-surface-container-high bg-surface-container-lowest px-2.5 py-1.5 text-sm font-body text-on-surface-variant overflow-hidden" style="${_NOTE6_H}"><span class="text-[10px] uppercase tracking-widest text-outline block mb-0.5">Shared · read-only</span>${note ? escHtml(note) : '<span class="italic">Shared with another guest on this ticket</span>'}</div>`;
+    custBox = `<div class="w-full rounded-lg border border-dashed border-surface-container-high bg-surface-container-lowest px-2.5 py-1.5 text-sm font-body text-on-surface-variant overflow-hidden" style="${noteStyle}"><span class="text-[10px] uppercase tracking-widest text-outline block mb-0.5">Shared · read-only</span>${note ? escHtml(note) : '<span class="italic">Shared with another guest on this ticket</span>'}</div>`;
   } else {
-    custBox = `<textarea class="ga-custnote ${_MANUAL_TA}" oninput="assignGuestCustNoteInput('${e.id}')" placeholder="Allergies, preferences…" style="${_NOTE6_H}">${escHtml(note)}</textarea>`;
+    custBox = `<textarea class="ga-custnote ${_MANUAL_TA}" oninput="assignGuestCustNoteInput('${e.id}')" placeholder="Allergies, preferences…" style="${noteStyle}">${escHtml(note)}</textarea>`;
   }
-  return `<div class="ga-note-box flex-shrink-0 flex flex-col bg-surface-container-low rounded-xl border border-surface-container-high p-3" data-assign-entry="${e.id}" style="width:248px">
+  return `<div class="ga-note-box${apOn ? ' ap-spread' : ''} flex-shrink-0 flex flex-col bg-surface-container-low rounded-xl border border-surface-container-high p-3" data-assign-entry="${e.id}" style="width:248px">
     <div class="flex items-baseline justify-between gap-2 mb-1" style="height:20px">
       <span class="font-headline font-semibold text-on-surface text-sm truncate">${escHtml((e.name || '').trim() || 'Guest')}</span>
       <span class="text-[11px] font-body text-on-surface-variant flex-shrink-0">${escHtml(_fmtPhone(e.phone))}</span>
@@ -689,9 +697,9 @@ function _assignGuestNotesHtml(e, recs, seenKeys) {
     <label class="${lab}">Customer note</label>
     ${custBox}
     <label class="${lab}" style="margin-top:11px">Last 3 visits</label>
-    <div id="ga-hist-${e.id}" class="overflow-y-auto" style="height:124px">${_manualHistoryHtml(e.phone, (e.name || '').trim(), recs)}</div>
+    <div id="ga-hist-${e.id}" class="overflow-y-auto" style="${histStyle}">${_manualHistoryHtml(e.phone, (e.name || '').trim(), recs)}</div>
     <label class="${lab}" style="margin-top:11px">Note for this visit <span class="text-outline normal-case tracking-normal">· optional</span></label>
-    <textarea class="ga-visitnote ${_MANUAL_TA}" oninput="assignGuestVisitNoteInput('${e.id}')" placeholder="e.g., design on ring fingers…" style="${_NOTE6_H}">${escHtml(e.txnNote || '')}</textarea>
+    <textarea class="ga-visitnote ${_MANUAL_TA}" oninput="assignGuestVisitNoteInput('${e.id}')" placeholder="e.g., design on ring fingers…" style="${visitStyle}">${escHtml(e.txnNote || '')}</textarea>
   </div>`;
 }
 // W2-4: "— None —" + active staff, for the per-guest preferred-tech picker.
@@ -876,6 +884,40 @@ export function applyCheckinWbUrlFlag() {
     if (v === '1') { localStorage.setItem('muse_checkin_wb', '1'); window.toast?.('New check-in workbench ON for this browser'); }
     else if (v === '0') { localStorage.removeItem('muse_checkin_wb'); window.toast?.('New check-in workbench OFF for this browser'); }
   } catch {}
+}
+
+// ── Assign & Price parity picker (flag-gated) ─────────────────────────────────
+// The reskinned A&P tech/station pickers (turn-board tech cards + chair picker + notes spread) that
+// mirror the check-in workbench. Default OFF (money modal): ships dark until config.ap_parity=true, with
+// a per-device ?apparity=1|0 opt-in. Latched ONCE at modal open (_apParityActive) so a mid-session
+// config flip can't half-skin an open modal. Predicate is pure + unit-tested (apParityEnabled).
+let _apParityActive = false;
+let _apSelecting = null;    // {entryId, serviceId} — a service row awaiting a tech pick (column tap-to-assign)
+let _apStationFor = null;   // {entryId, serviceId} — a service row whose chair picker is open
+function _apParityOn() {
+  try { return apParityEnabled(getState().config?.ap_parity, localStorage.getItem('muse_ap_parity')); }
+  catch { return false; }
+}
+export function applyApParityUrlFlag() {
+  try {
+    const v = apParityUrlOverride(window.location?.search);
+    // Store BOTH '1' and '0' (unlike the workbench's remove-on-0): A&P defaults OFF, so a device opt-OUT
+    // must persist '0' to override a salon-wide config.ap_parity=true after go-live.
+    if (v === '1') { localStorage.setItem('muse_ap_parity', '1'); window.toast?.('New Assign & Price picker ON for this browser'); }
+    else if (v === '0') { localStorage.setItem('muse_ap_parity', '0'); window.toast?.('New Assign & Price picker OFF for this browser'); }
+  } catch {}
+}
+// The dedicated bonus service that drives the tech card's 3rd ("wax") counter — the SAME shared rule the
+// check-in workbench uses (waxBonusServiceId), so the two counters can never drift.
+function _apWaxServiceId() {
+  try { return waxBonusServiceId(window.getDedicatedBonusServices?.() || []); }
+  catch { return null; }
+}
+// Live-queue seat counts (one bump per seated, non-paid assignment) — the chair picker's "in use" source.
+function _apQueueOccupancy() {
+  const occ = {};
+  q().forEach(e => { if (!isPaidStatus(e.status)) (e.assignments || []).forEach(a => { if (a.station) occ[a.station] = (occ[a.station] || 0) + 1; }); });
+  return occ;
 }
 export function showManualAdd() {
   if (_checkinWorkbenchOn() && window.checkinWorkbenchOpen) { window.checkinWorkbenchOpen(); return; }
@@ -1510,9 +1552,11 @@ export function showGroupAssignModal(entryId) {
   activeGroupTab = clicked >= 0 ? clicked : 0;
   _assignOpenedAt = {};
   groupAssignEntries.forEach(id => { const e = q().find(x => String(x.id) === id); _assignOpenedAt[id] = e?.updatedAt || 0; });
+  _apParityActive = _apParityOn(); _apSelecting = null; _apStationFor = null;   // latch the parity flag ONCE per open
   renderGroupAssignTabs();
   renderGroupAssignContent();
   const m = document.getElementById('group-assign-modal'); m.classList.remove('hidden'); m.style.display = 'flex';
+  m.classList.toggle('muse-modal-typography', _apParityActive);   // Plus Jakarta Sans only when the parity picker is on
   // Smart focus: opening the modal for an in-service customer → jump straight to the
   // price field for the service in progress, since pricing it is the next logical step.
   const ae = q().find(e => String(e.id) === groupAssignEntries[activeGroupTab]);
@@ -1629,7 +1673,146 @@ export function acceptAssignSuggestion(serviceId, techId, entryId) {
   const scope = entryId ? `[data-assign-entry="${entryId}"] ` : '';
   const row = document.querySelector(`#group-assign-content ${scope}[data-service-id="${serviceId}"]`);
   const sel = row?.querySelector('.assign-tech');
-  if (sel) { sel.value = techId; updateGroupTotal(); }
+  if (sel) { sel.value = techId; _apSyncTechBubble(row); updateGroupTotal(); }   // parity: .assign-tech is a hidden input + a bubble
+}
+
+// ── A&P parity picker DOM (flag-gated) ────────────────────────────────────────
+// The per-service tech/station controls become check-in-style bubbles backed by a HIDDEN input that
+// keeps the save-path class (.assign-tech / .assign-station). So _applyRowToAssignment, the store-based
+// snapshot, refreshOpenAssignFields, edit_locks and the §14 merge are ALL untouched — the money path
+// still reads the same `.value`; only the control the FD touches changed.
+function _apRowFor(entryId, serviceId) {
+  return document.querySelector(`#group-assign-content [data-assign-entry="${entryId}"] [data-service-id="${serviceId}"]`)
+      || document.querySelector(`#group-assign-content [data-service-id="${serviceId}"]`);
+}
+function _apTechBubbleHtml(entry, sid, a) {
+  const tn = a.techId ? (staffById(a.techId)?.name || 'Tech') : '';
+  return `<button type="button" class="cwb-bub ap-techbub${a.techId ? ' set' : ''}" style="width:100%" onclick="apTechBubbleTap('${escAttrJs(String(entry.id))}','${escAttrJs(sid)}')"><span class="msym">${a.techId ? 'person_check' : 'person_add'}</span><span class="cwb-blab">${a.techId ? escHtml(tn) : 'Tech'}</span></button><input type="hidden" class="assign-tech" value="${escHtml(a.techId || '')}">`;
+}
+function _apStationBubbleHtml(entry, sid, a) {
+  // Only surface a station id that is still a REAL station — the old <select> rendered no <option> for a
+  // deleted/renamed id and so reported '', and the save-path compares against that. Matching it here keeps
+  // a stale id from being promoted onto the assignment on save (floor-occupancy correctness).
+  const raw = a.station || entry.station || '';
+  const stn = stationDefs().some(s => s.id === raw) ? raw : '';
+  return `<button type="button" class="cwb-bub station ap-statbub${stn ? ' set' : ''}" style="width:100%" onclick="apStationBubbleTap('${escAttrJs(String(entry.id))}','${escAttrJs(sid)}')"><span class="msym">chair</span><span class="cwb-blab">${stn ? escHtml(stn) : 'Station'}</span></button><input type="hidden" class="assign-station" value="${escHtml(stn)}">`;
+}
+// Refresh a row's Tech bubble from its hidden .assign-tech (after a tap-assign or an accepted suggestion).
+function _apSyncTechBubble(row) {
+  if (!row) return;
+  const bub = row.querySelector('.ap-techbub'); if (!bub) return;   // null in non-parity mode (plain <select>)
+  const id = row.querySelector('.assign-tech')?.value || '';
+  bub.classList.toggle('set', !!id);
+  const ic = bub.querySelector('.msym'); if (ic) ic.textContent = id ? 'person_check' : 'person_add';
+  const lab = bub.querySelector('.cwb-blab'); if (lab) lab.textContent = id ? (staffById(id)?.name || 'Tech') : 'Tech';
+}
+// The leftmost Technicians column — turn-board order, the same status cards + ↑ Next badge + counters as
+// the check-in workbench (shared techCardHtml). nextUpTechId + per-tech status come from the live board.
+function _apTechColumnHtml() {
+  const order = (window.getActiveTurnsOrder?.() || []).map(id => staffById(id)).filter(Boolean);
+  const nextId = window.nextUpTechId?.() || null;
+  const waxId = _apWaxServiceId();
+  const sel = !!_apSelecting;
+  const cards = order.map(t => {
+    const sc = window.getTechStatusColor?.(t.id) || { label: 'Available' };
+    const pal = window.turnsTechPalette?.(sc.label) || { line: '#2a7a4f', word: sc.label };
+    const avail = sc.label === 'Available';
+    const isNext = t.id === nextId && avail;
+    const cells = checkinCounterCells(window.getTechTurns?.(t.id), waxId);
+    const tap = sel ? `apAssignTech('${escAttrJs(t.id)}')` : `apTechTap('${escAttrJs(t.id)}')`;
+    return techCardHtml({ name: t.name, avColor: techAvatarColor(t), palLine: pal.line, palWord: pal.word, isNext, avail, cells, onclick: tap });
+  }).join('') || `<div class="cwb-empty">No techs checked in.<br>Add from the Turns board.</div>`;
+  let selLabel = '', selHasTech = false;
+  if (sel) {
+    const e = q().find(x => String(x.id) === String(_apSelecting.entryId));
+    const nm = (e?.name || '').trim().split(/\s+/)[0] || 'guest';
+    selLabel = `${escHtml(svc(_apSelecting.serviceId)?.label || 'service')} · ${escHtml(nm)}`;
+    // Prefer the row's pending hidden input (A&P tech picks live in the DOM until save); fall back to the
+    // stored assignment for the very first render before the row exists.
+    const row = _apRowFor(_apSelecting.entryId, _apSelecting.serviceId);
+    const domTech = row?.querySelector('.assign-tech')?.value;
+    selHasTech = domTech != null ? !!domTech : !!(e?.assignments || []).find(x => x.serviceId === _apSelecting.serviceId)?.techId;
+  }
+  // "Clear" restores the capability the plain <select> had ('— Unassigned —'): the check-in workbench has
+  // no unassign, but the A&P money modal shouldn't lose it — so a Clear button rides the select banner.
+  const clearBtn = selHasTech ? `<button type="button" class="cwb-selclear" onclick="apAssignTech('')">Clear</button>` : '';
+  return `<div id="ap-techcol" class="cwb-techcol${sel ? ' select' : ''} flex-shrink-0 flex flex-col" style="width:224px;align-self:stretch">
+    <div class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest mb-2 px-1">Technicians</div>
+    <div class="cwb-selbanner">Select for <span id="ap-selfor">${selLabel}</span>${clearBtn}<button type="button" onclick="apCancelSelect()">Cancel</button></div>
+    <div id="ap-techlist" class="overflow-y-auto no-scroll pr-0.5" style="max-height:56vh">${cards}</div>
+  </div>`;
+}
+// Live re-render of ONLY the Technicians column on store change (status/Next/order can shift). The column
+// holds no editable fields, so replacing it never clobbers an in-progress cost/name edit in a service row.
+export function refreshOpenAssignTechColumn() {
+  if (!_apParityActive) return;
+  const m = document.getElementById('group-assign-modal');
+  if (!m || m.classList.contains('hidden') || !groupAssignEntries.length) return;
+  const col = document.getElementById('ap-techcol'); if (!col) return;
+  const sc = document.getElementById('ap-techlist')?.scrollTop || 0;   // keep the FD's place across the rebuild
+  col.outerHTML = _apTechColumnHtml();
+  const list = document.getElementById('ap-techlist'); if (list) list.scrollTop = sc;
+}
+export function apTechBubbleTap(entryId, serviceId) {
+  // Tapping the same row's Tech button again cancels select-mode (toggle).
+  if (_apSelecting && _apSelecting.entryId === String(entryId) && _apSelecting.serviceId === serviceId) { apCancelSelect(); return; }
+  _apSelecting = { entryId: String(entryId), serviceId };
+  refreshOpenAssignTechColumn();
+  showToast('Pick a technician in the left column');
+}
+export function apTechTap() { showToast('Tap a service’s “Tech” button first, then pick the technician'); }
+export function apAssignTech(techId) {
+  if (!_apSelecting) return;
+  const row = _apRowFor(_apSelecting.entryId, _apSelecting.serviceId);
+  if (row) { const inp = row.querySelector('.assign-tech'); if (inp) inp.value = techId || ''; _apSyncTechBubble(row); }
+  _apSelecting = null;
+  refreshOpenAssignTechColumn();
+  updateGroupTotal();
+  if (techId) showToast((staffById(techId)?.name || 'Tech') + ' assigned');
+}
+export function apCancelSelect() { _apSelecting = null; refreshOpenAssignTechColumn(); }
+export function apStationBubbleTap(entryId, serviceId) {
+  _apStationFor = { entryId: String(entryId), serviceId };
+  if (_apSelecting) { _apSelecting = null; refreshOpenAssignTechColumn(); }   // leave tech select-mode if it was on
+  const lbl = document.getElementById('ap-floorfor'); if (lbl) lbl.textContent = svc(serviceId)?.label || '';
+  _apRenderFloor();
+  document.getElementById('ap-floor-ov')?.classList.add('on');
+}
+function _apRenderFloor() {
+  if (!_apStationFor) return;
+  const row = _apRowFor(_apStationFor.entryId, _apStationFor.serviceId);
+  const cur = row?.querySelector('.assign-station')?.value || null;
+  const party = [];
+  document.querySelectorAll('#group-assign-content [data-service-id]').forEach(r => {
+    if (r === row) return; const v = r.querySelector('.assign-station')?.value; if (v) party.push(v);
+  });
+  const maxByType = {};
+  try { stationCategories().forEach(c => { maxByType[c.id] = categoryMaxTechs(c.id); }); } catch {}
+  const model = floorPickerModel(window.stationLayouts?.() || [], { occupancy: _apQueueOccupancy(), maxByType, selected: cur, party, maxW: 720, maxH: 430 });
+  const grid = document.getElementById('ap-floorgrid'); if (!grid) return;
+  grid.innerHTML = model.tiles.length ? floorTilesHtml(model, 'apPickStation') : `<div class="cwb-empty">No stations configured.</div>`;
+}
+export function apPickStation(code) {
+  if (_apStationFor) {
+    const row = _apRowFor(_apStationFor.entryId, _apStationFor.serviceId);
+    if (row) {
+      const inp = row.querySelector('.assign-station'); if (inp) inp.value = code || '';
+      const bub = row.querySelector('.ap-statbub');
+      if (bub) { bub.classList.toggle('set', !!code); const lab = bub.querySelector('.cwb-blab'); if (lab) lab.textContent = code ? code : 'Station'; }
+    }
+  }
+  apCloseFloor();
+  if (code) showToast('Chair ' + code + ' selected');
+}
+export function apCloseFloor() { document.getElementById('ap-floor-ov')?.classList.remove('on'); _apStationFor = null; }
+// Esc in the parity picker: the chair-picker overlay shows via the `.on` class (never `.hidden`), so the
+// generic MODAL_CLOSERS loop can't see it and would close the whole money modal. main.js calls this FIRST.
+// Returns true if it handled Esc: close the open chair picker, else cancel an active tech select-mode.
+export function apEscapeHandled() {
+  const ov = document.getElementById('ap-floor-ov');
+  if (ov && ov.classList.contains('on')) { apCloseFloor(); return true; }
+  if (_apParityActive && _apSelecting) { apCancelSelect(); return true; }
+  return false;
 }
 
 // Mutates the in-store entry as an editing buffer (committed by the save handlers).
@@ -1998,7 +2181,7 @@ export function assignRemoveGiftCardFor(entryId, idx) {
 }
 
 // ── B5 one-list renderer: catalog pane left, every guest's lines right ────────
-function _assignSvcRowHtml(entry, sid, techOptions, stationOptions, allowRemove) {
+function _assignSvcRowHtml(entry, sid, techOptions, stationOptions, allowRemove, apOn) {
   const s = svc(sid) || { id: sid, label: sid };
   const a = (entry.assignments || []).find(x => x.serviceId === sid) || {};
   const st = getAssignmentStatus(entry, a);
@@ -2020,9 +2203,9 @@ function _assignSvcRowHtml(entry, sid, techOptions, stationOptions, allowRemove)
       </div>
       <div class="grid grid-cols-3 gap-3">
         <div><label class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest block mb-1">Technician</label>
-          <select class="assign-tech w-full bg-surface-container border border-surface-container-high rounded-lg px-3 py-2 text-sm font-body text-on-surface focus:outline-none focus:border-primary" onchange="updateGroupTotal()"><option value="">— Unassigned —</option>${techOptions(a.techId)}</select></div>
+          ${apOn ? _apTechBubbleHtml(entry, sid, a) : `<select class="assign-tech w-full bg-surface-container border border-surface-container-high rounded-lg px-3 py-2 text-sm font-body text-on-surface focus:outline-none focus:border-primary" onchange="updateGroupTotal()"><option value="">— Unassigned —</option>${techOptions(a.techId)}</select>`}</div>
         <div><label class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest block mb-1">Station</label>
-          <select class="assign-station w-full bg-surface-container border border-surface-container-high rounded-lg px-3 py-2 text-sm font-body text-on-surface focus:outline-none focus:border-primary"><option value="">— None —</option>${stationOptions(a.station || entry.station)}</select></div>
+          ${apOn ? _apStationBubbleHtml(entry, sid, a) : `<select class="assign-station w-full bg-surface-container border border-surface-container-high rounded-lg px-3 py-2 text-sm font-body text-on-surface focus:outline-none focus:border-primary"><option value="">— None —</option>${stationOptions(a.station || entry.station)}</select>`}</div>
         <div><label class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest block mb-1">Cost ($)</label>
           <input type="text" inputmode="none" placeholder="${s.baseCost != null ? Number(s.baseCost).toFixed(2) : '0.00'}" value="${a.cost != null && a.cost !== 0 ? a.cost : ''}"
             class="assign-cost w-full bg-surface-container border border-surface-container-high rounded-lg px-3 py-2 text-sm font-body text-on-surface focus:outline-none focus:border-primary cursor-pointer"
@@ -2045,8 +2228,10 @@ function _renderAssignOneList() {
   if (!party.length) return;
   const content = document.getElementById('group-assign-content');
   const isParty = party.length > 1;
-  // Widen the shell for the two panes (the tabbed layout's max-w-2xl is too narrow).
-  const shell = content.closest('.max-w-2xl'); if (shell) shell.style.maxWidth = '58rem';
+  const apOn = _apParityActive;   // parity picker: turn-board tech column + chair bubbles + notes spread
+  // Widen the shell for the two panes (the tabbed layout's max-w-2xl is too narrow); the parity picker
+  // adds a leftmost Technicians column, so it needs a touch more room.
+  const shell = content.closest('.max-w-2xl'); if (shell) shell.style.maxWidth = apOn ? '66rem' : '58rem';
   // Whole-ticket extras gathered across the party (same consolidation as the tabbed layout).
   const gItems = new Map(); let gDiscount = 0, gNote = '', gcCount = 0;
   party.forEach(e => {
@@ -2075,7 +2260,7 @@ function _renderAssignOneList() {
   const guestSections = party.map(e => {
     const color = e.groupColor || '#1a5252';
     const nm = (e.name || '').trim().split(/\s+/), first = nm[0] || '', last = nm.slice(1).join(' ') || '';
-    const rows = e.services.map(sid => _assignSvcRowHtml(e, sid, techOptions, stationOptions, e.services.length > 1)).join('')
+    const rows = e.services.map(sid => _assignSvcRowHtml(e, sid, techOptions, stationOptions, e.services.length > 1, apOn)).join('')
       || `<div class="text-xs font-body text-on-surface-variant py-2 px-1 opacity-70">No services — tap one in the catalog.</div>`;
     return `<div data-assign-entry="${e.id}" class="mb-4">
       <div class="flex items-center gap-2 mb-2 flex-wrap">
@@ -2095,7 +2280,8 @@ function _renderAssignOneList() {
   }).join('');
   // Notes + history live in the SEPARATE side strip (#ga-notes-row), one column per guest — NOT inline
   // per guest (that stacked tall boxes and left big vertical gaps). Built after content, below.
-  const notesColumns = party.map(e => _assignGuestNotesHtml(e, recs, _seenNoteKeys)).join('');
+  const notesColumns = party.map(e => _assignGuestNotesHtml(e, recs, _seenNoteKeys, apOn)).join('');
+  const techCol = apOn ? _apTechColumnHtml() : '';   // leftmost turn-board Technicians column (parity)
 
   const itemRows = cfg().items.map(item => {
     const existing = gItems.get(item.id) || {};
@@ -2127,6 +2313,7 @@ function _renderAssignOneList() {
 
   content.innerHTML = `
     <div class="flex gap-4 items-start">
+      ${techCol}
       <div class="w-44 flex-shrink-0" style="position:sticky;top:0">
         <div class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest mb-2">Services</div>
         <div style="max-height:56vh;overflow-y:auto" class="no-scroll pr-0.5">${catalog}</div>
@@ -2392,6 +2579,9 @@ export function closeGroupAssignModal() {
     groupAssignEntries.forEach(id => { const e = q().find(x => String(x.id) === id); if (e) upsert(e); });
   }
   const m = document.getElementById('group-assign-modal'); m.classList.add('hidden'); m.style.display = '';
+  m.classList.remove('muse-modal-typography');
+  document.getElementById('ap-floor-ov')?.classList.remove('on');   // in case the chair picker was open
+  _apSelecting = null; _apStationFor = null; _apParityActive = false;
   groupAssignEntries = []; _custEditedIds.clear(); _assignFieldSnapshot = {};
   _stopAssignIdle();
   if (_lockKey) { _releaseLock(_lockKey); _stopLockHb(); _lockKey = null; }   // free the ticket for the next device (prices already saved above)

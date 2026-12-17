@@ -96,6 +96,9 @@ const MODAL_CLOSERS = [
   ['bubble-info-popover', bubblePrefs.closeBubbleInfoPopover],   // W2-6: dismiss on nav/Esc so it never floats mis-anchored
   ['turns-display-pop', turns.closeTurnsDisplay], ['turns-export-pop', turns.closeTurnsExport],   // Turns toolbar pop-ups (Slice 4)
 ];
+// NOTE: the Assign & Price parity chair picker (#ap-floor-ov) is deliberately NOT in MODAL_CLOSERS — it
+// shows via the `.on` class, not `.hidden`, so the generic loop can't see it. Esc is routed through
+// queue.apEscapeHandled() (below) and navigation force-clears it in closeAllModals().
 // Generic force-hide on navigation (does NOT invoke each modal's close fn, so a programmatic/
 // back nav isn't gated). User-initiated closes (Esc, backdrop tap, the X button) still run the
 // per-modal logic, including the Edit Customer unsaved-changes guard.
@@ -104,6 +107,7 @@ function closeAllModals() {
     const el = document.getElementById(id);
     if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); el.style.display = ''; }
   }
+  queue.apCloseFloor?.();   // the `.on`-toggled parity chair picker isn't in MODAL_CLOSERS — clear it here
 }
 
 // ── Navigation ────────────────────────────────────
@@ -993,6 +997,7 @@ function onStateChange(state, changed) {
   const desk = document.getElementById('screen-desk');
   if (!desk || !desk.classList.contains('active')) return;
   queue.refreshOpenAssignFields?.();   // reflect a tech's synced price into an open Assign & Price modal
+  queue.refreshOpenAssignTechColumn?.();   // keep the parity Technicians column's status/Next/order live
   const active = document.querySelector('.dash-panel.active'); if (!active) return;
   switch (active.id) {
     case 'panel-turns':        turns.renderTurns(); break;
@@ -1134,6 +1139,7 @@ function wireKeyboard() {
       }
     }
     if (e.key === 'Escape') {
+      if (queue.apEscapeHandled?.()) return;   // parity chair picker / tech select-mode first — before the whole money modal
       for (const [id, fn] of MODAL_CLOSERS) { const el = document.getElementById(id); if (el && !el.classList.contains('hidden')) { fn(); return; } }
       const chatP = document.getElementById('chat-panel');
       if (chatP && !chatP.classList.contains('hidden')) { chat.closeChat(); return; }
@@ -1200,6 +1206,7 @@ async function boot() {
   setupBackHandler();                 // OS back returns to the previous screen, never reloads the PWA
   await sync.start();                 // hydrate from the cache (async — IndexedDB) BEFORE the first render/decisions
   queue.applyCheckinWbUrlFlag();      // ?checkinwb=1|0 opts this browser in/out of the check-in workbench (device-local)
+  queue.applyApParityUrlFlag();       // ?apparity=1|0 opts this browser in/out of the Assign & Price parity picker (device-local)
   store.subscribe(onStateChange);
   applyGlassTheme(savedThemeId());    // re-assert the saved Liquid-Glass palette after hydrate
 

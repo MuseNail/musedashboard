@@ -1718,6 +1718,8 @@
 .cwb-selbanner { display:none; align-items:center; gap:8px; margin:0 10px 8px; padding:8px 10px; border-radius:10px; background:var(--primary); color:#fff; font-size:12px; font-weight:600; }
 .cwb-techcol.select .cwb-selbanner { display:flex; }
 .cwb-selbanner button { margin-left:auto; font:inherit; font-size:12px; font-weight:700; border:0; background:rgba(255,255,255,.2); color:#fff; padding:3px 9px; border-radius:7px; cursor:pointer; }
+.cwb-selbanner button + button { margin-left:0; }   /* a 2nd banner button (Cancel after Clear) sits beside the first, not pushed again */
+.cwb-selbanner .cwb-selclear { background:rgba(255,255,255,.32); }   /* A&P-only Clear tech: a touch brighter than Cancel */
 /* cards are tappable in BOTH modes now (idle → the tap-a-tech pop-up #15; select → assign). */
 .cwb-tech { display:flex; align-items:center; gap:9px; padding:9px; border-radius:14px; background:var(--glass-card-bg); border:1px solid var(--glass-card-border); margin-bottom:8px; cursor:pointer; }
 .cwb-tech:hover { background:var(--glass-modal-bg); border-color:var(--brand-tint-border); }
@@ -1888,6 +1890,13 @@
 .cwb-fp-tile.sel:hover { box-shadow:0 0 0 3px var(--brand-tint); }
 .cwb-floorfoot { display:flex; align-items:center; gap:10px; padding:12px 18px; border-top:1px solid var(--divider); }
 .cwb-floorfoot .msym { font-size:16px; margin-right:5px; }
+/* Assign & Price parity (flag-gated): the per-guest notes box spreads like the check-in Notes column —
+   customer note dominant (flex:1, inline min-height:134px so it only GROWS, never collapses below today's
+   size), history + visit note fixed below it. The box is height-bounded so flex has room to distribute.
+   History (132px) and visit (84px) are FIXED, so on a short viewport (≈<610px tall: iPad split-view, a
+   short desktop window, large Dynamic Type) the fixed children can exceed the cap — overflow-y:auto keeps
+   the visit note reachable by scrolling instead of clipping it off-screen. */
+.ga-note-box.ap-spread { height:min(560px,76vh); overflow-y:auto; }
 .cwb-pd { width:360px; max-width:100%; padding:16px 18px; }
 .cwb-pd-base { display:flex; align-items:baseline; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--divider); }
 .cwb-pd-pv { font-size:22px; font-weight:700; color:var(--primary); }
