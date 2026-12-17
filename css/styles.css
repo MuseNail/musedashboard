@@ -2073,4 +2073,16 @@
 @media (max-width:1180px) {
   .cwb-card { max-width:98vw; }
   .cwb-cols { grid-template-columns:184px 210px minmax(248px,1fr) 212px; overflow-x:auto; }
+  /* A&P CI-match on the salon iPads (≤1180, where check-in already fits perfectly): the grid above is the
+     shared check-in layout, but A&P's DESKTOP tech-card + guest-header enlargements (av 40 / name 16 /
+     tcell 28 / ghead 11px) overflow those narrow columns. Dial them back to the shared .cwb-* baseline so
+     A&P fits exactly like check-in. .ap-ci-scoped + ≤1180 only — desktop and flag-OFF/check-in untouched. */
+  .ap-ci .cwb-tech { padding:9px; gap:9px; }
+  .ap-ci .cwb-av { width:34px; height:34px; font-size:13px; }
+  .ap-ci .cwb-nm { font-size:14px; }
+  .ap-ci .cwb-st { font-size:11px; }
+  .ap-ci .cwb-tcell { min-width:22px; height:19px; font-size:9.5px; padding:0 3px; }
+  .ap-ci .cwb-ghead { padding:9px 12px; }
+  .ap-ci .cwb-ghead .cwb-gname { font-size:14px; }
+  .ap-ci .cwb-ghead .cwb-gbadge { font-size:10px; }
 }
