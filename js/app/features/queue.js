@@ -19,7 +19,7 @@ import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { waiverActive } from '../waiver-util.js';
 import { HANDOFF_TTL_MS, handoffNonce, handoffEntryId, buildHandoff, handoffTombstone, handoffIsTombstone, handoffResult, handoffPrimaryName, handoffMultiGuest } from './checkin-handoff.js';
 import { buildCheckinAssignments, checkinWbUrlOverride, checkinWorkbenchEnabled, apParityEnabled, apParityUrlOverride, checkinCounterCells, floorPickerModel, stationOccupancy, waxBonusServiceId, apTechAssignTargets } from './checkin-workbench.js';
-import { techCardHtml, floorTilesHtml, techAvatarColor, svcCatalogRowHtml, colHeadHtml, svcSearchHtml, ownerBannerHtml, notesPillHtml, prefRoleHtml, guestCardHeadHtml } from './pickers-shared.js';
+import { techCardHtml, floorTilesHtml, techAvatarColor, svcCatalogRowHtml, colHeadHtml, svcSearchHtml, notesPillHtml, prefRoleHtml, guestCardHeadHtml } from './pickers-shared.js';
 
 const cfg   = () => getState().config;
 const q     = () => getState().queue;
@@ -2195,7 +2195,12 @@ function _flushAssignGuestCustNotes() {
   boxes.forEach(ta => {
     if (ta.dataset.touched !== '1') return;
     const id = _apParityActive ? ta.dataset.entry : ta.closest('[data-assign-entry]')?.dataset.assignEntry;
-    const phoneEl = document.querySelector(`#group-assign-content [data-assign-entry="${id}"] .ga-phone`);
+    // CI-match (b3 #6/#7): the live phone moved to the Notes-column banner (keyed by data-entry); OFF: still
+    // the inline card field. Read the live typed value either way so the note keys to the phone on screen,
+    // not the stale stored one; fall back to entry.phone if the field isn't rendered.
+    const phoneEl = _apParityActive
+      ? document.querySelector(`#ap-notescol-body .ga-phone[data-entry="${id}"]`)
+      : document.querySelector(`#group-assign-content [data-assign-entry="${id}"] .ga-phone`);
     const rawPhone = phoneEl ? phoneEl.value : (q().find(e => String(e.id) === String(id))?.phone || '');
     const key = notePhoneKey(rawPhone || '');
     if (!key) return;
@@ -2546,13 +2551,12 @@ export function refreshOpenAssignCatalog(filter) {
 }
 
 // One guest card: a stripped header (badge + name + a fixed "N svcs" count + per-guest subtotal — no
-// Active pill, no edit-person button, per owner note #6), labeled Phone/First/Last fields (SAME
-// .ga-phone/.ga-first/.ga-last save classes), then the money-critical compact service rows
-// (_assignSvcRowHtml AS-IS). The card carries .ga-guest-card so updateGroupTotal/_saveAssignOneList
-// can scope guest iteration to it (the Notes-column boxes also carry data-* but are NOT .ga-guest-card).
+// Active pill, no edit-person button), then just the money-critical compact service rows (_assignSvcRowHtml
+// AS-IS). The editable First/Last/Phone moved to the Notes-column owner banner (owner b3 #6/#7), captured by
+// _apFlushBannerContact. The card carries .ga-guest-card so updateGroupTotal/_saveAssignOneList can scope
+// guest iteration to it (the Notes-column boxes also carry data-* but are NOT .ga-guest-card).
 function _apCiGuestCardHtml(e, isParty) {
   const active = String(e.id) === String(_apActive);
-  const nm = (e.name || '').trim().split(/\s+/), first = nm[0] || '', last = nm.slice(1).join(' ') || '';
   const gi = groupAssignEntries.indexOf(String(e.id));
   const n = e.services.length;
   // Header meta: a FIXED-position service count (never shifts as the subtotal grows — owner note #1) +
@@ -2571,11 +2575,6 @@ function _apCiGuestCardHtml(e, isParty) {
   return `<div class="cwb-gcard ga-guest-card${active ? ' active' : ''}" data-assign-entry="${e.id}" onclick="apSetActive('${escAttrJs(String(e.id))}')" onfocusin="apSetActive('${escAttrJs(String(e.id))}')">
     ${head}
     <div class="ap-ci-gbody">
-      <div class="ap-ci-fields">
-        <div class="cwb-fld"><label>Phone</label><input type="tel" value="${(e.phone || '').replace(/"/g, '&quot;')}" onfocus="openPhoneNumpad(this)" placeholder="Phone" class="ga-phone"></div>
-        <div class="cwb-fld"><label>First</label><input type="text" value="${first.replace(/"/g, '&quot;')}" oninput="autoCapitalize(this)" placeholder="First" class="ga-first"></div>
-        <div class="cwb-fld"><label>Last</label><input type="text" value="${last.replace(/"/g, '&quot;')}" oninput="autoCapitalize(this)" placeholder="Last" class="ga-last"></div>
-      </div>
       <div class="ap-ci-seclbl">Services</div>
       ${rows}
     </div>
@@ -2589,7 +2588,21 @@ function _apCiNotesColHtml(party, active, recs) {
   const isParty = party.length > 1;
   const idx = party.findIndex(e => String(e.id) === String(active.id));
   const pills = isParty ? party.map(e => notesPillHtml({ name: (e.name || 'Guest').trim().split(/\s+/)[0] || 'Guest', on: String(e.id) === String(active.id), onclick: `apSetActive('${escAttrJs(String(e.id))}')` })).join('') : '';
-  const banner = ownerBannerHtml({ guestLabel: `GUEST ${idx + 1}`, name: (active.name || '').trim() || 'Guest', phone: _fmtPhone(active.phone) || 'no phone yet', pillsHtml: pills });
+  // b3 #6/#7 — the owner banner now holds the EDITABLE First/Last/Phone for the active guest (moved out of the
+  // guest card). Same .ga-first/.ga-last/.ga-phone classes + data-entry; captured by _apFlushBannerContact
+  // before every active-switch re-render and on Save (the banner re-renders on switch, so a naive move would
+  // drop a half-typed edit). This is a dedicated A&P banner — the shared ownerBannerHtml (check-in, read-only)
+  // is untouched.
+  const anm = (active.name || '').trim().split(/\s+/), af = anm[0] || '', al = anm.slice(1).join(' ') || '';
+  const q2 = s => (s || '').replace(/"/g, '&quot;');
+  const banner = `<div class="cwb-ownerban ap-ci-ownerban"><div class="ob-g">GUEST ${idx + 1}</div>`
+    + `<div class="ap-ci-ownfields">`
+    + `<div class="cwb-fld"><label>First</label><input type="text" class="ga-first" data-entry="${active.id}" value="${q2(af)}" oninput="autoCapitalize(this)" placeholder="First"></div>`
+    + `<div class="cwb-fld"><label>Last</label><input type="text" class="ga-last" data-entry="${active.id}" value="${q2(al)}" oninput="autoCapitalize(this)" placeholder="Last"></div>`
+    + `<div class="cwb-fld"><label>Phone</label><input type="tel" class="ga-phone" data-entry="${active.id}" value="${q2(active.phone)}" onfocus="openPhoneNumpad(this)" placeholder="Phone"></div>`
+    + `</div>`
+    + (isParty ? `<div class="cwb-pills">${pills}</div>` : '')
+    + `</div>`;
   const pk = notePhoneKey(active.phone);
   const primaryIdx = pk ? party.findIndex(e => notePhoneKey(e.phone) === pk) : idx;
   const dupe = !!pk && primaryIdx !== idx;   // a 2nd same-phone party guest → read-only (edit on the primary)
@@ -2637,6 +2650,10 @@ export function apSetActive(entryId) {
   refreshOpenAssignCatalog();
   document.querySelectorAll('#group-assign-content .ga-guest-card').forEach(card => {
     card.classList.toggle('active', card.dataset.assignEntry === id);   // active reads from the brown border only (no Active pill)
+    // b3 #6/#7 — a banner name edit just flushed into the entry; reflect it in this card's header without a
+    // full card rebuild (textContent is injection-safe and keeps any half-typed cost inputs on the card).
+    const ce = q().find(x => String(x.id) === card.dataset.assignEntry), nmEl = card.querySelector('.cwb-gname');
+    if (ce && nmEl) nmEl.textContent = (ce.name || '').trim() || 'Guest';
   });
 }
 // Editable preferred Hand/Pedi: stamp the touched role onto the entry (tri-state — only touched roles get
@@ -2791,12 +2808,32 @@ export function removeServiceFromGuest(entryId, sid) {
   assignServiceToggleFor(entryId, sid);
 }
 
+// b3 #6/#7 — the active guest's First/Last/Phone live in the Notes-column owner banner, which re-renders on
+// every active-switch. Capture them into the entry (and flag for the customer-directory sync) BEFORE any such
+// re-render or Save — apSetActive flushes via saveCurrentGroupTabInputs→_saveAssignOneList first, so the
+// outgoing guest's edit is never lost. Writes to the guest the banner is actually showing (its data-entry),
+// and mirrors the old per-card capture exactly (same blank-name guard: a cleared name is NOT saved over).
+function _apFlushBannerContact() {
+  if (!_apParityActive) return;
+  const col = document.getElementById('ap-notescol-body'); if (!col) return;
+  const firstEl = col.querySelector('.ga-first'), lastEl = col.querySelector('.ga-last'), phoneEl = col.querySelector('.ga-phone');
+  if (!firstEl && !lastEl && !phoneEl) return;
+  const id = (firstEl || lastEl || phoneEl).dataset.entry;
+  const entry = q().find(e => String(e.id) === String(id)); if (!entry) return;
+  const newName = [firstEl?.value.trim() || '', lastEl?.value.trim() || ''].filter(Boolean).join(' ');
+  const newPhone = phoneEl ? phoneEl.value.trim() : (entry.phone || '');
+  if ((newName && newName !== entry.name) || newPhone !== (entry.phone || '')) _custEditedIds.add(String(entry.id));
+  if (newName) entry.name = newName;
+  entry.phone = newPhone;
+}
+
 // One-list save: every guest's rows are in the DOM under their [data-assign-entry] section.
 // Mirrors the tabbed save exactly — per-row reads, then the whole-ticket consolidation.
 function _saveAssignOneList() {
   commitNumpad();
   const party = groupAssignEntries.map(id => q().find(e => String(e.id) === id)).filter(Boolean);
   if (!party.length) return;
+  _apFlushBannerContact();   // capture the active guest's banner First/Last/Phone (CI-match moves them out of the card)
   party.forEach(entry => {
     const sec = document.querySelector(`#group-assign-content [data-assign-entry="${entry.id}"]`); if (!sec) return;
     const firstEl = sec.querySelector('.ga-first'), lastEl = sec.querySelector('.ga-last'), phoneEl = sec.querySelector('.ga-phone');

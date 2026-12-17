@@ -1946,6 +1946,10 @@
 .ap-ci .cwb-ghead { gap:7px; padding:11px 12px; }
 .ap-ci .cwb-ghead .cwb-gname { font-size:15.5px; }
 .ap-ci .cwb-ghead .cwb-gbadge { font-size:11px; }
+/* b3 #6/#7 — editable First/Last/Phone in the owner banner (moved out of the guest card). First + Last share
+   a row; Phone spans the full width beneath. */
+.ap-ci-ownfields { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:9px; }
+.ap-ci-ownfields .cwb-fld:last-child { grid-column:1 / -1; }
 /* 6 — "N svcs" sits in a fixed slot (so it never moves as the price grows) but closer to the $ than before:
    a smaller gap, and a tighter price slot so the number hugs the count instead of floating far right. */
 .ap-ci-ghead-count { margin-left:auto; margin-right:6px; flex:none; min-width:46px; text-align:right; font-size:11px; font-weight:600; color:var(--on-surface-variant); font-variant-numeric:tabular-nums; }
