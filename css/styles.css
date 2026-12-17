@@ -1934,15 +1934,16 @@
    internally — override .cwb-cols' standalone fixed height, which is for the check-in .cwb-card. */
 .ap-ci-cols { flex:1 1 auto; height:auto; min-height:0; max-width:100%; }
 .ap-ci .cwb-col:last-child { border-right:0; }
-/* Guests column: A&P cards stay EXPANDED (all pricing visible) — only the header switches active, so the
-   whole-card pointer from check-in must NOT apply here. */
-.ap-ci .cwb-gcard:not(.active) { cursor:default; }
-.ap-ci .cwb-ghead { cursor:pointer; }                 /* header is the active-switch hit target */
+/* Guests column: cards stay EXPANDED (all pricing visible); clicking ANYWHERE on a card switches active
+   (owner note #2). The active card is the one being edited, so it shows the normal cursor. */
+.ap-ci .cwb-gcard { cursor:pointer; }
+.ap-ci .cwb-gcard.active { cursor:default; }
 .ap-ci-gbody { padding:4px 10px 10px; }
-.ap-ci-ghead-sub { margin-left:auto; font-size:13px; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums; }
-.ap-ci-editp { width:26px; height:26px; flex:none; display:grid; place-items:center; border-radius:999px; color:var(--on-surface-variant); background:transparent; border:0; cursor:pointer; }
-.ap-ci-editp:hover { background:var(--brand-tint); color:var(--primary); }
-.ap-ci-editp .msym { font-size:16px; }
+/* Header meta (note #1): a FIXED service-count slot that never moves as the subtotal grows, then the
+   per-guest subtotal right-anchored in its own fixed-width slot. min-width/width keep both stable. */
+.ap-ci .cwb-ghead { gap:7px; }
+.ap-ci-ghead-count { margin-left:auto; margin-right:9px; flex:none; min-width:46px; text-align:right; font-size:11px; font-weight:600; color:var(--on-surface-variant); font-variant-numeric:tabular-nums; }
+.ap-ci-ghead-sub { flex:none; width:92px; text-align:right; font-size:14px; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums; }
 /* Labeled Phone/First/Last field grid in each guest card (mirrors .cwb-fields). */
 .ap-ci-fields { display:grid; grid-template-columns:1.1fr 1fr 1fr; gap:8px; padding:2px 0 6px; }
 .ap-ci-seclbl { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--outline); margin:6px 2px 4px; }
@@ -1960,10 +1961,9 @@
 /* The Party-Total block is shrink-to-fit in the row, so justify-between has no free space — give the
    label + amount an explicit gap so they don't read as "Party Total$120.00". */
 .ap-ci #ga-footer > .flex.items-center.justify-between { gap:14px; }
-/* Blend the reused Material-token nested blocks (service rows, retail-item rows) into the translucent
-   glass columns so the Guests column doesn't read as solid cards on glass. Conservative — the row keeps
-   its own border for separation; verify contrast at ?apparity=1 in both light and dark. */
-.ap-ci [data-service-id], .ap-ci [data-item-id] { background-color:var(--glass-card-bg); border-color:var(--glass-card-border); }
+/* Retail-item rows still reuse the Material-token block — blend it into the glass column. The compact
+   service rows (.ap-svc) are NOT styled here: they get their own recessed-tile fill below (note #4). */
+.ap-ci [data-item-id] { background-color:var(--glass-card-bg); border-color:var(--glass-card-border); }
 /* The floating side Notes panel is folded into column 4 in CI-match mode. */
 .ap-ci-hidenotes { display:none !important; }
 
@@ -1990,6 +1990,44 @@
 .ap-ci .cwb-techcol.select .cwb-selbanner { visibility:visible; }
 /* 2a — Save / Check Out widened to a comfortable, check-in-sized target (were collapsed to content width). */
 .ap-ci #ga-footer > .flex.gap-2 button { min-width:168px; flex:none; }
+
+/* ── A&P CI-match — compact guest card (owner redesign 2026-12-16, Gemini-style) ──────────────────────
+   Contrast (#4): the warm ivory card .cwb-gcard reads solidly over the lighter glass panel, and each
+   service row is a faintly-recessed neutral tile — so panel ≠ card ≠ row (the prior build filled rows
+   with the SAME --glass-card-bg as the card → one flat off-white block). Verify tone at ?apparity=1. */
+.ap-ci .cwb-gcard { background:var(--glass-tray-active-bg); }
+.ap-svc { background:var(--glass-tray-bg); border:1px solid var(--glass-card-border); border-radius:11px; padding:8px 10px; margin-bottom:6px; }
+.ap-svc-head { display:flex; align-items:center; gap:7px; margin-bottom:7px; }
+.ap-svc-nm { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; font-size:13.5px; color:var(--on-surface); }
+.ap-svc-ctrls { flex:none; display:flex; align-items:center; gap:5px; }
+/* #3/#7 — the suggestion chip sits to the LEFT of the status button; both narrow, right-anchored so the
+   status button and × never shift as the name length or the suggestion's presence changes. */
+.ap-svc-sug { font-size:10px; font-weight:600; padding:2px 7px; border-radius:999px; background:#1a525218; color:#1a5252; white-space:nowrap; max-width:116px; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+.ap-svc-undo { width:24px; height:24px; flex:none; display:grid; place-items:center; border-radius:999px; background:#f3f4f6; color:#6b7280; }
+.ap-svc-undo .material-symbols-outlined { font-size:15px; }
+/* #2(status)/#7 — the status button is ALWAYS one width (fits the longest label, 'Awaiting price'), so
+   the × and every card's status read in the same place. The inline style sets the per-status colors. */
+.ap-svc-status { flex:none; width:104px; text-align:center; white-space:nowrap; font-size:10.5px; font-weight:600; padding:4px 0; border-radius:999px; transition:opacity .15s; }
+.ap-svc-status:hover { opacity:.85; }
+/* #4 — hold-to-remove ×: the fill sweeps 0→100% across the 600ms press, then removeServiceFromGuest fires;
+   a quick tap never reaches 100% (misclick-safe). .holding is added onmousedown/ontouchstart. */
+.ap-svc-rm { position:relative; width:24px; height:24px; flex:none; display:grid; place-items:center; border-radius:7px; border:1px solid var(--glass-card-border); color:var(--outline-variant); overflow:hidden; background:transparent; }
+.ap-svc-rm .material-symbols-outlined { position:relative; z-index:1; }
+.ap-svc-rm:hover { color:var(--error); border-color:var(--error); }
+.ap-rm-fill { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--error); opacity:.22; z-index:0; }
+.ap-svc-rm.holding .ap-rm-fill { width:100%; transition:width .6s linear; }
+/* #3 — Tech / Station / Cost / Comp on ONE line (Comp beside Cost is the big vertical saving). */
+.ap-svc-grid { display:grid; grid-template-columns:minmax(82px,1fr) minmax(82px,1fr) minmax(62px,0.8fr) auto; gap:6px; align-items:center; }
+.ap-svc-cell { min-width:0; }
+/* Stretch the Tech/Station bubbles to their cell so they line up with the cost field — the CSS (not just
+   the builders' inline width:100%) owns the width, so a future markup change can't silently misalign them. */
+.ap-svc .cwb-bub { width:100%; height:34px; }
+.ap-svc-cost { width:100%; height:34px; background:var(--surface-container); border:1px solid var(--glass-card-border); border-radius:8px; padding:0 9px; font-size:12.5px; color:var(--on-surface); text-align:right; cursor:pointer; }
+.ap-svc-cost:focus { outline:none; border-color:var(--primary); }
+.ap-svc-comp { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--on-surface-variant); white-space:nowrap; cursor:pointer; user-select:none; }
+.ap-svc-comp input { width:15px; height:15px; accent-color:var(--primary); flex:none; }
+.ap-svc-compreason { margin-top:6px; width:150px; max-width:100%; background:var(--surface-container); border:1px solid var(--glass-card-border); border-radius:8px; padding:5px 8px; font-size:11.5px; color:var(--on-surface); }
+.ap-svc-compreason:focus { outline:none; border-color:var(--primary); }
 
 /* Two-class .hidden guards — these elements default to display:flex and are toggled by Tailwind's
    single-class .hidden; the Tailwind Play CDN injects its sheet at runtime, so .hidden only ties .cwb-*

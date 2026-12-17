@@ -1795,6 +1795,13 @@ tailwind.config = {
     <div class="cwb-floorfoot"><button class="cwb-fbtn sec" onclick="apPickStation(null)"><span class="msym">block</span>Clear / no chair</button><button class="cwb-fbtn sec" style="margin-left:auto" onclick="apCloseFloor()">Cancel</button></div>
   </div>
 </div>
+<!-- Assign & Price: tap a tech card → which guest + service (parity #8) — own overlay so Close calls the A&P handler -->
+<div class="cwb-pop-ov" id="ap-techassign-ov" onclick="if(event.target===this)apCloseTechAssign()">
+  <div class="cwb-pop muse-modal-typography">
+    <div class="cwb-pophead"><div><h3>Assign <span id="ap-ta-tech"></span></h3><span class="cwb-popsub">Pick a guest &amp; service</span></div><button class="cwb-x msym" style="margin-left:auto" onclick="apCloseTechAssign()" aria-label="Close">close</button></div>
+    <div class="cwb-ta" id="ap-ta-body"></div>
+  </div>
+</div>
 <!-- service price details (display-only) -->
 <div class="cwb-pop-ov" id="cwb-price-ov" onclick="if(event.target===this)cwbClosePop('cwb-price-ov')">
   <div class="cwb-pop muse-modal-typography">

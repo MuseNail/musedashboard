@@ -108,6 +108,7 @@ function closeAllModals() {
     if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); el.style.display = ''; }
   }
   queue.apCloseFloor?.();   // the `.on`-toggled parity chair picker isn't in MODAL_CLOSERS — clear it here
+  queue.apCloseTechAssign?.();   // same for the parity "tap a tech → pick guest/service" popup (#8)
 }
 
 // ── Navigation ────────────────────────────────────

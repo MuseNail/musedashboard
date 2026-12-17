@@ -253,6 +253,24 @@ export function techAssignTargets(guests) {
   return out;
 }
 
+// A&P equivalent of techAssignTargets for the "tap a tech → which guest + service?" popup (item #8).
+// Reads the money-modal party shape ({ id, name, services:[sid], assignments:[{serviceId, techId}] }) and
+// returns one target per service in order. entryId is String-normalized so it matches the DOM's
+// data-assign-entry lookups; guestName is the first word (falls back to 'Guest'). currentTechId is the
+// stored assignment's tech (a baseline for the popup label — the renderer may overlay the row's pending
+// .assign-tech). Pure/DOM-free so it's node-testable.
+export function apTechAssignTargets(party) {
+  const out = [];
+  (party || []).forEach(e => {
+    const name = (e.name || '').trim().split(/\s+/)[0] || 'Guest';
+    (e.services || []).forEach(sid => {
+      const a = (e.assignments || []).find(x => x.serviceId === sid);
+      out.push({ entryId: String(e.id), guestName: name, sid, currentTechId: (a && a.techId) || null });
+    });
+  });
+  return out;
+}
+
 // Is the 4-column workbench the active check-in surface? (v6.45 go-live: default ON salon-wide.)
 // A device opt-in/out via ?checkinwb=1|0 (stored '1'/'0') wins; otherwise the salon setting applies, and
 // its default is ON — only an explicit config.checkin_workbench === false (instant rollback) turns it off.

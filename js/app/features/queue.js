@@ -18,7 +18,7 @@ import { squareUpsertCustomer, upsertPartyCustomers, showEditCustomer, customerD
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { waiverActive } from '../waiver-util.js';
 import { HANDOFF_TTL_MS, handoffNonce, handoffEntryId, buildHandoff, handoffTombstone, handoffIsTombstone, handoffResult, handoffPrimaryName, handoffMultiGuest } from './checkin-handoff.js';
-import { buildCheckinAssignments, checkinWbUrlOverride, checkinWorkbenchEnabled, apParityEnabled, apParityUrlOverride, checkinCounterCells, floorPickerModel, stationOccupancy, waxBonusServiceId } from './checkin-workbench.js';
+import { buildCheckinAssignments, checkinWbUrlOverride, checkinWorkbenchEnabled, apParityEnabled, apParityUrlOverride, checkinCounterCells, floorPickerModel, stationOccupancy, waxBonusServiceId, apTechAssignTargets } from './checkin-workbench.js';
 import { techCardHtml, floorTilesHtml, techAvatarColor, svcCatalogRowHtml, colHeadHtml, svcSearchHtml, ownerBannerHtml, notesPillHtml, prefRoleHtml, guestCardHeadHtml } from './pickers-shared.js';
 
 const cfg   = () => getState().config;
@@ -895,6 +895,8 @@ let _apParityActive = false;
 let _apSelecting = null;    // {entryId, serviceId} — a service row awaiting a tech pick (column tap-to-assign)
 let _apStationFor = null;   // {entryId, serviceId} — a service row whose chair picker is open
 let _apActive = null;       // CI-match: the active guest entry id (drives Services ✓ + the Notes column)
+let _apTechAssignFor = null; // techId awaiting a guest+service pick (tap a tech card in the column — #8)
+let _apHoldTimer = null;    // hold-to-remove timer for a service row's × (#4)
 const _apPrefEditedIds = new Set();   // CI-match: entries whose preferred Hand/Pedi was edited here → persist on Save
 function _apParityOn() {
   try { return apParityEnabled(getState().config?.ap_parity, localStorage.getItem('muse_ap_parity')); }
@@ -1771,7 +1773,71 @@ export function apTechBubbleTap(entryId, serviceId) {
   refreshOpenAssignTechColumn();
   showToast('Pick a technician in the left column');
 }
-export function apTechTap() { showToast('Tap a service’s “Tech” button first, then pick the technician'); }
+// #8 — tap a tech card in the column (outside per-row select mode) → a popup to pick which guest + service
+// to assign them to (mirrors the check-in cwbTechTap flow). Reads the live party; picking a row sets that
+// row's hidden .assign-tech + bubble (the save-path spine), exactly like apAssignTech does.
+export function apTechTap(techId) {
+  if (!techId) { showToast('Tap a service’s “Tech” button first, then pick the technician'); return; }
+  _apTechAssignFor = String(techId);
+  _apRenderTechAssign();
+  document.getElementById('ap-techassign-ov')?.classList.add('on');
+}
+function _apRenderTechAssign() {
+  const tid = _apTechAssignFor;
+  const lbl = document.getElementById('ap-ta-tech'); if (lbl) lbl.textContent = staffById(tid)?.name || 'tech';
+  const body = document.getElementById('ap-ta-body'); if (!body) return;
+  const party = groupAssignEntries.map(id => q().find(e => String(e.id) === id)).filter(Boolean);
+  if (!party.length) { body.innerHTML = `<div class="cwb-empty">No guests yet.</div>`; return; }
+  // One block per guest across the WHOLE party, so a service-less guest shows a hint rather than vanishing.
+  let h = '';
+  party.forEach(e => {
+    const targets = apTechAssignTargets([e]);
+    h += `<div class="cwb-ta-guest"><div class="cwb-ta-gname">${escHtml((e.name || 'Guest').trim().split(/\s+/)[0] || 'Guest')}</div>`;
+    if (!targets.length) { h += `<div class="cwb-ta-none">No services yet</div>`; }
+    else targets.forEach(t => {
+      // "Current" prefers the row's pending DOM pick (A&P tech picks live in the DOM until Save); fall back
+      // to the stored assignment so the label is right before the row has ever been touched.
+      const row = _apRowFor(t.entryId, t.sid);
+      const domTech = row?.querySelector('.assign-tech')?.value;
+      const curId = domTech != null ? (domTech || null) : t.currentTechId;
+      const mine = !!curId && curId === tid;
+      const curName = curId ? (staffById(curId)?.name || '') : '';
+      h += `<button class="cwb-ta-row${mine ? ' mine' : ''}" onclick="apAssignTechTo('${escAttrJs(t.entryId)}','${escAttrJs(t.sid)}')">
+        <span class="cwb-ta-svc">${escHtml(svc(t.sid)?.label || t.sid)}</span>
+        <span class="cwb-ta-cur">${mine ? '✓ ' + escHtml(staffById(tid)?.name || '') : (curName ? 'now: ' + escHtml(curName) : 'unassigned')}</span></button>`;
+    });
+    h += '</div>';
+  });
+  body.innerHTML = h;
+}
+export function apAssignTechTo(entryId, serviceId) {
+  const tid = _apTechAssignFor;
+  const row = _apRowFor(entryId, serviceId);
+  if (row) { const inp = row.querySelector('.assign-tech'); if (inp) inp.value = tid || ''; _apSyncTechBubble(row); }
+  _apTechAssignFor = null;
+  document.getElementById('ap-techassign-ov')?.classList.remove('on');
+  apSetActive(entryId);   // surface the guest they just assigned to
+  updateGroupTotal();
+  if (tid) showToast((staffById(tid)?.name || 'Tech') + ' assigned');
+}
+export function apCloseTechAssign() { _apTechAssignFor = null; document.getElementById('ap-techassign-ov')?.classList.remove('on'); }
+
+// #4 — hold-to-remove a service's ×: a quick tap does nothing (so a misclick can't drop a service); a
+// ~600ms press fills the button then removes. The inline handlers pass `event` + the button element.
+export function apHoldRemoveStart(ev, entryId, serviceId, btn) {
+  if (ev && ev.cancelable) ev.preventDefault();   // stop a touchstart from also firing a synthetic click
+  if (_apHoldTimer) clearTimeout(_apHoldTimer);
+  if (btn) btn.classList.add('holding');
+  _apHoldTimer = setTimeout(() => {
+    _apHoldTimer = null;
+    if (btn) btn.classList.remove('holding');
+    removeServiceFromGuest(entryId, serviceId);
+  }, 600);
+}
+export function apHoldRemoveCancel(btn) {
+  if (_apHoldTimer) { clearTimeout(_apHoldTimer); _apHoldTimer = null; }
+  if (btn) btn.classList.remove('holding');
+}
 export function apAssignTech(techId) {
   if (!_apSelecting) return;
   const row = _apRowFor(_apSelecting.entryId, _apSelecting.serviceId);
@@ -1820,6 +1886,8 @@ export function apCloseFloor() { document.getElementById('ap-floor-ov')?.classLi
 // generic MODAL_CLOSERS loop can't see it and would close the whole money modal. main.js calls this FIRST.
 // Returns true if it handled Esc: close the open chair picker, else cancel an active tech select-mode.
 export function apEscapeHandled() {
+  const ta = document.getElementById('ap-techassign-ov');
+  if (ta && ta.classList.contains('on')) { apCloseTechAssign(); return true; }
   const ov = document.getElementById('ap-floor-ov');
   if (ov && ov.classList.contains('on')) { apCloseFloor(); return true; }
   if (_apParityActive && _apSelecting) { apCancelSelect(); return true; }
@@ -2212,6 +2280,40 @@ function _assignSvcRowHtml(entry, sid, techOptions, stationOptions, allowRemove,
   const statusLabel = { waiting:'Waiting', inservice:'In Service', complete:'Done', awaiting:'Awaiting price', paid:'Paid', done:'Paid' }[est] || 'Waiting';
   const nextStatus = { waiting:'inservice', inservice:'complete', complete:'paid', awaiting:'paid', paid:'waiting', done:'waiting' }[est];
   const prevStatus = { inservice:'waiting', complete:'inservice', awaiting:'inservice' }[est];
+  // apOn → the compact CI-match row: name LEFT, a right-anchored controls cluster (fixed-width status, a
+  // suggestion chip to its left, a hold-to-remove ×), then Tech/Station/Cost/Comp on ONE line. All the
+  // MONEY-critical hooks are byte-identical to the flag-OFF row below: data-service-id on the wrapper,
+  // the hidden .assign-tech/.assign-station (via the bubble builders), .assign-cost, .assign-comp +
+  // .assign-comp-reason, and the same status/suggestion handlers — only the layout moves.
+  if (apOn) {
+    const undo = prevStatus ? `<button onclick="revertServiceStatus('${entry.id}','${sid}','${prevStatus}')" title="Move status back (fix a mistake)" class="ap-svc-undo"><span class="material-symbols-outlined" style="font-size:15px">undo</span></button>` : '';
+    const sugChip = sug ? `<button onclick="acceptAssignSuggestion('${sid}','${sug.techId}','${entry.id}')" title="Assign ${escAttrJs(sug.techName)}" class="ap-svc-sug">→ ${escHtml(sug.techName)} ✓</button>` : '';
+    const rm = allowRemove ? `<button type="button" class="ap-svc-rm" title="Hold to remove this service" onmousedown="apHoldRemoveStart(event,'${entry.id}','${sid}',this)" onmouseup="apHoldRemoveCancel(this)" onmouseleave="apHoldRemoveCancel(this)" ontouchstart="apHoldRemoveStart(event,'${entry.id}','${sid}',this)" ontouchend="apHoldRemoveCancel(this)" ontouchmove="apHoldRemoveCancel(this)" ontouchcancel="apHoldRemoveCancel(this)"><span class="ap-rm-fill"></span><span class="material-symbols-outlined" style="font-size:15px">close</span></button>` : '';
+    return `
+    <div class="ap-svc" data-service-id="${sid}">
+      <div class="ap-svc-head">
+        <span class="ap-svc-nm">${s.label}</span>
+        <div class="ap-svc-ctrls">
+          ${sugChip}${undo}
+          <button onclick="cycleServiceStatus('${entry.id}','${sid}','${nextStatus}')" class="ap-svc-status" style="${statusBtnStyle}">${statusLabel} ›</button>
+          ${rm}
+        </div>
+      </div>
+      <div class="ap-svc-grid">
+        <div class="ap-svc-cell">${_apTechBubbleHtml(entry, sid, a)}</div>
+        <div class="ap-svc-cell">${_apStationBubbleHtml(entry, sid, a)}</div>
+        <div class="ap-svc-cell">
+          <input type="text" inputmode="none" placeholder="${s.baseCost != null ? Number(s.baseCost).toFixed(2) : '0.00'}" value="${a.cost != null && a.cost !== 0 ? a.cost : ''}"
+            class="assign-cost ap-svc-cost" onfocus="openNumpad(this,'Cost — ${escAttrJs(s.label)}')" onclick="openNumpad(this,'Cost — ${escAttrJs(s.label)}')" oninput="updateGroupTotal()"></div>
+        <label class="ap-svc-comp" title="Comp / No charge">
+          <input type="checkbox" class="assign-comp" ${a.comped ? 'checked' : ''} onchange="toggleCompRow(this)">Comp</label>
+      </div>
+      <select class="assign-comp-reason ap-svc-compreason${a.comped ? '' : ' hidden'}" onchange="updateGroupTotal()">
+        <option value="Comp"${a.compReason === 'Comp' ? ' selected' : ''}>Comp</option>
+        <option value="Fix"${a.compReason === 'Fix' ? ' selected' : ''}>Fix / Redo</option>
+      </select>
+    </div>`;
+  }
   return `
     <div class="bg-surface-container-low rounded-xl p-3.5 border border-surface-container-high mb-2.5" data-service-id="${sid}">
       <div class="flex items-center justify-between mb-2.5">
@@ -2440,24 +2542,30 @@ export function refreshOpenAssignCatalog(filter) {
   list.innerHTML = _apCiCatalogListHtml(active);
 }
 
-// One guest card: CI header (badge + name + Active pill + edit-person + per-guest subtotal), labeled
-// Phone/First/Last fields (SAME .ga-phone/.ga-first/.ga-last save classes), then the money-critical
-// service rows (_assignSvcRowHtml AS-IS). The card carries .ga-guest-card so updateGroupTotal/_saveAssignOneList
+// One guest card: a stripped header (badge + name + a fixed "N svcs" count + per-guest subtotal — no
+// Active pill, no edit-person button, per owner note #6), labeled Phone/First/Last fields (SAME
+// .ga-phone/.ga-first/.ga-last save classes), then the money-critical compact service rows
+// (_assignSvcRowHtml AS-IS). The card carries .ga-guest-card so updateGroupTotal/_saveAssignOneList
 // can scope guest iteration to it (the Notes-column boxes also carry data-* but are NOT .ga-guest-card).
 function _apCiGuestCardHtml(e, isParty) {
   const active = String(e.id) === String(_apActive);
   const nm = (e.name || '').trim().split(/\s+/), first = nm[0] || '', last = nm.slice(1).join(' ') || '';
   const gi = groupAssignEntries.indexOf(String(e.id));
-  const sub = isParty ? `<span class="ap-ci-ghead-sub" id="ga-sub-${e.id}">$0.00</span>` : '';
-  const editp = `<button class="ap-ci-editp" title="Edit customer" onclick="event.stopPropagation();openCustomerFromAssign('${escAttrJs(String(e.id))}')"><span class="msym">person_edit</span></button>`;
-  const head = guestCardHeadHtml({ badge: `GUEST ${gi >= 0 ? gi + 1 : 1}`, name: (e.name || '').trim() || 'Guest', active, extraHtml: editp + sub, onclick: `apSetActive('${escAttrJs(String(e.id))}')` });
+  const n = e.services.length;
+  // Header meta: a FIXED-position service count (never shifts as the subtotal grows — owner note #1) +
+  // the per-guest subtotal in its own right-anchored slot. No ACTIVE badge, no edit-person button
+  // (owner note #6 — the active guest reads from the brown card border). The whole card switches active
+  // (note #2), so the header gets NO onclick of its own and renders no Active pill.
+  const meta = `<span class="ap-ci-ghead-count">${n} svc${n === 1 ? '' : 's'}</span><span class="ap-ci-ghead-sub" id="ga-sub-${e.id}">$0.00</span>`;
+  const head = guestCardHeadHtml({ badge: `GUEST ${gi >= 0 ? gi + 1 : 1}`, name: (e.name || '').trim() || 'Guest', active: false, extraHtml: meta, onclick: '' });
   // apOn=true → _assignSvcRowHtml renders the Tech/Station BUBBLES (hidden .assign-tech/.assign-station),
   // so the <select> option builders are not used here — pass null, don't compute them.
   const rows = e.services.map(sid => _assignSvcRowHtml(e, sid, null, null, e.services.length > 1, true)).join('')
     || `<div class="ap-ci-nosvc">No services — tap one in the Services column.</div>`;
-  // onfocusin makes the guest you START EDITING the active one (not just a header tap), so the Services ✓,
-  // the Notes column, and a catalog add all follow the guest whose field the FD is in — avoids a wrong-guest add.
-  return `<div class="cwb-gcard ga-guest-card${active ? ' active' : ''}" data-assign-entry="${e.id}" onfocusin="apSetActive('${escAttrJs(String(e.id))}')">
+  // onclick switches active from ANYWHERE on the card (note #2); onfocusin still covers the case where a
+  // field gains focus without a bubbling click (e.g. tab/numpad), so the Services ✓, the Notes column, and
+  // a catalog add always follow the guest being edited. apSetActive is idempotent (no-op if already active).
+  return `<div class="cwb-gcard ga-guest-card${active ? ' active' : ''}" data-assign-entry="${e.id}" onclick="apSetActive('${escAttrJs(String(e.id))}')" onfocusin="apSetActive('${escAttrJs(String(e.id))}')">
     ${head}
     <div class="ap-ci-gbody">
       <div class="ap-ci-fields">
@@ -2465,7 +2573,7 @@ function _apCiGuestCardHtml(e, isParty) {
         <div class="cwb-fld"><label>First</label><input type="text" value="${first.replace(/"/g, '&quot;')}" oninput="autoCapitalize(this)" placeholder="First" class="ga-first"></div>
         <div class="cwb-fld"><label>Last</label><input type="text" value="${last.replace(/"/g, '&quot;')}" oninput="autoCapitalize(this)" placeholder="Last" class="ga-last"></div>
       </div>
-      <div class="ap-ci-seclbl">Services (${e.services.length})</div>
+      <div class="ap-ci-seclbl">Services</div>
       ${rows}
     </div>
   </div>`;
@@ -2525,11 +2633,7 @@ export function apSetActive(entryId) {
   refreshOpenAssignNotesCol();
   refreshOpenAssignCatalog();
   document.querySelectorAll('#group-assign-content .ga-guest-card').forEach(card => {
-    const on = card.dataset.assignEntry === id;
-    card.classList.toggle('active', on);
-    const pill = card.querySelector('.cwb-gactive');
-    if (on && !pill) { const h = card.querySelector('.cwb-ghead .cwb-gname'); h?.insertAdjacentHTML('afterend', '<span class="cwb-gactive">Active</span>'); }
-    else if (!on && pill) pill.remove();
+    card.classList.toggle('active', card.dataset.assignEntry === id);   // active reads from the brown border only (no Active pill)
   });
 }
 // Editable preferred Hand/Pedi: stamp the touched role onto the entry (tri-state — only touched roles get
@@ -2853,7 +2957,8 @@ export function closeGroupAssignModal() {
   const _subEl = document.getElementById('ga-subtitle'); if (_subEl) _subEl.textContent = '';   // don't leak a stale '· Party of N' into a later OFF open
   document.getElementById('assign-notes-panel')?.classList.remove('ap-ci-hidenotes');
   document.getElementById('ap-floor-ov')?.classList.remove('on');   // in case the chair picker was open
-  _apSelecting = null; _apStationFor = null; _apParityActive = false; _apActive = null; _apSvcFilter = '';
+  document.getElementById('ap-techassign-ov')?.classList.remove('on');   // or the tap-a-tech popup (#8)
+  _apSelecting = null; _apStationFor = null; _apParityActive = false; _apActive = null; _apSvcFilter = ''; _apTechAssignFor = null;
   groupAssignEntries = []; _custEditedIds.clear(); _apPrefEditedIds.clear(); _assignFieldSnapshot = {};
   _stopAssignIdle();
   if (_lockKey) { _releaseLock(_lockKey); _stopLockHb(); _lockKey = null; }   // free the ticket for the next device (prices already saved above)
