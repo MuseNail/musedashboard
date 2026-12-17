@@ -43,3 +43,54 @@ export function floorTilesHtml(model, onPickFn) {
   }).join('');
   return `<div class="cwb-fp-canvas" style="width:${model.width}px;height:${model.height}px">${tiles}</div>`;
 }
+
+// ── CI-match leaf builders ──────────────────────────────────────────────────────
+// Used by the Assign & Price CI-match render (queue.js) so its shared columns render with the SAME
+// `.cwb-*` markup/classes as the check-in workbench (checkin-workbench-ui.js). Pure: the caller passes
+// precomputed primitives + the inline-handler JS (escAttrJs'd ids). We do NOT refactor the workbench to
+// call these — it keeps its inline markup (it's the live, default-ON flow); these guarantee A&P matches it.
+
+// One Services-catalog row (mirrors workbench renderSvcs). `onPrice` empty → a static, non-interactive
+// price label (A&P has no price-details popup); otherwise a price button.
+export function svcCatalogRowHtml({ on, bonus, name, priceLabel, onToggle, onPrice }) {
+  const price = onPrice
+    ? `<button class="cwb-price" onclick="${onPrice}">${escHtml(priceLabel)}</button>`
+    : `<span class="cwb-price">${escHtml(priceLabel)}</span>`;
+  return `<div class="cwb-svc ${on ? 'on' : ''}">`
+    + `<button class="cwb-add" onclick="${onToggle}"><span class="msym">${on ? 'check_circle' : 'add_circle'}</span><span class="cwb-svcnm">${escHtml(name)}</span>${bonus ? ' <span class="cwb-star">★</span>' : ''}</button>`
+    + price + `</div>`;
+}
+
+// A column header (mirrors the static workbench `.cwb-colhead`). `icon` is an optional right-aligned
+// Material Symbols ligature (e.g. 'sticky_note_2').
+export function colHeadHtml(label, icon) {
+  return `<div class="cwb-colhead"><span class="cwb-ct">${escHtml(label)}</span>${icon ? `<span class="cwb-cr msym">${escHtml(icon)}</span>` : ''}</div>`;
+}
+
+// The "Filter services…" search row (mirrors the workbench `.cwb-srch`). `value` preserves a typed
+// filter across a full-column rebuild.
+export function svcSearchHtml({ id, oninput, value }) {
+  return `<div class="cwb-srch"><span class="msym">search</span><input id="${escHtml(id)}" placeholder="Filter services…" oninput="${oninput}" value="${escHtml(value || '')}"></div>`;
+}
+
+// The Notes-column owner banner (mirrors workbench renderNotes). `pillsHtml` is the caller-built pill row.
+export function ownerBannerHtml({ guestLabel, name, phone, pillsHtml }) {
+  return `<div class="cwb-ownerban"><div class="ob-g">${escHtml(guestLabel)}</div><div class="ob-nm">${escHtml(name)}</div><div class="ob-ph">${escHtml(phone)}</div><div class="cwb-pills">${pillsHtml || ''}</div></div>`;
+}
+
+// One guest-switch pill in the Notes column.
+export function notesPillHtml({ name, on, onclick }) {
+  return `<button class="cwb-pill ${on ? 'on' : ''}" onclick="${onclick}">${escHtml(name)}</button>`;
+}
+
+// One preferred-role (Hand/Pedi) select (mirrors workbench `.cwb-prefrole`). `optionsHtml` is the
+// caller-built <option> list (with the stored role tech selected).
+export function prefRoleHtml({ label, optionsHtml, onchange }) {
+  return `<label class="cwb-prefrole"><span>${escHtml(label)}</span><select onchange="${onchange}">${optionsHtml}</select></label>`;
+}
+
+// A guest-card header strip (mirrors workbench `.cwb-ghead`). `extraHtml` is the caller-built trailing
+// slot (A&P puts the edit-person button + per-guest subtotal there).
+export function guestCardHeadHtml({ badge, name, active, extraHtml, onclick }) {
+  return `<div class="cwb-ghead"${onclick ? ` onclick="${onclick}"` : ''}><span class="cwb-gbadge">${escHtml(badge)}</span><span class="cwb-gname">${escHtml(name)}</span>${active ? '<span class="cwb-gactive">Active</span>' : ''}${extraHtml || ''}</div>`;
+}

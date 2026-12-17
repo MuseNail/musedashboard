@@ -1,9 +1,10 @@
-// Regression guard for the A&P notes side-strip SAVE PATH (the bug Muse shipped in its v6.24: the note
-// boxes were moved to the sibling #ga-notes-row strip but the save selectors still scoped to
-// #group-assign-content, so A&P customer + visit notes silently never persisted). No jsdom here, so this
-// is a source-invariant tripwire (like no-raw-customer-sinks / the _drillRow def-invariant): it fails the
-// build if the boxes lose their data-assign-entry anchor, or if any save reader points at the wrong
-// container again. Run: node --test-force-exit --test test/assign-notes-save-scope.test.js
+// Regression guard for the A&P notes SAVE PATH (the bug Muse shipped in its v6.24: the note boxes were
+// moved to the sibling #ga-notes-row strip but the save selectors still scoped to #group-assign-content,
+// so A&P customer + visit notes silently never persisted). The CI-match restyle (ap_parity) adds a SECOND
+// place the boxes can live — the Notes column inside #group-assign-modal, keyed by data-entry on the
+// textarea — so the read path is now mode-aware through _apNoteBox(). This source-invariant tripwire (no
+// jsdom) fails the build if either mode loses its anchor or a reader points at the wrong container again.
+// Run: node --test-force-exit --test test/assign-notes-save-scope.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(join(root, 'js/app/features/queue.js'), 'utf8');
 
 // Isolate a function body (signature → the next COLUMN-0 declaration) so a match elsewhere in the
-// 3000-line file can't give a false pass, and so the whole body is covered regardless of length.
+// file can't give a false pass, and so the whole body is covered regardless of length.
 function body(sig) {
   const i = src.indexOf(sig);
   assert.ok(i >= 0, `function not found (did it move/rename?): ${sig}`);
@@ -23,29 +24,45 @@ function body(sig) {
   return src.slice(i, i + sig.length + (m ? m.index : 2500));
 }
 
-test('the A&P note box is anchored with data-assign-entry (phone-key + per-entry save need it)', () => {
+test('OFF: the side-strip note box is anchored with data-assign-entry (phone-key + per-entry save need it)', () => {
   const b = body('function _assignGuestNotesHtml(');
   assert.match(b, /class="ga-note-box[^"]*"[^>]*data-assign-entry="\$\{e\.id\}"/, 'ga-note-box must carry data-assign-entry="${e.id}"');
 });
 
-test('the input handlers read the note boxes from the #ga-notes-row strip (not #group-assign-content)', () => {
-  const vis = body('export function assignGuestVisitNoteInput(');
-  assert.match(vis, /#ga-notes-row \[data-assign-entry="\$\{entryId\}"\]/, 'visit-note input must query the strip');
-  assert.doesNotMatch(vis, /#group-assign-content \[data-assign-entry/, 'visit-note input must NOT scope to #group-assign-content (the box is not there)');
-  const cust = body('export function assignGuestCustNoteInput(');
-  assert.match(cust, /#ga-notes-row \[data-assign-entry="\$\{entryId\}"\]/, 'cust-note input must query the strip');
-  assert.doesNotMatch(cust, /#group-assign-content \[data-assign-entry/, 'cust-note input must NOT scope to #group-assign-content');
+test('CI-match: the Notes-column boxes are anchored with data-entry on the textarea itself', () => {
+  const b = body('function _apCiNotesColHtml(');
+  assert.match(b, /class="ga-custnote[^"]*"[^>]*data-entry="\$\{active\.id\}"/, 'cust-note textarea must carry data-entry="${active.id}"');
+  assert.match(b, /class="ga-visitnote[^"]*"[^>]*data-entry="\$\{active\.id\}"/, 'visit-note textarea must carry data-entry="${active.id}"');
 });
 
-test('the customer-note flush reads the strip boxes and keys off the LIVE inline phone', () => {
+test('_apNoteBox resolves OFF from the strip and CI-match from the modal — both keyed to the entry', () => {
+  const b = body('function _apNoteBox(');
+  assert.match(b, /_apParityActive/, '_apNoteBox must branch on the latched parity flag');
+  assert.match(b, /#ga-notes-row \[data-assign-entry="\$\{entryId\}"\] \.\$\{cls\}/, 'OFF: read the strip box by data-assign-entry');
+  assert.match(b, /#group-assign-modal \.\$\{cls\}\[data-entry="\$\{entryId\}"\]/, 'CI-match: read the modal box by data-entry');
+});
+
+test('the input handlers read through _apNoteBox (never a hardcoded wrong container)', () => {
+  const vis = body('export function assignGuestVisitNoteInput(');
+  assert.match(vis, /_apNoteBox\(entryId, 'ga-visitnote'\)/, 'visit-note input must resolve via _apNoteBox');
+  const cust = body('export function assignGuestCustNoteInput(');
+  assert.match(cust, /_apNoteBox\(entryId, 'ga-custnote'\)/, 'cust-note input must resolve via _apNoteBox');
+});
+
+test('the customer-note flush reads the right container per mode and keys off the LIVE inline phone', () => {
   const b = body('function _flushAssignGuestCustNotes(');
-  assert.match(b, /querySelectorAll\(\s*['"`]#ga-notes-row \.ga-custnote/, 'flush must read #ga-notes-row .ga-custnote');
-  assert.doesNotMatch(b, /#group-assign-content \.ga-custnote/, 'flush must NOT read the old #group-assign-content .ga-custnote (always empty now → notes silently dropped)');
-  // The strip box has no phone input, so the key comes from the live inline .ga-phone in the assign row.
+  assert.match(b, /_apParityActive/, 'flush must branch on the parity flag');
+  assert.match(b, /#ga-notes-row \.ga-custnote/, 'OFF: flush reads #ga-notes-row .ga-custnote');
+  assert.match(b, /#group-assign-modal \.ga-custnote/, 'CI-match: flush reads #group-assign-modal .ga-custnote');
+  assert.doesNotMatch(b, /querySelectorAll\([^)]*#group-assign-content \.ga-custnote/, 'flush must NOT read the bare #group-assign-content .ga-custnote (empty in OFF mode → notes silently dropped — the v6.24 bug)');
+  // In CI-match the box has no ancestor [data-assign-entry]; its own data-entry carries the id.
+  assert.match(b, /ta\.dataset\.entry/, 'CI-match: the box id comes from its own data-entry');
+  // The box has no phone input, so the key comes from the live inline .ga-phone in the guest card/row.
   assert.match(b, /#group-assign-content \[data-assign-entry="\$\{id\}"\] \.ga-phone/, 'flush must resolve the phone key from the live inline phone field by entry id');
 });
 
-test('_saveAssignOneList captures the visit note from the strip box', () => {
+test('_saveAssignOneList captures the visit note through _apNoteBox (mode-aware, guarded on presence)', () => {
   const b = body('function _saveAssignOneList(');
-  assert.match(b, /#ga-notes-row \[data-assign-entry="\$\{entry\.id\}"\] \.ga-visitnote/, 'save must read .ga-visitnote from the strip, not #group-assign-content');
+  assert.match(b, /_apNoteBox\(entry\.id, 'ga-visitnote'\)/, 'save must read the visit note via _apNoteBox');
+  assert.match(b, /if \(vn\) entry\.txnNote = vn\.value/, 'save must leave txnNote intact when the box is absent (non-active CI-match guest)');
 });

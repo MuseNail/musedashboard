@@ -2071,7 +2071,7 @@ tailwind.config = {
   <div class="flex flex-col lg:flex-row items-stretch justify-center gap-3 w-full overflow-y-auto lg:overflow-visible" style="max-height:92vh">
   <div class="bg-surface-container-lowest rounded-2xl w-full max-w-2xl shadow-2xl fade-up max-h-[92vh] flex flex-col">
     <div class="flex items-center justify-between p-6 border-b border-surface-container-high flex-shrink-0">
-      <h2 class="text-xl font-headline font-bold text-on-surface">Assign & Price</h2>
+      <h2 class="text-xl font-headline font-bold text-on-surface">Assign & Price<span id="ga-subtitle" class="ml-2 text-sm font-body font-normal text-on-surface-variant"></span></h2>
       <button onclick="closeGroupAssignModal()" class="text-on-surface-variant hover:text-on-surface"><span class="material-symbols-outlined">close</span></button>
     </div>
     <!-- Guest tabs -->
@@ -2079,7 +2079,7 @@ tailwind.config = {
     <!-- Per-guest content -->
     <div id="group-assign-content" class="flex-grow overflow-y-auto no-scroll p-5"></div>
     <!-- Footer buttons -->
-    <div class="p-5 border-t border-surface-container-high flex flex-col gap-2 flex-shrink-0">
+    <div id="ga-footer" class="p-5 border-t border-surface-container-high flex flex-col gap-2 flex-shrink-0">
       <!-- Per-person service subtotals (party only) — pinned here so they're visible after scrolling -->
       <div id="group-party-breakdown" class="hidden text-[11px] font-body text-on-surface-variant space-y-0.5 mb-1"></div>
       <!-- Party total -->

@@ -1923,6 +1923,48 @@
 .cwb-ta-row.mine .cwb-ta-svc, .cwb-ta-row.mine .cwb-ta-cur { color:var(--turn-service-text,#064e3b); font-weight:700; }
 .cwb-ta-none { font-size:12.5px; color:var(--on-surface-variant); font-style:italic; padding:4px 2px 2px; }
 
+/* ── Assign & Price — full check-in match (flag-gated, #group-assign-modal.ap-ci) ───────────────────
+   Phase 2 of ap_parity: the whole modal adopts the check-in workbench's 4-column glass shell. Everything
+   is scoped under .ap-ci so flag-OFF (no .ap-ci class) renders byte-identically to today. Shared columns
+   reuse the global .cwb-* classes; only the A&P-specific shell/footer/guest-card rules live here. */
+.ap-ci #group-assign-content { padding:0; overflow:hidden; display:flex; min-height:0; }
+/* Fill the flex-grow content area (header + footer are flex-none in the shell) and let each column scroll
+   internally — override .cwb-cols' standalone fixed height, which is for the check-in .cwb-card. */
+.ap-ci-cols { flex:1 1 auto; height:auto; min-height:0; max-width:100%; }
+.ap-ci .cwb-col:last-child { border-right:0; }
+/* Guests column: A&P cards stay EXPANDED (all pricing visible) — only the header switches active, so the
+   whole-card pointer from check-in must NOT apply here. */
+.ap-ci .cwb-gcard:not(.active) { cursor:default; }
+.ap-ci .cwb-ghead { cursor:pointer; }                 /* header is the active-switch hit target */
+.ap-ci-gbody { padding:4px 10px 10px; }
+.ap-ci-ghead-sub { margin-left:auto; font-size:13px; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums; }
+.ap-ci-editp { width:26px; height:26px; flex:none; display:grid; place-items:center; border-radius:999px; color:var(--on-surface-variant); background:transparent; border:0; cursor:pointer; }
+.ap-ci-editp:hover { background:var(--brand-tint); color:var(--primary); }
+.ap-ci-editp .msym { font-size:16px; }
+/* Labeled Phone/First/Last field grid in each guest card (mirrors .cwb-fields). */
+.ap-ci-fields { display:grid; grid-template-columns:1.1fr 1fr 1fr; gap:8px; padding:2px 0 6px; }
+.ap-ci-seclbl { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--outline); margin:6px 2px 4px; }
+.ap-ci-nosvc { font-size:12.5px; color:var(--on-surface-variant); font-style:italic; padding:8px 2px; }
+/* Read-only "shared with primary" note/pref for a 2nd same-phone party guest. */
+.ap-ci-shared { font-size:12px; color:var(--on-surface-variant); font-style:italic; background:var(--glass-tray-bg); border-radius:9px; padding:8px 10px; }
+/* Notes column: the Customer-note is dominant, history + visit fixed below (same spread as check-in). */
+.ap-ci-notescol { display:flex; flex-direction:column; gap:9px; height:100%; }
+.ap-ci-nlbl { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--outline); margin:2px 2px -2px; }
+/* Footer → one row: total/split on the left, Save + Check Out pushed right. */
+.ap-ci #ga-footer { flex-direction:row; flex-wrap:wrap; align-items:center; gap:10px 16px; }
+.ap-ci #ga-footer > .flex.gap-2 { margin-left:auto; flex:none; }
+.ap-ci #group-party-breakdown { display:none; }       /* per-guest subtotals live in the card headers now */
+.ap-ci #ga-footer .mb-1 { margin-bottom:0; }
+/* The Party-Total block is shrink-to-fit in the row, so justify-between has no free space — give the
+   label + amount an explicit gap so they don't read as "Party Total$120.00". */
+.ap-ci #ga-footer > .flex.items-center.justify-between { gap:14px; }
+/* Blend the reused Material-token nested blocks (service rows, retail-item rows) into the translucent
+   glass columns so the Guests column doesn't read as solid cards on glass. Conservative — the row keeps
+   its own border for separation; verify contrast at ?apparity=1 in both light and dark. */
+.ap-ci [data-service-id], .ap-ci [data-item-id] { background-color:var(--glass-card-bg); border-color:var(--glass-card-border); }
+/* The floating side Notes panel is folded into column 4 in CI-match mode. */
+.ap-ci-hidenotes { display:none !important; }
+
 /* Two-class .hidden guards — these elements default to display:flex and are toggled by Tailwind's
    single-class .hidden; the Tailwind Play CDN injects its sheet at runtime, so .hidden only ties .cwb-*
    on specificity and cascade order would otherwise decide. Mirrors .sync-banner.hidden / .hdr-badge.hidden. */

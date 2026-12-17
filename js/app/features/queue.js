@@ -14,12 +14,12 @@ import { isServiceVisibleOnDash } from './catalog.js';
 import { serviceTimeInfo } from './servicetime.js';
 import { getBubblePrefs } from './bubble-prefs.js';
 import { staffOnBreakNow } from './breaks.js';
-import { squareUpsertCustomer, upsertPartyCustomers, showEditCustomer, customerDirectory, customerNeedsUpdate, customerNote, notePhoneKey, cardNotePreview, flushAllManualCustNotes, preferredTechIdFor, preferredTechBadgeHtml, preferredTechName } from './square-customers.js';
+import { squareUpsertCustomer, upsertPartyCustomers, showEditCustomer, customerDirectory, customerNeedsUpdate, customerNote, notePhoneKey, cardNotePreview, flushAllManualCustNotes, preferredTechIdFor, preferredTechBadgeHtml, preferredTechName, preferredRolesFor } from './square-customers.js';
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { waiverActive } from '../waiver-util.js';
 import { HANDOFF_TTL_MS, handoffNonce, handoffEntryId, buildHandoff, handoffTombstone, handoffIsTombstone, handoffResult, handoffPrimaryName, handoffMultiGuest } from './checkin-handoff.js';
 import { buildCheckinAssignments, checkinWbUrlOverride, checkinWorkbenchEnabled, apParityEnabled, apParityUrlOverride, checkinCounterCells, floorPickerModel, waxBonusServiceId } from './checkin-workbench.js';
-import { techCardHtml, floorTilesHtml, techAvatarColor } from './pickers-shared.js';
+import { techCardHtml, floorTilesHtml, techAvatarColor, svcCatalogRowHtml, colHeadHtml, svcSearchHtml, ownerBannerHtml, notesPillHtml, prefRoleHtml, guestCardHeadHtml } from './pickers-shared.js';
 
 const cfg   = () => getState().config;
 const q     = () => getState().queue;
@@ -894,6 +894,8 @@ export function applyCheckinWbUrlFlag() {
 let _apParityActive = false;
 let _apSelecting = null;    // {entryId, serviceId} — a service row awaiting a tech pick (column tap-to-assign)
 let _apStationFor = null;   // {entryId, serviceId} — a service row whose chair picker is open
+let _apActive = null;       // CI-match: the active guest entry id (drives Services ✓ + the Notes column)
+const _apPrefEditedIds = new Set();   // CI-match: entries whose preferred Hand/Pedi was edited here → persist on Save
 function _apParityOn() {
   try { return apParityEnabled(getState().config?.ap_parity, localStorage.getItem('muse_ap_parity')); }
   catch { return false; }
@@ -1553,9 +1555,14 @@ export function showGroupAssignModal(entryId) {
   _assignOpenedAt = {};
   groupAssignEntries.forEach(id => { const e = q().find(x => String(x.id) === id); _assignOpenedAt[id] = e?.updatedAt || 0; });
   _apParityActive = _apParityOn(); _apSelecting = null; _apStationFor = null;   // latch the parity flag ONCE per open
+  _apActive = groupAssignEntries[activeGroupTab] || groupAssignEntries[0] || null;   // CI-match: the clicked guest is active
+  _apSvcFilter = '';
+  const m = document.getElementById('group-assign-modal');
+  m.classList.toggle('ap-ci', _apParityActive);                   // CI-match 4-column shell (flag-ON only)
+  document.getElementById('assign-notes-panel')?.classList.toggle('ap-ci-hidenotes', _apParityActive);
   renderGroupAssignTabs();
   renderGroupAssignContent();
-  const m = document.getElementById('group-assign-modal'); m.classList.remove('hidden'); m.style.display = 'flex';
+  m.classList.remove('hidden'); m.style.display = 'flex';
   m.classList.toggle('muse-modal-typography', _apParityActive);   // Plus Jakarta Sans only when the parity picker is on
   // Smart focus: opening the modal for an in-service customer → jump straight to the
   // price field for the service in progress, since pricing it is the next logical step.
@@ -1736,10 +1743,13 @@ function _apTechColumnHtml() {
   // "Clear" restores the capability the plain <select> had ('— Unassigned —'): the check-in workbench has
   // no unassign, but the A&P money modal shouldn't lose it — so a Clear button rides the select banner.
   const clearBtn = selHasTech ? `<button type="button" class="cwb-selclear" onclick="apAssignTech('')">Clear</button>` : '';
-  return `<div id="ap-techcol" class="cwb-techcol${sel ? ' select' : ''} flex-shrink-0 flex flex-col" style="width:224px;align-self:stretch">
-    <div class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest mb-2 px-1">Technicians</div>
+  // The leftmost grid column of the CI-match shell: a .cwb-col (the grid sizes it to 224px) with the
+  // shared uppercase head + a scrolling .cwb-colbody of tech cards. refreshOpenAssignTechColumn swaps this
+  // whole #ap-techcol element's outerHTML, so it must stay a single grid cell.
+  return `<div id="ap-techcol" class="cwb-col cwb-techcol${sel ? ' select' : ''}">
+    ${colHeadHtml('Technicians')}
     <div class="cwb-selbanner">Select for <span id="ap-selfor">${selLabel}</span>${clearBtn}<button type="button" onclick="apCancelSelect()">Cancel</button></div>
-    <div id="ap-techlist" class="overflow-y-auto no-scroll pr-0.5" style="max-height:56vh">${cards}</div>
+    <div id="ap-techlist" class="cwb-colbody">${cards}</div>
   </div>`;
 }
 // Live re-render of ONLY the Technicians column on store change (status/Next/order can shift). The column
@@ -2074,16 +2084,22 @@ export function saveAssignTxnNote() {
 // The note boxes live in the SEPARATE #ga-notes-row strip (a sibling of #group-assign-content), each
 // tagged data-assign-entry. Scope the reads to the strip (not #group-assign-content, where the boxes no
 // longer are) so the notes actually persist.
+// Note touchpoints are mode-aware: OFF the boxes live in the side strip (#ga-notes-row, keyed by the
+// box's own [data-assign-entry]); in CI-match they live in the Notes column inside #group-assign-modal,
+// keyed by data-entry on the textarea itself. _apNoteBox returns the right one so OFF stays byte-identical.
+function _apNoteBox(entryId, cls) {
+  return _apParityActive
+    ? document.querySelector(`#group-assign-modal .${cls}[data-entry="${entryId}"]`)
+    : document.querySelector(`#ga-notes-row [data-assign-entry="${entryId}"] .${cls}`);
+}
 export function assignGuestVisitNoteInput(entryId) {
-  const box = document.querySelector(`#ga-notes-row [data-assign-entry="${entryId}"]`);
-  const ta = box?.querySelector('.ga-visitnote');
+  const ta = _apNoteBox(entryId, 'ga-visitnote');
   const entry = q().find(e => String(e.id) === String(entryId));
   if (entry && ta) entry.txnNote = ta.value;   // local (persisted on the next queue.upsert at pay/save)
 }
 let _assignNoteTimer = null;
 export function assignGuestCustNoteInput(entryId) {
-  const box = document.querySelector(`#ga-notes-row [data-assign-entry="${entryId}"]`);
-  const ta = box?.querySelector('.ga-custnote');
+  const ta = _apNoteBox(entryId, 'ga-custnote');
   if (ta) ta.dataset.touched = '1';
   clearTimeout(_assignNoteTimer);
   _assignNoteTimer = setTimeout(_flushAssignGuestCustNotes, 600);
@@ -2096,13 +2112,17 @@ export function assignGuestCustNoteInput(entryId) {
 // something actually changed (no write-amplification).
 function _flushAssignGuestCustNotes() {
   clearTimeout(_assignNoteTimer); _assignNoteTimer = null;
-  const boxes = document.querySelectorAll('#ga-notes-row .ga-custnote');
+  // OFF: every guest's note box is in #ga-notes-row. CI-match: only the ACTIVE guest's box is rendered
+  // (switching active flushes the outgoing box first), keyed by data-entry on the textarea.
+  const boxes = _apParityActive
+    ? document.querySelectorAll('#group-assign-modal .ga-custnote')
+    : document.querySelectorAll('#ga-notes-row .ga-custnote');
   if (!boxes.length) return;
   const notes = { ...(cfg().customer_notes || {}) };
   let changed = false;
   boxes.forEach(ta => {
     if (ta.dataset.touched !== '1') return;
-    const id = ta.closest('[data-assign-entry]')?.dataset.assignEntry;
+    const id = _apParityActive ? ta.dataset.entry : ta.closest('[data-assign-entry]')?.dataset.assignEntry;
     const phoneEl = document.querySelector(`#group-assign-content [data-assign-entry="${id}"] .ga-phone`);
     const rawPhone = phoneEl ? phoneEl.value : (q().find(e => String(e.id) === String(id))?.phone || '');
     const key = notePhoneKey(rawPhone || '');
@@ -2226,9 +2246,13 @@ function _assignSvcRowHtml(entry, sid, techOptions, stationOptions, allowRemove,
 function _renderAssignOneList() {
   const party = groupAssignEntries.map(id => q().find(e => String(e.id) === id)).filter(Boolean);
   if (!party.length) return;
+  if (_apParityActive) return _renderAssignCiMatch();   // flag-ON → full check-in-match 4-column shell
   const content = document.getElementById('group-assign-content');
   const isParty = party.length > 1;
-  const apOn = _apParityActive;   // parity picker: turn-board tech column + chair bubbles + notes spread
+  // NOTE: the line above early-returns when parity is on, so apOn is ALWAYS false below — this is the
+  // flag-OFF renderer only. The apOn branches here are vestigial (the old v6.45 in-modal picker, now
+  // superseded by _renderAssignCiMatch); don't edit them expecting to change the flag-ON look.
+  const apOn = _apParityActive;
   // Widen the shell for the two panes (the tabbed layout's max-w-2xl is too narrow); the parity picker
   // adds a leftmost Technicians column, so it needs a touch more room.
   const shell = content.closest('.max-w-2xl'); if (shell) shell.style.maxWidth = apOn ? '66rem' : '58rem';
@@ -2375,8 +2399,248 @@ export function assignToggleExtras() {
   if (chev) chev.textContent = x.classList.contains('hidden') ? 'chevron_right' : 'expand_more';
 }
 
-// Catalog tap: solo → toggle for the one guest (familiar); party → ask "for whom?".
+// ── A&P full check-in match (CI-match, flag-gated) ─────────────────────────────
+// Flag-ON renders the modal as the check-in workbench's 4-column glass shell: Technicians · Services ·
+// Guests · Notes. Shared columns use the pickers-shared leaf builders so A&P ↔ check-in can't drift; the
+// MONEY-critical per-service row is _assignSvcRowHtml AS-IS (its hidden .assign-tech/.assign-station +
+// .assign-cost/.assign-comp are the save-path spine — untouched). An active guest (_apActive) drives the
+// Services ✓ and the Notes column; guest cards stay EXPANDED (all pricing visible), and only a card
+// header click switches active. This whole path is behind _apParityActive; flag-OFF never reaches it.
+let _apSvcFilter = '';
+
+// Services column: catalog rows (shared svcCatalogRowHtml), ✓ reflects the ACTIVE guest, price a static
+// label (A&P has no price-details popup). The list lives in its own #ga-svclist so a filter keystroke
+// re-renders only the list (keeps search focus + any typed costs in the guest cards).
+function _apCiCatalogListHtml(active) {
+  const f = (_apSvcFilter || '').trim().toLowerCase();
+  const list = cfg().services.filter(s => isServiceVisibleOnDash(s.id))
+    .filter(s => !f || (s.label || '').toLowerCase().includes(f) || (s.abbr || '').toLowerCase().includes(f));
+  if (!list.length) return `<div class="cwb-nosvc">No matching services.</div>`;
+  const has = active ? new Set(active.services) : new Set();
+  return list.map(s => svcCatalogRowHtml({
+    on: has.has(s.id),
+    bonus: !!window.isAlwaysBonusService?.(s.id),   // star EVERY configured bonus service (matches check-in's renderSvcs), not just wax
+    name: s.label || s.id,
+    priceLabel: s.baseCost != null ? '$' + Number(s.baseCost).toFixed(2) : '—',
+    onToggle: `assignCatalogTap('${escAttrJs(s.id)}')`,
+    onPrice: '',
+  })).join('');
+}
+function _apCiCatalogColHtml(active) {
+  return `<div class="cwb-col">${colHeadHtml('Services')}`
+    + svcSearchHtml({ id: 'ga-svcsearch', oninput: 'refreshOpenAssignCatalog(this.value)', value: _apSvcFilter })
+    + `<div class="cwb-colbody"><div id="ga-svclist">${_apCiCatalogListHtml(active)}</div></div></div>`;
+}
+// Isolated catalog re-render (filter change or active-guest ✓ update) — never triggers a full modal rebuild.
+export function refreshOpenAssignCatalog(filter) {
+  if (filter !== undefined) _apSvcFilter = filter;
+  const list = document.getElementById('ga-svclist'); if (!list) return;
+  const active = q().find(e => String(e.id) === String(_apActive));
+  list.innerHTML = _apCiCatalogListHtml(active);
+}
+
+// One guest card: CI header (badge + name + Active pill + edit-person + per-guest subtotal), labeled
+// Phone/First/Last fields (SAME .ga-phone/.ga-first/.ga-last save classes), then the money-critical
+// service rows (_assignSvcRowHtml AS-IS). The card carries .ga-guest-card so updateGroupTotal/_saveAssignOneList
+// can scope guest iteration to it (the Notes-column boxes also carry data-* but are NOT .ga-guest-card).
+function _apCiGuestCardHtml(e, isParty) {
+  const active = String(e.id) === String(_apActive);
+  const nm = (e.name || '').trim().split(/\s+/), first = nm[0] || '', last = nm.slice(1).join(' ') || '';
+  const gi = groupAssignEntries.indexOf(String(e.id));
+  const sub = isParty ? `<span class="ap-ci-ghead-sub" id="ga-sub-${e.id}">$0.00</span>` : '';
+  const editp = `<button class="ap-ci-editp" title="Edit customer" onclick="event.stopPropagation();openCustomerFromAssign('${escAttrJs(String(e.id))}')"><span class="msym">person_edit</span></button>`;
+  const head = guestCardHeadHtml({ badge: `GUEST ${gi >= 0 ? gi + 1 : 1}`, name: (e.name || '').trim() || 'Guest', active, extraHtml: editp + sub, onclick: `apSetActive('${escAttrJs(String(e.id))}')` });
+  // apOn=true → _assignSvcRowHtml renders the Tech/Station BUBBLES (hidden .assign-tech/.assign-station),
+  // so the <select> option builders are not used here — pass null, don't compute them.
+  const rows = e.services.map(sid => _assignSvcRowHtml(e, sid, null, null, e.services.length > 1, true)).join('')
+    || `<div class="ap-ci-nosvc">No services — tap one in the Services column.</div>`;
+  // onfocusin makes the guest you START EDITING the active one (not just a header tap), so the Services ✓,
+  // the Notes column, and a catalog add all follow the guest whose field the FD is in — avoids a wrong-guest add.
+  return `<div class="cwb-gcard ga-guest-card${active ? ' active' : ''}" data-assign-entry="${e.id}" onfocusin="apSetActive('${escAttrJs(String(e.id))}')">
+    ${head}
+    <div class="ap-ci-gbody">
+      <div class="ap-ci-fields">
+        <div class="cwb-fld"><label>Phone</label><input type="tel" value="${(e.phone || '').replace(/"/g, '&quot;')}" onfocus="openPhoneNumpad(this)" placeholder="Phone" class="ga-phone"></div>
+        <div class="cwb-fld"><label>First</label><input type="text" value="${first.replace(/"/g, '&quot;')}" oninput="autoCapitalize(this)" placeholder="First" class="ga-first"></div>
+        <div class="cwb-fld"><label>Last</label><input type="text" value="${last.replace(/"/g, '&quot;')}" oninput="autoCapitalize(this)" placeholder="Last" class="ga-last"></div>
+      </div>
+      <div class="ap-ci-seclbl">Services (${e.services.length})</div>
+      ${rows}
+    </div>
+  </div>`;
+}
+
+// Notes column (active guest only) — owner banner + guest-switch pills + editable Hand/Pedi + customer
+// note + last-3-visits + visit note. The .ga-custnote/.ga-visitnote carry data-entry="id" so the
+// (mode-aware) note touchpoints resolve them inside the modal instead of #ga-notes-row.
+function _apCiNotesColHtml(party, active, recs) {
+  const isParty = party.length > 1;
+  const idx = party.findIndex(e => String(e.id) === String(active.id));
+  const pills = isParty ? party.map(e => notesPillHtml({ name: (e.name || 'Guest').trim().split(/\s+/)[0] || 'Guest', on: String(e.id) === String(active.id), onclick: `apSetActive('${escAttrJs(String(e.id))}')` })).join('') : '';
+  const banner = ownerBannerHtml({ guestLabel: `GUEST ${idx + 1}`, name: (active.name || '').trim() || 'Guest', phone: _fmtPhone(active.phone) || 'no phone yet', pillsHtml: pills });
+  const pk = notePhoneKey(active.phone);
+  const primaryIdx = pk ? party.findIndex(e => notePhoneKey(e.phone) === pk) : idx;
+  const dupe = !!pk && primaryIdx !== idx;   // a 2nd same-phone party guest → read-only (edit on the primary)
+  const roles = preferredRolesFor(active.phone);
+  let prefBlock;
+  if (!pk) prefBlock = `<div class="ap-ci-shared">Add a phone to save a preference</div>`;
+  else if (dupe) prefBlock = `<div class="ap-ci-shared">Preferences shared with the primary guest</div>`;
+  else prefBlock = `<div style="display:flex;gap:8px">`
+    + prefRoleHtml({ label: 'Hand', optionsHtml: _prefTechOptions(roles.hand || ''), onchange: `apSetPrefRole('${escAttrJs(String(active.id))}','hand',this.value)` })
+    + prefRoleHtml({ label: 'Pedi', optionsHtml: _prefTechOptions(roles.pedi || ''), onchange: `apSetPrefRole('${escAttrJs(String(active.id))}','pedi',this.value)` })
+    + `</div>`;
+  const note = customerNote(active.phone);
+  let custBox;
+  if (!pk) custBox = `<textarea class="cwb-narea cwb-narea--cust" disabled placeholder="Add a phone number to save a customer note"></textarea>`;
+  else if (dupe) custBox = `<div class="ap-ci-shared" style="flex:1 1 auto;min-height:90px">${note ? escHtml(note) : 'Shared with the primary guest'}</div>`;
+  else custBox = `<textarea class="ga-custnote cwb-narea cwb-narea--cust" data-entry="${active.id}" oninput="assignGuestCustNoteInput('${escAttrJs(String(active.id))}')" placeholder="Allergies, preferences…">${escHtml(note)}</textarea>`;
+  return `<div class="ap-ci-notescol">
+    ${banner}
+    <div class="ap-ci-nlbl">Preferred techs</div>
+    ${prefBlock}
+    <div class="ap-ci-nlbl">Customer note</div>
+    ${custBox}
+    <div class="ap-ci-nlbl">Last 3 visits</div>
+    <div class="cwb-hist">${_manualHistoryHtml(active.phone, (active.name || '').trim(), recs)}</div>
+    <div class="ap-ci-nlbl">Note for this visit</div>
+    <textarea class="ga-visitnote cwb-narea cwb-narea--visit" data-entry="${active.id}" oninput="assignGuestVisitNoteInput('${escAttrJs(String(active.id))}')" placeholder="e.g., design on ring fingers…">${escHtml(active.txnNote || '')}</textarea>
+  </div>`;
+}
+// Isolated Notes-column re-render on active-guest switch (after flushing the outgoing note).
+function refreshOpenAssignNotesCol() {
+  const col = document.getElementById('ap-notescol-body'); if (!col) return;
+  const party = groupAssignEntries.map(id => q().find(e => String(e.id) === id)).filter(Boolean);
+  const active = party.find(e => String(e.id) === String(_apActive)); if (!active) return;
+  col.innerHTML = _apCiNotesColHtml(party, active, buildCombinedRecords());
+}
+// Set the active guest: flush the outgoing guest's half-typed note FIRST (the custnote save is debounced),
+// then re-render the Notes column + the Services ✓ + the card active-highlights in place (no full rebuild,
+// so a half-typed cost on any card survives).
+export function apSetActive(entryId) {
+  const id = String(entryId);
+  if (id === String(_apActive)) return;
+  saveCurrentGroupTabInputs();        // commits inputs + flushes the debounced customer note
+  _apActive = id;
+  refreshOpenAssignNotesCol();
+  refreshOpenAssignCatalog();
+  document.querySelectorAll('#group-assign-content .ga-guest-card').forEach(card => {
+    const on = card.dataset.assignEntry === id;
+    card.classList.toggle('active', on);
+    const pill = card.querySelector('.cwb-gactive');
+    if (on && !pill) { const h = card.querySelector('.cwb-ghead .cwb-gname'); h?.insertAdjacentHTML('afterend', '<span class="cwb-gactive">Active</span>'); }
+    else if (!on && pill) pill.remove();
+  });
+}
+// Editable preferred Hand/Pedi: stamp the touched role onto the entry (tri-state — only touched roles get
+// a key) and mark it for the customer-directory sync on Save. ensureCustomerInStore reads live `existing`
+// at dispatch, so writing at Save is stale-safe; an untouched blank select never writes (so it can't clear
+// a saved pref). Notes-only — no money/assignment effect.
+export function apSetPrefRole(entryId, role, v) {
+  const entry = q().find(e => String(e.id) === String(entryId)); if (!entry) return;
+  if (role === 'hand') entry.preferredHandTechId = v || null;
+  else entry.preferredPediTechId = v || null;
+  _apPrefEditedIds.add(String(entry.id));
+}
+
+// Whole-party extras (Items · gift cards · discount) for CI-match — SAME markup + handlers as the
+// one-list renderer's extras (UI only; ticketTotal/updateGroupTotal unchanged). Kept as its own builder
+// rather than refactoring the OFF renderer, so flag-OFF stays byte-identical.
+function _apCiExtrasHtml(party, gItems, gDiscount, gNote, gcCount, isParty) {
+  const extrasOpen = gDiscount > 0 || gcCount > 0 || [...gItems.values()].some(i => (i.qty || 0) > 0);
+  const extrasSummary = [
+    [...gItems.values()].reduce((s, i) => s + (i.qty || 0), 0) ? `${[...gItems.values()].reduce((s, i) => s + (i.qty || 0), 0)} item(s)` : '',
+    gcCount ? `${gcCount} gift card(s)` : '',
+    gDiscount > 0 ? `$${gDiscount.toFixed(2)} off` : '',
+  ].filter(Boolean).join(' · ');
+  const itemRows = cfg().items.map(item => {
+    const existing = gItems.get(item.id) || {};
+    return `<div class="bg-surface-container-low rounded-xl p-3.5 border border-surface-container-high mb-2.5" data-item-id="${item.id}">
+        <div class="flex items-center justify-between">
+          <div class="font-headline font-semibold text-on-surface text-sm">${item.label}<span class="ml-2 text-[10px] font-body text-outline-variant uppercase tracking-widest">Retail Item</span></div>
+          <div class="flex items-center gap-2">
+            <label class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest">Qty</label>
+            <div class="flex items-center rounded-lg border border-surface-container-high overflow-hidden bg-surface-container">
+              <button type="button" onclick="stepItemQty(this,-1)" aria-label="Decrease quantity" class="px-2.5 py-1.5 text-on-surface-variant font-headline font-bold text-base leading-none active:bg-surface-container-high">−</button>
+              <input type="text" inputmode="none" readonly value="${existing.qty || 0}" class="item-qty w-8 bg-transparent border-0 px-0 py-1.5 text-sm font-body text-center focus:outline-none pointer-events-none">
+              <button type="button" onclick="stepItemQty(this,1)" aria-label="Increase quantity" class="px-2.5 py-1.5 text-on-surface-variant font-headline font-bold text-base leading-none active:bg-surface-container-high">＋</button>
+            </div>
+            <label class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest">$</label>
+            <input type="text" inputmode="none" value="${existing.price != null && existing.price !== 0 ? existing.price : ''}" placeholder="${item.price || '0.00'}" class="item-price w-16 bg-surface-container border border-surface-container-high rounded-lg px-2 py-1.5 text-sm font-body focus:outline-none focus:border-primary text-right cursor-pointer" onfocus="openNumpad(this,'${escAttrJs(item.label)}')" onclick="openNumpad(this,'${escAttrJs(item.label)}')" oninput="updateGroupTotal()">
+          </div></div></div>`;
+  }).join('');
+  const anyGc = party.flatMap(e => (e.giftcardSales || []).map((g, gi) => ({ g, ownerId: e.id, gi })));
+  return `<div class="border-t border-surface-container-high pt-2.5 mt-1">
+      <button type="button" onclick="assignToggleExtras()" class="flex items-center gap-1.5 text-sm font-body font-semibold text-primary hover:underline">
+        <span class="material-symbols-outlined" style="font-size:18px" id="ga-extras-chev">${extrasOpen ? 'expand_more' : 'chevron_right'}</span>
+        Items, gift cards &amp; discount${extrasSummary ? ` <span class="text-xs font-normal text-on-surface-variant">— ${extrasSummary}</span>` : ''}
+      </button>
+      <div id="ga-extras" class="${extrasOpen ? '' : 'hidden'} mt-2">
+        ${isParty ? `<div class="-mt-1 mb-2 flex items-center gap-1.5 text-[11px] font-body text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:14px">receipt_long</span>These apply to the <strong>whole party</strong> (entered once). The service fee is added at checkout.</div>` : ''}
+        ${itemRows}
+        <div class="pt-1 mb-2">
+          <button type="button" onclick="assignToggleGcForm()" class="flex items-center gap-1.5 text-sm font-body font-semibold text-primary hover:underline"><span class="material-symbols-outlined" style="font-size:18px">card_giftcard</span> + Gift Card</button>
+          <div id="ga-gc-form" class="hidden mt-2 p-3 rounded-xl border border-primary/40 bg-primary/5 space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest block mb-0.5">Amount</label><input id="ga-gc-amount" type="text" inputmode="decimal" onfocus="openNumpad(this,'Gift card amount')" placeholder="0.00" class="w-full border-2 border-surface-container-high bg-transparent rounded-lg px-3 py-1.5 text-sm font-headline focus:border-primary outline-none"></div>
+              <div><label class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest block mb-0.5">Serial <span class="normal-case tracking-normal text-on-surface-variant">(optional)</span></label><input id="ga-gc-serial" type="text" placeholder="#00000000" class="w-full border-2 border-surface-container-high bg-transparent rounded-lg px-3 py-1.5 text-sm font-headline focus:border-primary outline-none"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest block mb-0.5">To (recipient)</label><input id="ga-gc-to" type="text" oninput="autoCapitalize(this)" class="w-full border-2 border-surface-container-high bg-transparent rounded-lg px-3 py-1.5 text-sm font-body focus:border-primary outline-none"></div>
+              <div><label class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest block mb-0.5">Recipient phone</label><input id="ga-gc-phone" type="tel" placeholder="(000) 000-0000" oninput="formatPhone(this)" class="w-full border-2 border-surface-container-high bg-transparent rounded-lg px-3 py-1.5 text-sm font-body focus:border-primary outline-none"></div>
+            </div>
+            <div><label class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest block mb-0.5">From <span class="normal-case tracking-normal text-on-surface-variant">(note)</span></label><input id="ga-gc-from" type="text" oninput="autoCapitalize(this)" class="w-full border-2 border-surface-container-high bg-transparent rounded-lg px-3 py-1.5 text-sm font-body focus:border-primary outline-none"></div>
+            <button type="button" onclick="assignAddGiftCard()" class="w-full py-2 rounded-lg bg-primary text-on-primary font-body font-bold text-sm hover:bg-primary-dim transition-colors">Add gift card to ticket</button>
+          </div>
+          ${anyGc.map(({ g, ownerId, gi }) => `<div class="flex items-center gap-2 py-1.5 mt-1 border-t border-surface-container first:border-t-0"><span class="material-symbols-outlined text-primary flex-shrink-0" style="font-size:18px">card_giftcard</span><span class="flex-1 min-w-0 truncate font-body text-on-surface text-sm">Gift Card${g.serial ? ' #' + escHtml(g.serial) : ''}${g.to ? ' → ' + escHtml(g.to) : ''}</span><button type="button" onclick="assignRemoveGiftCardFor('${escAttrJs(String(ownerId))}',${gi})" class="text-on-surface-variant hover:text-error flex-shrink-0"><span class="material-symbols-outlined" style="font-size:16px">close</span></button><span class="font-headline font-bold text-primary text-sm flex-shrink-0">$${(+g.amount).toFixed(2)}</span></div>`).join('')}
+        </div>
+        <div class="pt-1"><div class="text-[10px] font-body font-semibold text-outline uppercase tracking-widest mb-2">Discount</div>
+          <div class="bg-surface-container-low rounded-xl p-3 border border-surface-container-high">
+            <div class="flex items-center gap-2 mb-2">
+              <select class="discount-type-select bg-surface-container border border-surface-container-high rounded-lg px-2 py-1.5 text-xs font-body focus:outline-none focus:border-primary" onchange="updateGroupTotal()"><option value="flat">$ Off</option><option value="percent">% Off</option></select>
+              <input type="text" inputmode="none" class="discount-input flex-1 bg-surface-container border border-surface-container-high rounded-lg px-3 py-1.5 text-sm font-body text-right focus:outline-none focus:border-primary cursor-pointer" value="${gDiscount && gDiscount > 0 ? gDiscount : ''}" placeholder="0" onfocus="openDiscountNumpad(this)" onclick="openDiscountNumpad(this)" oninput="updateGroupTotal()">
+            </div>
+            <input type="text" maxlength="60" class="discount-note-input w-full bg-surface-container border border-surface-container-high rounded-lg px-3 py-1.5 text-xs font-body focus:outline-none focus:border-primary" value="${(gNote || '').replace(/"/g, '&quot;')}" placeholder="Reason (optional)">
+          </div></div>
+      </div>
+    </div>`;
+}
+
+function _renderAssignCiMatch() {
+  const party = groupAssignEntries.map(id => q().find(e => String(e.id) === id)).filter(Boolean);
+  if (!party.length) return;
+  const content = document.getElementById('group-assign-content');
+  const isParty = party.length > 1;
+  if (!_apActive || !party.some(e => String(e.id) === String(_apActive))) _apActive = String(party[0].id);
+  const active = party.find(e => String(e.id) === String(_apActive)) || party[0];
+  const shell = content.closest('.max-w-2xl'); if (shell) shell.style.maxWidth = '1360px';
+  const sub = document.getElementById('ga-subtitle'); if (sub) sub.textContent = isParty ? `· Party of ${party.length}` : '';
+
+  const gItems = new Map(); let gDiscount = 0, gNote = '', gcCount = 0;
+  party.forEach(e => {
+    (e.items || []).forEach(it => { const c = gItems.get(it.itemId); if (c) c.qty += (it.qty || 0); else gItems.set(it.itemId, { qty: it.qty || 0, price: it.price || 0 }); });
+    gDiscount += e.discount || 0;
+    if (!gNote && e.discountNote) gNote = e.discountNote;
+    gcCount += (e.giftcardSales || []).length;
+  });
+  const recs = buildCombinedRecords();
+
+  const guestCards = party.map(e => _apCiGuestCardHtml(e, isParty)).join('');
+  const extras = _apCiExtrasHtml(party, gItems, gDiscount, gNote, gcCount, isParty);
+
+  content.innerHTML = `<div class="cwb-cols ap-ci-cols">
+    ${_apTechColumnHtml()}
+    ${_apCiCatalogColHtml(active)}
+    <div class="cwb-col"><div class="cwb-colhead"><span class="cwb-ct">Guests</span></div><div class="cwb-colbody">${guestCards}${extras}</div></div>
+    <div class="cwb-col">${colHeadHtml('Notes & history', 'sticky_note_2')}<div class="cwb-colbody" id="ap-notescol-body">${_apCiNotesColHtml(party, active, recs)}</div></div>
+  </div>`;
+  updateGroupTotal();
+  document.getElementById('group-split-btn')?.classList.toggle('hidden', !isParty);
+}
+
+// Catalog tap: CI-match → toggle for the ACTIVE guest (the active-guest model replaces the "for whom?"
+// popup). OFF: solo → toggle the one guest; party → ask "for whom?".
 export function assignCatalogTap(sid) {
+  if (_apParityActive) { assignServiceToggleFor(_apActive || groupAssignEntries[0], sid); return; }
   if (groupAssignEntries.length === 1) { assignServiceToggleFor(groupAssignEntries[0], sid); return; }
   saveCurrentGroupTabInputs();
   const s = svc(sid);
@@ -2407,7 +2671,11 @@ export function assignServiceToggleFor(entryId, sid) {
     entry.services = entry.services.filter(id => id !== sid);
     if (entry.assignments) entry.assignments = entry.assignments.filter(a => a.serviceId !== sid);
   } else entry.services.push(sid);
+  // CI-match rebuilds the whole modal (the guest card gains/loses a row); keep the Services column's
+  // scroll position so adding several scattered services doesn't jump the FD back to the top each time.
+  const sc = _apParityActive ? (document.getElementById('ga-svclist')?.scrollTop || 0) : 0;
   renderGroupAssignContent();
+  if (_apParityActive) { const l = document.getElementById('ga-svclist'); if (l) l.scrollTop = sc; }
 }
 export function removeServiceFromGuest(entryId, sid) {
   const entry = q().find(e => String(e.id) === String(entryId)); if (!entry) return;
@@ -2440,9 +2708,10 @@ function _saveAssignOneList() {
       _applyRowToAssignment(entry.id, a, row, isNew);
     });
     entry.services = entry.assignments.map(a => a.serviceId);
-    // Capture THIS guest's visit note from their own box in the SEPARATE #ga-notes-row strip (the box
-    // is no longer inside sec / #group-assign-content).
-    const vn = document.querySelector(`#ga-notes-row [data-assign-entry="${entry.id}"] .ga-visitnote`); if (vn) entry.txnNote = vn.value;
+    // Capture THIS guest's visit note from their own box. OFF: the side strip (#ga-notes-row). CI-match:
+    // the Notes column, where only the ACTIVE guest's box exists — the `if (vn)` guard leaves a non-active
+    // guest's txnNote intact (it's set live on input + flushed on every active-switch).
+    const vn = _apNoteBox(entry.id, 'ga-visitnote'); if (vn) entry.txnNote = vn.value;
   });
   _flushAssignGuestCustNotes();   // NL1: persist per-guest customer notes BEFORE the caller rebuilds the DOM
 
@@ -2579,10 +2848,12 @@ export function closeGroupAssignModal() {
     groupAssignEntries.forEach(id => { const e = q().find(x => String(x.id) === id); if (e) upsert(e); });
   }
   const m = document.getElementById('group-assign-modal'); m.classList.add('hidden'); m.style.display = '';
-  m.classList.remove('muse-modal-typography');
+  m.classList.remove('muse-modal-typography', 'ap-ci');
+  const _subEl = document.getElementById('ga-subtitle'); if (_subEl) _subEl.textContent = '';   // don't leak a stale '· Party of N' into a later OFF open
+  document.getElementById('assign-notes-panel')?.classList.remove('ap-ci-hidenotes');
   document.getElementById('ap-floor-ov')?.classList.remove('on');   // in case the chair picker was open
-  _apSelecting = null; _apStationFor = null; _apParityActive = false;
-  groupAssignEntries = []; _custEditedIds.clear(); _assignFieldSnapshot = {};
+  _apSelecting = null; _apStationFor = null; _apParityActive = false; _apActive = null; _apSvcFilter = '';
+  groupAssignEntries = []; _custEditedIds.clear(); _apPrefEditedIds.clear(); _assignFieldSnapshot = {};
   _stopAssignIdle();
   if (_lockKey) { _releaseLock(_lockKey); _stopLockHb(); _lockKey = null; }   // free the ticket for the next device (prices already saved above)
 }
@@ -2608,7 +2879,9 @@ export function saveGroupAssignments(force) {
   // Sync customers whose name/phone were edited here. New/unchanged ones sync silently;
   // a name/email that differs from a saved record asks "Update saved info?" first (one
   // combined prompt) so a shared-phone record is never overwritten by accident.
-  syncCustomersFromEntries(entries.filter(e => _custEditedIds.has(String(e.id))));
+  // Sync name/phone edits AND preferred-tech edits (CI-match): a pref-only edit still carries the
+  // tri-state preferredHandTechId/preferredPediTechId on the entry, which ensureCustomerInStore persists.
+  syncCustomersFromEntries(entries.filter(e => _custEditedIds.has(String(e.id)) || _apPrefEditedIds.has(String(e.id))));
   closeGroupAssignModal();
   renderQueue(); updateStats(); window.renderTurns?.();
   showToast('Assignments saved');
