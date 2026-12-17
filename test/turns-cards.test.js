@@ -10,6 +10,7 @@ import { hydrate } from '../js/app/store.js';
 import * as T from '../js/app/features/turns.js';
 import { buildFixtureA, buildFixtureB } from './fixtures/turns-fixtures.js';
 import { installFakeDom } from './fake-dom.js';
+import { freezeTime } from './freeze-time.js';
 
 const css = fs.readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
 const turnsSrc = fs.readFileSync(new URL('../js/app/features/turns.js', import.meta.url), 'utf8');
@@ -93,6 +94,17 @@ test('cards: badge kind classes — counted, estimate (~), "?" and bonus', () =>
   assert.ok(/turns-bdg k-est[^>]*>~1</.test(cardOf(html, 'Dana Fox')), 'Dana Fox is an estimate');
   assert.ok(/turns-bdg k-q[^>]*>\?</.test(cardOf(html, 'Pat Lo')), 'Pat Lo is "?"');
   assert.ok(/turns-bdg k-bonus[^>]*>Bonus</.test(cardOf(html, 'Elena Cruz')), 'Elena Cruz is Bonus');
+});
+
+test('cards: the cumulative turn count is wall-clock independent — a tech reads 1.5, not 2, in the hour after midnight', () => {
+  // Regression: the old fixture anchored timestamps to Date.now() with a flat "00:01 today" floor, so in
+  // the ~hour after local midnight several same-tech assignments collapsed to one identical ms. The tied
+  // sort key fell back to insertion order and the cumulative counter mis-added (Gus Lim read 2, not 1.5).
+  const restore = freezeTime(new Date(2026, 5, 15, 0, 30, 0));   // 00:30 local — inside the old clamp window
+  try {
+    assert.ok(/turns-bdg k-count[^>]*>1\.5</.test(cardOf(render(buildFixtureA()), 'Gus Lim')),
+      'Gus Lim stays a counted 1.5 even when the suite runs just after midnight');
+  } finally { restore(); }
 });
 
 test('cards: a customer with two services gets "1/2" and "2/2" link chips; a single service gets none', () => {

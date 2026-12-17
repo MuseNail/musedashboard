@@ -14,11 +14,15 @@
 //
 // Not covered here (needs the appointments store): the "Next up" appointment strip and in-lane reminders.
 //
-// Timestamps are computed relative to "now" but clamped to today, so turn counting (which only looks at
-// today's tickets) is stable whenever the suite runs — even just after midnight.
-
-const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
-export const minsAgo = m => Math.max(startOfToday() + 60000, Date.now() - m * 60000);
+// Timestamps are "m minutes before LOCAL NOON today" — anchored to a fixed time-of-day, never to the real
+// clock-time, so turn counting (which only looks at today's tickets) is stable whenever the suite runs.
+// Noon gives 12h of headroom and the largest offset here is 400 min, so every timestamp stays strictly
+// after midnight AND strictly ordered by m. (The earlier "Date.now() minus m, floored at 00:01 today"
+// collapsed several same-tech assignments to one identical ms in the hour after midnight; the tied sort
+// key then fell back to insertion order and the cumulative turn counter mis-added — a tech's turn number
+// flipped with the wall-clock, e.g. 1.5 → 2. See test/turns-cards.test.js wall-clock-independent test.)
+const noonToday = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.getTime(); };
+export const minsAgo = m => noonToday() - m * 60000;
 const iso = ms => new Date(ms).toISOString();
 
 export const FIXTURE_SERVICES = [
