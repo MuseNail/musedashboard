@@ -2086,3 +2086,62 @@
   .ap-ci .cwb-ghead .cwb-gname { font-size:14px; }
   .ap-ci .cwb-ghead .cwb-gbadge { font-size:10px; }
 }
+
+/* ── Appointment reminder toast (top-right) ──────────────────────────────────── */
+/* Hosted in #appt-reminder-banners (fixed, top-right, pointer-events:none). The toast itself is
+   interactive; collapsed it shows a front card with peek layers behind it, expanded a scrollable list. */
+#appt-reminder-toast { pointer-events: auto; font-family: var(--font-sans); color: #fff; }
+
+/* Collapsed: front card + depth layers peeking above it */
+.rem-collapsed { position: relative; }
+.rem-peek { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 16px; border: 1px solid transparent;
+  box-shadow: 0 10px 15px -3px rgba(0,0,0,.3); cursor: pointer; transform-origin: top center; transition: transform .15s ease-out; }
+.rem-peek-0 { transform: translateY(-8px)  scale(.965); background: #154745; border-color: rgba(182,229,225,.34); z-index: 3; }
+.rem-peek-1 { transform: translateY(-16px) scale(.93);  background: #113a39; border-color: rgba(162,218,213,.28); z-index: 2; }
+.rem-peek-2 { transform: translateY(-24px) scale(.895); background: #0c2c2b; border-color: rgba(145,206,200,.22); z-index: 1; }
+
+.rem-front { position: relative; z-index: 10; display: flex; align-items: center; gap: 12px; background: #164a49;
+  border: 1px solid #3a8f8b; border-radius: 16px; box-shadow: 0 20px 25px -5px rgba(0,0,0,.35); padding: 12px 14px; }
+.rem-expand { min-width: 0; flex: 1; display: flex; align-items: flex-start; gap: 10px; text-align: left;
+  background: none; border: none; color: inherit; cursor: pointer; padding: 2px; border-radius: 8px; }
+.rem-expand:focus-visible { outline: 2px solid rgba(255,255,255,.85); outline-offset: 2px; }
+.rem-front-ico { font-size: 20px; flex-shrink: 0; width: 32px; height: 32px; display: flex; align-items: center;
+  justify-content: center; border-radius: 12px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.15); color: #cfeeea; }
+.rem-front-txt { min-width: 0; flex: 1; display: block; }
+.rem-front-head { display: block; font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+.rem-front-sub { display: block; font-size: 12px; opacity: .85; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rem-cue { margin-top: 4px; display: inline-flex; align-items: center; gap: 2px; font-size: 11.5px; font-weight: 600; color: #a7ded7; }
+.rem-cue-ico { font-size: 14px; }
+.rem-ok { flex-shrink: 0; align-self: center; background: #fff; color: #123d3c; border: none; border-radius: 12px;
+  padding: 9px 16px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.rem-ok:hover { background: #ecfdf5; }
+.rem-ok:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Expanded: header (count / Collapse / Close all) + scrollable list */
+.rem-expanded { background: #113a39; border: 1px solid #3a8f8b; border-radius: 16px;
+  box-shadow: 0 20px 25px -5px rgba(0,0,0,.35); overflow: hidden; display: flex; flex-direction: column; }
+.rem-head { flex-shrink: 0; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.15); background: #0e302f;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rem-head-ttl { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; font-weight: 700; }
+.rem-head-ttl .material-symbols-outlined { font-size: 18px; color: #a7ded7; }
+.rem-head-n { font-size: 12px; font-weight: 600; opacity: .9; color: #a7ded7; }
+.rem-head-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.rem-collapse, .rem-closeall { height: 32px; display: inline-flex; align-items: center; gap: 4px; padding: 0 10px;
+  border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; border: 1px solid transparent; }
+.rem-collapse { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.15); color: #fff; }
+.rem-collapse:hover { background: rgba(255,255,255,.18); }
+.rem-collapse .material-symbols-outlined, .rem-closeall .material-symbols-outlined { font-size: 16px; }
+.rem-closeall { background: #fff; color: #113a39; font-weight: 700; }
+.rem-closeall:hover { background: #ecfdf5; }
+.rem-collapse:focus-visible, .rem-closeall:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.rem-list { max-height: 268px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.rem-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #18504e;
+  border: 1px solid rgba(255,255,255,.15); border-radius: 12px; padding: 10px 12px; }
+.rem-row-ico { font-size: 18px; flex-shrink: 0; color: #cfeeea; }
+.rem-row-txt { min-width: 0; flex: 1; }
+.rem-row-head { font-size: 13px; font-weight: 700; line-height: 1.3; }
+.rem-row-sub { font-size: 12px; opacity: .85; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rem-row-ok { flex-shrink: 0; background: #fff; color: #113a39; border: none; border-radius: 10px; padding: 7px 12px;
+  font-size: 12px; font-weight: 700; cursor: pointer; }
+.rem-row-ok:hover { background: #ecfdf5; }
+.rem-row-ok:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

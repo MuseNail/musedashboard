@@ -117,7 +117,7 @@ test('no js/app string names Inter or Manrope (the tooltip popup and reminder ba
   }
   assert.deepEqual(bad, []);
   assert.match(read('js/app/utils.js'), /font-family:var\(--font-sans\)/, 'amount-tape popup must use the one font variable');
-  assert.match(read('js/app/features/appt-reminders.js'), /font-family:var\(--font-sans\)/, 'reminder bar must use the one font variable');
+  assert.match(read('css/styles.css'), /#appt-reminder-toast\s*\{[^}]*font-family:\s*var\(--font-sans\)/, 'reminder toast must use the one font variable');
 });
 
 // ── 2. one variable drives every face ─────────────────────────────────────────────────────

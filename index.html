@@ -3144,8 +3144,8 @@ tailwind.config = {
 ═══════════════════════════════════════════════ -->
 <!-- v2.01: modular ES-module client backed by the Durable Object source of truth.
      The legacy js/*.js single-scope files are retired (kept in the repo for reference). -->
-<!-- Appointment reminder banners (top-center, non-blocking, stack, persist until OK) -->
-<div id="appt-reminder-banners" class="fixed flex flex-col items-center gap-2" style="top:54px;left:50%;transform:translateX(-50%);z-index:85;pointer-events:none;width:max-content;max-width:96vw"></div>
+<!-- Appointment reminder toast (top-right, non-blocking, collapsed peek-stack / expandable list, persist until OK) -->
+<div id="appt-reminder-banners" class="fixed" style="top:64px;right:16px;z-index:85;pointer-events:none;width:min(424px, calc(100vw - 2rem))"></div>
 
 <!-- Staff chat (Team + DMs; rendered by features/chat.js; rides config sync) -->
 <div id="chat-panel" class="chat-panel hidden"></div>
