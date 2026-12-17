@@ -281,14 +281,13 @@ export function checkinWorkbenchEnabled(configVal, deviceFlag) {
 }
 
 // Is the reskinned Assign & Price picker (turn-board tech cards + chair picker + notes spread) active?
-// Mirrors checkinWorkbenchEnabled's device-override shape BUT defaults OFF: A&P is the money modal on
-// every ticket, so the parity reskin ships dark until the owner flips config.ap_parity=true salon-wide
-// (and a device can force it on/off via ?apparity=1|0 for verification). Default: only an explicit
-// config.ap_parity === true turns it on.
+// Mirrors checkinWorkbenchEnabled's device-override shape. Went LIVE salon-wide v6.46 (default ON), so it
+// now mirrors the check-in workbench: only an explicit config.ap_parity === false (or a device ?apparity=0)
+// turns it back OFF — those are the instant rollback. A device can still force it on with ?apparity=1.
 export function apParityEnabled(configVal, deviceFlag) {
   if (deviceFlag === '1') return true;
   if (deviceFlag === '0') return false;
-  return configVal === true;
+  return configVal !== false;
 }
 // Device opt-in/out for the A&P parity picker via ?apparity=1|0 (mirrors checkinWbUrlOverride).
 export function apParityUrlOverride(search) {

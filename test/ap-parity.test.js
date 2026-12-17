@@ -1,15 +1,15 @@
-// A&P-parity flag gate (pure). Default OFF (opposite of the check-in workbench's default-ON),
-// so the reskinned Assign & Price tech/station pickers ship dark until the owner flips config.ap_parity.
+// A&P-parity flag gate (pure). Went LIVE salon-wide v6.46 — default ON (mirrors the check-in workbench);
+// only an explicit config.ap_parity===false (or a device ?apparity=0) turns the reskin back off.
 // Run: node --test-force-exit --test test/ap-parity.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apParityEnabled, apParityUrlOverride } from '../js/app/features/checkin-workbench.js';
 
-test('apParityEnabled: salon default is OFF (unset config => off)', () => {
-  assert.equal(apParityEnabled(undefined, null), false);   // fresh device, no config, no opt-in
-  assert.equal(apParityEnabled(null, null), false);
-  assert.equal(apParityEnabled(false, null), false);
-  assert.equal(apParityEnabled(true, null), true);          // owner flipped it salon-wide
+test('apParityEnabled: salon default is ON (unset config => on, since the v6.46 go-live)', () => {
+  assert.equal(apParityEnabled(undefined, null), true);    // fresh device, no config, no opt-in => ON
+  assert.equal(apParityEnabled(null, null), true);
+  assert.equal(apParityEnabled(true, null), true);
+  assert.equal(apParityEnabled(false, null), false);       // owner's explicit salon-wide rollback
 });
 
 test('apParityEnabled: a device opt-in/out ("1"/"0") overrides the salon setting', () => {
