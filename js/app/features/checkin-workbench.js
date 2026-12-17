@@ -85,6 +85,20 @@ export function floorPickerModel(layouts, { occupancy = {}, maxByType = {}, sele
   return { scale, width: Math.round(contentW * scale + 2 * pad), height: Math.round(contentH * scale + 2 * pad), tiles };
 }
 
+// Committed chair usage → { stationId: count }, over live (unpaid) queue entries. `exclude` drops entries
+// whose live seat lives somewhere other than the committed store — namely the party open in the Assign &
+// Price modal, whose chairs come from the DOM buffer (party/cur). Counting a modal entry's own committed
+// chair made a just-cleared chair still read "occupied" until a full save; excluding it frees it at once.
+export function stationOccupancy(entries, { exclude = [], isPaid = () => false } = {}) {
+  const occ = {};
+  const skip = new Set((exclude || []).map(String));
+  (entries || []).forEach(e => {
+    if (!e || isPaid(e.status) || skip.has(String(e.id))) return;
+    (e.assignments || []).forEach(a => { if (a && a.station) occ[a.station] = (occ[a.station] || 0) + 1; });
+  });
+  return occ;
+}
+
 // Validation parity with the old collectManualEntries: a party needs at least one guest, and every
 // guest needs a first name. Returns a toast-ready error string, or null when the party is OK.
 export function workbenchValidate(state) {

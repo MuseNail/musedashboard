@@ -18,7 +18,7 @@ import { squareUpsertCustomer, upsertPartyCustomers, showEditCustomer, customerD
 import { lastVisitsCompact, buildCombinedRecords } from './reports.js';
 import { waiverActive } from '../waiver-util.js';
 import { HANDOFF_TTL_MS, handoffNonce, handoffEntryId, buildHandoff, handoffTombstone, handoffIsTombstone, handoffResult, handoffPrimaryName, handoffMultiGuest } from './checkin-handoff.js';
-import { buildCheckinAssignments, checkinWbUrlOverride, checkinWorkbenchEnabled, apParityEnabled, apParityUrlOverride, checkinCounterCells, floorPickerModel, waxBonusServiceId } from './checkin-workbench.js';
+import { buildCheckinAssignments, checkinWbUrlOverride, checkinWorkbenchEnabled, apParityEnabled, apParityUrlOverride, checkinCounterCells, floorPickerModel, stationOccupancy, waxBonusServiceId } from './checkin-workbench.js';
 import { techCardHtml, floorTilesHtml, techAvatarColor, svcCatalogRowHtml, colHeadHtml, svcSearchHtml, ownerBannerHtml, notesPillHtml, prefRoleHtml, guestCardHeadHtml } from './pickers-shared.js';
 
 const cfg   = () => getState().config;
@@ -916,10 +916,11 @@ function _apWaxServiceId() {
   catch { return null; }
 }
 // Live-queue seat counts (one bump per seated, non-paid assignment) — the chair picker's "in use" source.
+// Exclude the party currently OPEN in the modal (groupAssignEntries): their live seats come from the DOM
+// (_apRenderFloor's `cur` + `party`), so counting their committed chair would show a just-cleared chair as
+// still occupied until a full save. Other guests' committed seats still count.
 function _apQueueOccupancy() {
-  const occ = {};
-  q().forEach(e => { if (!isPaidStatus(e.status)) (e.assignments || []).forEach(a => { if (a.station) occ[a.station] = (occ[a.station] || 0) + 1; }); });
-  return occ;
+  return stationOccupancy(q(), { exclude: groupAssignEntries, isPaid: isPaidStatus });
 }
 export function showManualAdd() {
   if (_checkinWorkbenchOn() && window.checkinWorkbenchOpen) { window.checkinWorkbenchOpen(); return; }
@@ -1748,7 +1749,7 @@ function _apTechColumnHtml() {
   // whole #ap-techcol element's outerHTML, so it must stay a single grid cell.
   return `<div id="ap-techcol" class="cwb-col cwb-techcol${sel ? ' select' : ''}">
     ${colHeadHtml('Technicians')}
-    <div class="cwb-selbanner">Select for <span id="ap-selfor">${selLabel}</span>${clearBtn}<button type="button" onclick="apCancelSelect()">Cancel</button></div>
+    <div class="cwb-selbanner"><span class="cwb-selfor-wrap">Select for <span id="ap-selfor">${selLabel}</span></span>${clearBtn}<button type="button" onclick="apCancelSelect()">Cancel</button></div>
     <div id="ap-techlist" class="cwb-colbody">${cards}</div>
   </div>`;
 }
@@ -2612,7 +2613,7 @@ function _renderAssignCiMatch() {
   const isParty = party.length > 1;
   if (!_apActive || !party.some(e => String(e.id) === String(_apActive))) _apActive = String(party[0].id);
   const active = party.find(e => String(e.id) === String(_apActive)) || party[0];
-  const shell = content.closest('.max-w-2xl'); if (shell) shell.style.maxWidth = '1360px';
+  const shell = content.closest('.max-w-2xl'); if (shell) shell.style.maxWidth = '1500px';   // roomy desktop shell: wider Tech/Services cols + a generous Guests column (owner is PC-first)
   const sub = document.getElementById('ga-subtitle'); if (sub) sub.textContent = isParty ? `· Party of ${party.length}` : '';
 
   const gItems = new Map(); let gDiscount = 0, gNote = '', gcCount = 0;

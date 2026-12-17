@@ -98,7 +98,7 @@ function renderHead() {
 function renderTechs() {
   const sel = state.selecting != null;
   $('cwb-techcol')?.classList.toggle('select', sel);
-  if (sel) { const g = _active(); const s = g && g.svcs[state.selecting]; const sv = s && svcById(s.sid); const el = $('cwb-selfor'); if (el) el.textContent = sv ? (sv.abbr || sv.label) : '—'; }
+  if (sel) { const g = _active(); const s = g && g.svcs[state.selecting]; const sv = s && svcById(s.sid); const el = $('cwb-selfor'); if (el) el.textContent = sv ? (sv.abbr || sv.label) : '—'; const clr = $('cwb-selclear'); if (clr) clr.style.display = (s && s.tech) ? '' : 'none'; }
   const nextId = nextUpTechId();
   const waxId = _waxServiceId();
   const techs = _checkedInTechs();
@@ -346,6 +346,7 @@ export function cwbRmGuest(id) {
 export function cwbStartSelect(i) { state.selecting = i; renderAll(); showToast('Pick a technician in the left column'); }
 export function cwbCancelSelect() { state.selecting = null; renderAll(); }
 export function cwbAssignTech(tid) { const g = _active(); if (state.selecting == null || !g.svcs[state.selecting]) return; g.svcs[state.selecting].tech = tid; state.selecting = null; renderAll(); showToast((staffById(tid)?.name || 'Tech') + ' assigned'); }
+export function cwbClearTech() { const g = _active(); if (state.selecting == null || !g.svcs[state.selecting]) return; g.svcs[state.selecting].tech = ''; state.selecting = null; renderAll(); showToast('Tech cleared'); }
 
 // ── Tap a tech directly in column 1 (#15): a pop-up to pick which guest + which service ──
 // Opens when a tech card is tapped outside per-service select mode. Lists every guest-service row in

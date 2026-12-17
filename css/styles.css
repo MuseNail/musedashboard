@@ -1717,8 +1717,10 @@
 .cwb-techcol.select { background:var(--brand-tint); box-shadow:inset 0 0 0 2px var(--primary); border-radius:14px; border-right-color:transparent; }
 .cwb-selbanner { display:none; align-items:center; gap:8px; margin:0 10px 8px; padding:8px 10px; border-radius:10px; background:var(--primary); color:#fff; font-size:12px; font-weight:600; }
 .cwb-techcol.select .cwb-selbanner { display:flex; }
-.cwb-selbanner button { margin-left:auto; font:inherit; font-size:12px; font-weight:700; border:0; background:rgba(255,255,255,.2); color:#fff; padding:3px 9px; border-radius:7px; cursor:pointer; }
-.cwb-selbanner button + button { margin-left:0; }   /* a 2nd banner button (Cancel after Clear) sits beside the first, not pushed again */
+.cwb-selbanner button { font:inherit; font-size:12px; font-weight:700; border:0; background:rgba(255,255,255,.2); color:#fff; padding:3px 9px; border-radius:7px; cursor:pointer; flex:none; }
+/* The label grows and ellipsises so "Select for MPedi · Carlos" never wraps (A&P item 5); the Clear/Cancel
+   buttons then sit flush-right as a group — robust whether Clear is shown, hidden, or absent. */
+.cwb-selfor-wrap { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cwb-selbanner .cwb-selclear { background:rgba(255,255,255,.32); }   /* A&P-only Clear tech: a touch brighter than Cancel */
 /* cards are tappable in BOTH modes now (idle → the tap-a-tech pop-up #15; select → assign). */
 .cwb-tech { display:flex; align-items:center; gap:9px; padding:9px; border-radius:14px; background:var(--glass-card-bg); border:1px solid var(--glass-card-border); margin-bottom:8px; cursor:pointer; }
@@ -1964,6 +1966,30 @@
 .ap-ci [data-service-id], .ap-ci [data-item-id] { background-color:var(--glass-card-bg); border-color:var(--glass-card-border); }
 /* The floating side Notes panel is folded into column 4 in CI-match mode. */
 .ap-ci-hidenotes { display:none !important; }
+
+/* ── A&P CI-match — PC tuning (owner punch-list 2026-12-16) ──────────────────────────────────────────
+   All scoped under #group-assign-modal.ap-ci so flag-OFF and the (shared .cwb-*) check-in modal are
+   untouched; the matching check-in sizing is a later, owner-gated pass. Desktop-first per the owner. */
+/* 3 — warm glass panel, matching check-in's .cwb-card (was near-white bg-surface-container-lowest). */
+#group-assign-modal.ap-ci .bg-surface-container-lowest { background:var(--glass-modal-bg); border:1px solid var(--glass-modal-border); backdrop-filter:blur(14px); }
+/* 2b/5/11 — wider Technicians + Services columns on the roomy desktop shell; Guests (col 3) takes the slack. */
+.ap-ci-cols { grid-template-columns:272px 282px minmax(0,1fr) 360px; }
+/* 6 — side gutter so the Technicians column isn't flush to the window edge (right already had one). */
+.ap-ci #group-assign-content { padding:0 12px; }
+/* 10 — bigger, glance-readable tech cards: larger avatar + name, and (most of all) the turn counters. */
+.ap-ci .cwb-tech { padding:10px; gap:10px; }
+.ap-ci .cwb-av { width:40px; height:40px; font-size:15px; }
+.ap-ci .cwb-nm { font-size:16px; }
+.ap-ci .cwb-st { font-size:12.5px; }
+.ap-ci .cwb-tcell { min-width:28px; height:23px; font-size:12.5px; padding:0 5px; }
+/* 7 — halve the vertical space between service rows so more fit at a glance. */
+.ap-ci .cwb-svc { margin-bottom:2px; }
+.ap-ci .cwb-add { padding:3px 10px; }
+/* 8 — reserve the "Select for" banner's height at all times, so populating it never shifts the tech list. */
+.ap-ci .cwb-selbanner { display:flex; visibility:hidden; }
+.ap-ci .cwb-techcol.select .cwb-selbanner { visibility:visible; }
+/* 2a — Save / Check Out widened to a comfortable, check-in-sized target (were collapsed to content width). */
+.ap-ci #ga-footer > .flex.gap-2 button { min-width:168px; flex:none; }
 
 /* Two-class .hidden guards — these elements default to display:flex and are toggled by Tailwind's
    single-class .hidden; the Tailwind Play CDN injects its sheet at runtime, so .hidden only ties .cwb-*

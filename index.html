@@ -1746,7 +1746,7 @@ tailwind.config = {
     <div class="cwb-cols">
       <div class="cwb-col cwb-techcol" id="cwb-techcol">
         <div class="cwb-colhead"><span class="cwb-ct">Technicians</span></div>
-        <div class="cwb-selbanner">Select for <span id="cwb-selfor" style="margin:0 3px">—</span><button onclick="cwbCancelSelect()">Cancel</button></div>
+        <div class="cwb-selbanner"><span class="cwb-selfor-wrap">Select for <span id="cwb-selfor" style="margin:0 3px">—</span></span><button type="button" class="cwb-selclear" id="cwb-selclear" onclick="cwbClearTech()" style="display:none">Clear</button><button type="button" onclick="cwbCancelSelect()">Cancel</button></div>
         <div class="cwb-colbody" id="cwb-techlist"></div>
       </div>
       <div class="cwb-col">
