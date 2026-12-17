@@ -1941,8 +1941,11 @@
 .ap-ci-gbody { padding:4px 10px 10px; }
 /* Header meta (note #1): a FIXED service-count slot that never moves as the subtotal grows, then the
    per-guest subtotal right-anchored in its own fixed-width slot. min-width/width keep both stable. */
-/* 5 — the guest-head strip was noticeably shorter than the body tiles; a little vertical padding evens it out. */
-.ap-ci .cwb-ghead { gap:7px; padding:9px 12px; }
+/* 5 — the guest-head strip: a little more vertical padding + larger name/badge (at least the service-name
+   size) so it reads as the card's title bar, not a thin strip. */
+.ap-ci .cwb-ghead { gap:7px; padding:11px 12px; }
+.ap-ci .cwb-ghead .cwb-gname { font-size:15.5px; }
+.ap-ci .cwb-ghead .cwb-gbadge { font-size:11px; }
 /* 6 — "N svcs" sits in a fixed slot (so it never moves as the price grows) but closer to the $ than before:
    a smaller gap, and a tighter price slot so the number hugs the count instead of floating far right. */
 .ap-ci-ghead-count { margin-left:auto; margin-right:6px; flex:none; min-width:46px; text-align:right; font-size:11px; font-weight:600; color:var(--on-surface-variant); font-variant-numeric:tabular-nums; }
@@ -1990,9 +1993,17 @@
 .ap-ci .cwb-nm { font-size:16px; }
 .ap-ci .cwb-st { font-size:12.5px; }
 .ap-ci .cwb-tcell { min-width:28px; height:23px; font-size:12.5px; padding:0 5px; }
+/* b2 #2 — the next-up tech is highlighted by a BORDER only (no brown fill), so it reads as a highlight
+   rather than a selected/filled card. */
+.ap-ci .cwb-tech.is-next { background:var(--glass-card-bg); border-color:var(--primary); }
+.ap-ci .cwb-tech.is-next:hover { background:var(--glass-modal-bg); }
 /* 7 — halve the vertical space between service rows so more fit at a glance. */
 .ap-ci .cwb-svc { margin-bottom:2px; }
 .ap-ci .cwb-add { padding:3px 10px; }
+/* b2 #1 — centre the catalog price in its row (the row stretches tall, so a block span sat top-aligned). */
+.ap-ci .cwb-price { display:flex; align-items:center; justify-content:flex-end; }
+/* b2 #9/10/11 — the Items / gift-card / discount boxes read as glass cards (service palette), not flat beige. */
+.ap-ci #ga-extras .bg-surface-container-low { background:var(--glass-card-bg); border-color:var(--glass-card-border); }
 /* 1 + 10 — select-mode actions ride the Technicians HEADER row, right-aligned, instead of a reserved
    banner below it (which left an empty gap when idle). The tech cards now sit directly under the header. */
 .ap-ci .ap-techhead { gap:8px; min-height:0; }
@@ -2014,7 +2025,9 @@
 .ap-svc-ctrls { flex:none; display:flex; align-items:center; gap:5px; }
 /* #3/#7 — the suggestion chip sits to the LEFT of the status button; both narrow, right-anchored so the
    status button and × never shift as the name length or the suggestion's presence changes. */
-.ap-svc-sug { font-size:10px; font-weight:600; padding:2px 7px; border-radius:999px; background:#1a525218; color:#1a5252; white-space:nowrap; max-width:116px; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+/* b2 #4 — a FIXED-width, vertically-centred chip (like the status button) so it never resizes/shifts with
+   the tech name; wide enough for a long name, ellipsised past that. */
+.ap-svc-sug { flex:none; display:inline-flex; align-items:center; justify-content:center; width:100px; height:28px; font-size:10px; font-weight:600; padding:0 7px; border-radius:999px; background:#1a525218; color:#1a5252; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
 .ap-svc-undo { width:24px; height:24px; flex:none; display:grid; place-items:center; border-radius:999px; background:#f3f4f6; color:#6b7280; }
 .ap-svc-undo .material-symbols-outlined { font-size:15px; }
 /* #2(status)/#7 — the status button is ALWAYS one width (fits the longest label, 'Awaiting price'), so
@@ -2037,8 +2050,10 @@
    rounded, a blurred glass fill with a hairline top-highlight. The Cost field was a flat grey square; it now
    matches the bubbles (still right-aligned and obviously editable). .set states keep their coloured glass. */
 .ap-svc .cwb-bub { width:100%; height:40px; border-radius:11px; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); box-shadow:0 1px 2px rgba(41,27,18,.06), inset 0 1px 0 rgba(255,255,255,.55); }
-.ap-svc-cost { width:100%; height:40px; background:var(--glass-modal-bg); border:1px solid var(--glass-card-border); border-radius:11px; padding:0 11px; font-size:13px; font-weight:600; color:var(--on-surface); text-align:right; cursor:pointer; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); box-shadow:inset 0 1px 0 rgba(255,255,255,.55); }
-.ap-svc-cost:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 2px var(--brand-tint), inset 0 1px 0 rgba(255,255,255,.55); }
+/* .ap-svc .ap-svc-cost (two classes) so a runtime-injected base input style (Tailwind Play) can't win on
+   cascade order and leave the field a flat white square — owner b2 #3. */
+.ap-svc .ap-svc-cost { width:100%; height:40px; background:var(--glass-modal-bg); border:1px solid var(--glass-card-border); border-radius:11px; padding:0 11px; font-size:13px; font-weight:600; color:var(--on-surface); text-align:right; cursor:pointer; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); box-shadow:inset 0 1px 0 rgba(255,255,255,.55); }
+.ap-svc .ap-svc-cost:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 2px var(--brand-tint), inset 0 1px 0 rgba(255,255,255,.55); }
 .ap-svc-comp { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--on-surface-variant); white-space:nowrap; cursor:pointer; user-select:none; }
 .ap-svc-comp input { width:15px; height:15px; accent-color:var(--primary); flex:none; }
 .ap-svc-compreason { margin-top:6px; width:150px; max-width:100%; background:var(--surface-container); border:1px solid var(--glass-card-border); border-radius:8px; padding:5px 8px; font-size:11.5px; color:var(--on-surface); }

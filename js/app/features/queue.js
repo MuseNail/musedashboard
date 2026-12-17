@@ -1887,6 +1887,8 @@ export function apCloseFloor() { document.getElementById('ap-floor-ov')?.classLi
 // generic MODAL_CLOSERS loop can't see it and would close the whole money modal. main.js calls this FIRST.
 // Returns true if it handled Esc: close the open chair picker, else cancel an active tech select-mode.
 export function apEscapeHandled() {
+  const pd = document.getElementById('cwb-price-ov');   // #8 — the shared service-details popup (reused from check-in)
+  if (pd && pd.classList.contains('on')) { pd.classList.remove('on'); return true; }
   const ta = document.getElementById('ap-techassign-ov');
   if (ta && ta.classList.contains('on')) { apCloseTechAssign(); return true; }
   const ov = document.getElementById('ap-floor-ov');
@@ -2527,7 +2529,7 @@ function _apCiCatalogListHtml(active) {
     name: s.label || s.id,
     priceLabel: s.baseCost != null ? '$' + Number(s.baseCost).toFixed(2) : '—',
     onToggle: `assignCatalogTap('${escAttrJs(s.id)}')`,
-    onPrice: '',
+    onPrice: `cwbOpenPrice('${escAttrJs(s.id)}')`,   // #8 — tap the price for the shared service-details popup, exactly like check-in
   })).join('');
 }
 function _apCiCatalogColHtml(active) {
@@ -2959,6 +2961,7 @@ export function closeGroupAssignModal() {
   document.getElementById('assign-notes-panel')?.classList.remove('ap-ci-hidenotes');
   document.getElementById('ap-floor-ov')?.classList.remove('on');   // in case the chair picker was open
   document.getElementById('ap-techassign-ov')?.classList.remove('on');   // or the tap-a-tech popup (#8)
+  document.getElementById('cwb-price-ov')?.classList.remove('on');   // or the shared service-details popup
   _apSelecting = null; _apStationFor = null; _apParityActive = false; _apActive = null; _apSvcFilter = ''; _apTechAssignFor = null;
   groupAssignEntries = []; _custEditedIds.clear(); _apPrefEditedIds.clear(); _assignFieldSnapshot = {};
   _stopAssignIdle();
