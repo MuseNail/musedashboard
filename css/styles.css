@@ -1941,9 +1941,12 @@
 .ap-ci-gbody { padding:4px 10px 10px; }
 /* Header meta (note #1): a FIXED service-count slot that never moves as the subtotal grows, then the
    per-guest subtotal right-anchored in its own fixed-width slot. min-width/width keep both stable. */
-.ap-ci .cwb-ghead { gap:7px; }
-.ap-ci-ghead-count { margin-left:auto; margin-right:9px; flex:none; min-width:46px; text-align:right; font-size:11px; font-weight:600; color:var(--on-surface-variant); font-variant-numeric:tabular-nums; }
-.ap-ci-ghead-sub { flex:none; width:92px; text-align:right; font-size:14px; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums; }
+/* 5 — the guest-head strip was noticeably shorter than the body tiles; a little vertical padding evens it out. */
+.ap-ci .cwb-ghead { gap:7px; padding:9px 12px; }
+/* 6 — "N svcs" sits in a fixed slot (so it never moves as the price grows) but closer to the $ than before:
+   a smaller gap, and a tighter price slot so the number hugs the count instead of floating far right. */
+.ap-ci-ghead-count { margin-left:auto; margin-right:6px; flex:none; min-width:46px; text-align:right; font-size:11px; font-weight:600; color:var(--on-surface-variant); font-variant-numeric:tabular-nums; }
+.ap-ci-ghead-sub { flex:none; width:74px; text-align:right; font-size:14px; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums; }
 /* Labeled Phone/First/Last field grid in each guest card (mirrors .cwb-fields). */
 .ap-ci-fields { display:grid; grid-template-columns:1.1fr 1fr 1fr; gap:8px; padding:2px 0 6px; }
 .ap-ci-seclbl { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--outline); margin:6px 2px 4px; }
@@ -1971,9 +1974,14 @@
    All scoped under #group-assign-modal.ap-ci so flag-OFF and the (shared .cwb-*) check-in modal are
    untouched; the matching check-in sizing is a later, owner-gated pass. Desktop-first per the owner. */
 /* 3 — warm glass panel, matching check-in's .cwb-card (was near-white bg-surface-container-lowest). */
-#group-assign-modal.ap-ci .bg-surface-container-lowest { background:var(--glass-modal-bg); border:1px solid var(--glass-modal-border); backdrop-filter:blur(14px); }
-/* 2b/5/11 — wider Technicians + Services columns on the roomy desktop shell; Guests (col 3) takes the slack. */
-.ap-ci-cols { grid-template-columns:272px 282px minmax(0,1fr) 360px; }
+/* Shell = a NEUTRAL warm-grey panel (not the warm-ivory of the cards), so the off-white guest cards and
+   catalog clearly sit ON it — the contrast the owner wanted (the old shell shared the card's ivory, so the
+   card never stood out). .ap-ci-scoped: the shared check-in modal is untouched. */
+#group-assign-modal.ap-ci .bg-surface-container-lowest { background:rgba(235,233,230,0.96); border:1px solid var(--glass-modal-border); backdrop-filter:blur(14px); }
+/* 2b/5/11 — fixed Technicians + Services + Notes columns on the roomy desktop shell; Guests (col 3) takes
+   the slack. #9 — trimmed the three fixed columns to give the Guests column (the service/tech/cost grid) a
+   noticeably wider track. */
+.ap-ci-cols { grid-template-columns:256px 258px minmax(0,1fr) 322px; }
 /* 6 — side gutter so the Technicians column isn't flush to the window edge (right already had one). */
 .ap-ci #group-assign-content { padding:0 12px; }
 /* 10 — bigger, glance-readable tech cards: larger avatar + name, and (most of all) the turn counters. */
@@ -1985,9 +1993,13 @@
 /* 7 — halve the vertical space between service rows so more fit at a glance. */
 .ap-ci .cwb-svc { margin-bottom:2px; }
 .ap-ci .cwb-add { padding:3px 10px; }
-/* 8 — reserve the "Select for" banner's height at all times, so populating it never shifts the tech list. */
-.ap-ci .cwb-selbanner { display:flex; visibility:hidden; }
-.ap-ci .cwb-techcol.select .cwb-selbanner { visibility:visible; }
+/* 1 + 10 — select-mode actions ride the Technicians HEADER row, right-aligned, instead of a reserved
+   banner below it (which left an empty gap when idle). The tech cards now sit directly under the header. */
+.ap-ci .ap-techhead { gap:8px; min-height:0; }
+.ap-techhead-actions { margin-left:auto; display:flex; align-items:center; gap:6px; }
+.ap-techhead-actions button { font:inherit; font-size:11px; font-weight:700; border:1px solid var(--glass-card-border); background:var(--glass-modal-bg); color:var(--on-surface-variant); padding:4px 11px; border-radius:8px; cursor:pointer; }
+.ap-techhead-actions button:hover { border-color:var(--brand-tint-border); }
+.ap-techhead-actions .ap-techclear { color:var(--primary); border-color:var(--brand-tint-border); }
 /* 2a — Save / Check Out widened to a comfortable, check-in-sized target (were collapsed to content width). */
 .ap-ci #ga-footer > .flex.gap-2 button { min-width:168px; flex:none; }
 
@@ -2021,9 +2033,12 @@
 .ap-svc-cell { min-width:0; }
 /* Stretch the Tech/Station bubbles to their cell so they line up with the cost field — the CSS (not just
    the builders' inline width:100%) owns the width, so a future markup change can't silently misalign them. */
-.ap-svc .cwb-bub { width:100%; height:34px; }
-.ap-svc-cost { width:100%; height:34px; background:var(--surface-container); border:1px solid var(--glass-card-border); border-radius:8px; padding:0 9px; font-size:12.5px; color:var(--on-surface); text-align:right; cursor:pointer; }
-.ap-svc-cost:focus { outline:none; border-color:var(--primary); }
+/* 4/7/8 — the Tech / Station / Cost controls read as one set of soft "liquid glass" buttons: same height,
+   rounded, a blurred glass fill with a hairline top-highlight. The Cost field was a flat grey square; it now
+   matches the bubbles (still right-aligned and obviously editable). .set states keep their coloured glass. */
+.ap-svc .cwb-bub { width:100%; height:40px; border-radius:11px; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); box-shadow:0 1px 2px rgba(41,27,18,.06), inset 0 1px 0 rgba(255,255,255,.55); }
+.ap-svc-cost { width:100%; height:40px; background:var(--glass-modal-bg); border:1px solid var(--glass-card-border); border-radius:11px; padding:0 11px; font-size:13px; font-weight:600; color:var(--on-surface); text-align:right; cursor:pointer; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); box-shadow:inset 0 1px 0 rgba(255,255,255,.55); }
+.ap-svc-cost:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 2px var(--brand-tint), inset 0 1px 0 rgba(255,255,255,.55); }
 .ap-svc-comp { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--on-surface-variant); white-space:nowrap; cursor:pointer; user-select:none; }
 .ap-svc-comp input { width:15px; height:15px; accent-color:var(--primary); flex:none; }
 .ap-svc-compreason { margin-top:6px; width:150px; max-width:100%; background:var(--surface-container); border:1px solid var(--glass-card-border); border-radius:8px; padding:5px 8px; font-size:11.5px; color:var(--on-surface); }

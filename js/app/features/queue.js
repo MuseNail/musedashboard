@@ -1732,26 +1732,27 @@ function _apTechColumnHtml() {
     const tap = sel ? `apAssignTech('${escAttrJs(t.id)}')` : `apTechTap('${escAttrJs(t.id)}')`;
     return techCardHtml({ name: t.name, avColor: techAvatarColor(t), palLine: pal.line, palWord: pal.word, isNext, avail, cells, onclick: tap });
   }).join('') || `<div class="cwb-empty">No techs checked in.<br>Add from the Turns board.</div>`;
-  let selLabel = '', selHasTech = false;
+  let selHasTech = false;
   if (sel) {
     const e = q().find(x => String(x.id) === String(_apSelecting.entryId));
-    const nm = (e?.name || '').trim().split(/\s+/)[0] || 'guest';
-    selLabel = `${escHtml(svc(_apSelecting.serviceId)?.label || 'service')} · ${escHtml(nm)}`;
     // Prefer the row's pending hidden input (A&P tech picks live in the DOM until save); fall back to the
     // stored assignment for the very first render before the row exists.
     const row = _apRowFor(_apSelecting.entryId, _apSelecting.serviceId);
     const domTech = row?.querySelector('.assign-tech')?.value;
     selHasTech = domTech != null ? !!domTech : !!(e?.assignments || []).find(x => x.serviceId === _apSelecting.serviceId)?.techId;
   }
-  // "Clear" restores the capability the plain <select> had ('— Unassigned —'): the check-in workbench has
-  // no unassign, but the A&P money modal shouldn't lose it — so a Clear button rides the select banner.
-  const clearBtn = selHasTech ? `<button type="button" class="cwb-selclear" onclick="apAssignTech('')">Clear</button>` : '';
-  // The leftmost grid column of the CI-match shell: a .cwb-col (the grid sizes it to 224px) with the
-  // shared uppercase head + a scrolling .cwb-colbody of tech cards. refreshOpenAssignTechColumn swaps this
-  // whole #ap-techcol element's outerHTML, so it must stay a single grid cell.
+  // Select-mode actions ride the Technicians HEADER row (right-aligned), not a reserved banner below it — so
+  // the tech cards sit directly under the header with no empty gap when idle. "Clear" restores the plain
+  // <select>'s unassign (check-in has no unassign, but the money modal shouldn't lose it); "Cancel" leaves
+  // select-mode without touching the tech.
+  const clearBtn = selHasTech ? `<button type="button" class="ap-techclear" onclick="apAssignTech('')">Clear</button>` : '';
+  const headActions = sel
+    ? `<div class="ap-techhead-actions">${clearBtn}<button type="button" onclick="apCancelSelect()">Cancel</button></div>`
+    : '';
+  // refreshOpenAssignTechColumn swaps this whole #ap-techcol element's outerHTML, so it must stay a single
+  // grid cell.
   return `<div id="ap-techcol" class="cwb-col cwb-techcol${sel ? ' select' : ''}">
-    ${colHeadHtml('Technicians')}
-    <div class="cwb-selbanner"><span class="cwb-selfor-wrap">Select for <span id="ap-selfor">${selLabel}</span></span>${clearBtn}<button type="button" onclick="apCancelSelect()">Cancel</button></div>
+    <div class="cwb-colhead ap-techhead"><span class="cwb-ct">Technicians</span>${headActions}</div>
     <div id="ap-techlist" class="cwb-colbody">${cards}</div>
   </div>`;
 }
