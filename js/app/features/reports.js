@@ -136,6 +136,11 @@ export function paymentMix(filtered, tipsTotal) {
 // Matched by phone (last-10-digits), falling back to an exact name match when there's no
 // phone. Rendered into the Edit Customer modal. Called from showEditCustomer via window.
 const _digits10 = s => (s || '').replace(/\D/g, '').replace(/^1(\d{10})$/, '$1');
+// A name is matchable for visit-history lookup only if it's a REAL name — ≥2 chars AND contains a letter.
+// This blocks the name-fallback for placeholders ("1", "a", "12") so unrelated walk-ins typed under the same
+// placeholder don't pool each other's history. Short real names ("Vy", "Jo") still match. Unicode-letter
+// aware so accented names (e.g. "Vỹ") count. Operates on the already-trimmed/lowercased name.
+const _nameMatchable = nm => nm.length > 1 && /\p{L}/u.test(nm);
 // Per-visit "which tech did which service" rows for the customer history card. The pairing is
 // already stored on each record's assignments[]; we just surface it instead of two flat lists.
 // Pure (lookups injected) so it's unit-testable; falls back to the service list when a record has
@@ -161,13 +166,13 @@ export function _visitLines(assignments, services, svcLabel, techName, chargeOf)
 // (last-10) + name-fallback matching and newest-first sort as renderCustomerHistory, but a light
 // {dateMs, services, tech, amount, isRefund, note} shape. Pure (records + label fns injected).
 export function lastVisitsCompact(records, phone, name, n, svcLabel, techName) {
-  const ph = _digits10(phone), nm = (name || '').trim().toLowerCase();
-  if (!ph && !nm) return [];
+  const ph = _digits10(phone), nm = (name || '').trim().toLowerCase(), nmOk = _nameMatchable(nm);
+  if (!ph && !nmOk) return [];
   return (records || []).filter(r => {
     if (!r || r.status === 'deleted' || !(isPaidStatus(r.status) || r.status === 'refund')) return false;
     const rp = _digits10(r.phone);
     if (ph && rp) return rp.endsWith(ph) || ph.endsWith(rp);
-    return !!nm && (r.name || '').trim().toLowerCase() === nm;
+    return nmOk && (r.name || '').trim().toLowerCase() === nm;
   }).sort((a, b) => new Date(b.checkinTime) - new Date(a.checkinTime)).slice(0, n).map(r => {
     const lines = _visitLines(r.assignments, r.services, svcLabel, techName);
     return {
@@ -197,12 +202,12 @@ export function _visitBreakdown(r, { svcLabel, techName, itemLabel, feeLabel, ch
 
 export function renderCustomerHistory(phone, name, targetId = 'edit-cust-history') {
   const el = document.getElementById(targetId); if (!el) return;
-  const ph = _digits10(phone), nm = (name || '').trim().toLowerCase();
+  const ph = _digits10(phone), nm = (name || '').trim().toLowerCase(), nmOk = _nameMatchable(nm);
   const recs = buildCombinedRecords().filter(r => {
     if (r.status === 'deleted' || !(isPaidStatus(r.status) || r.status === 'refund')) return false;
     const rp = _digits10(r.phone);
     if (ph && rp) return rp.endsWith(ph) || ph.endsWith(rp);
-    return !!nm && (r.name || '').trim().toLowerCase() === nm;
+    return nmOk && (r.name || '').trim().toLowerCase() === nm;
   }).sort((a, b) => new Date(b.checkinTime) - new Date(a.checkinTime));
   if (!recs.length) { el.innerHTML = '<p class="text-xs font-body text-on-surface-variant italic py-1">No visits recorded yet.</p>'; return; }
   const visits = recs.filter(r => r.status !== 'refund').length;

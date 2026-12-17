@@ -1988,7 +1988,7 @@
 /* 2b/5/11 — fixed Technicians + Services + Notes columns on the roomy desktop shell; Guests (col 3) takes
    the slack. #9 — trimmed the three fixed columns to give the Guests column (the service/tech/cost grid) a
    noticeably wider track. */
-.ap-ci-cols { grid-template-columns:256px 258px minmax(0,1fr) 322px; }
+.ap-ci-cols { grid-template-columns:300px 258px minmax(0,1fr) 322px; }   /* Technicians col widened (+44) for longer tech names; shell grown to match so Guests keeps its width */
 /* 6 — side gutter so the Technicians column isn't flush to the window edge (right already had one). */
 .ap-ci #group-assign-content { padding:0 12px; }
 /* 10 — bigger, glance-readable tech cards: larger avatar + name, and (most of all) the turn counters. */

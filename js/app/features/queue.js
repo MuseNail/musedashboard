@@ -2737,7 +2737,7 @@ function _renderAssignCiMatch() {
   const isParty = party.length > 1;
   if (!_apActive || !party.some(e => String(e.id) === String(_apActive))) _apActive = String(party[0].id);
   const active = party.find(e => String(e.id) === String(_apActive)) || party[0];
-  const shell = content.closest('.max-w-2xl'); if (shell) shell.style.maxWidth = '1500px';   // roomy desktop shell: wider Tech/Services cols + a generous Guests column (owner is PC-first)
+  const shell = content.closest('.max-w-2xl'); if (shell) shell.style.maxWidth = '1544px';   // roomy desktop shell: wider Tech (now 300) / Services cols + a generous Guests column (owner is PC-first)
   const sub = document.getElementById('ga-subtitle'); if (sub) sub.textContent = isParty ? `· Party of ${party.length}` : '';
 
   const gItems = new Map(); let gDiscount = 0, gNote = '', gcCount = 0;
