@@ -287,8 +287,9 @@ export function cwbAcSearch(id, field, val) {
 }
 export function cwbAcClose() { setTimeout(() => { if (!state) return; _acIndex = -1; document.querySelectorAll('#cwb-guestlist .cwb-ac').forEach(d => { d.innerHTML = ''; d.classList.add('hidden'); }); }, 120); }
 // Keyboard nav over the open suggestion list (#7): Down enters/advances, Up walks back to the input,
-// Enter/Space select the highlighted row (Space only WHILE a row is highlighted, so a space mid-name
-// still types). Pure acNextIndex owns the index math; this only moves the highlight + fires the pick.
+// Enter/Space/Tab select the highlighted row (Space and Tab only WHILE a row is highlighted — so a
+// space mid-name still types, and a Tab with nothing highlighted still moves focus normally). Pure
+// acNextIndex owns the index math; this only moves the highlight + fires the pick.
 export function cwbAcKey(id, field, ev) {
   const key = field === 'phone' ? 'ph' : 'fn';
   const drop = $(`cwb-ac-${key}-${id}`);
@@ -298,7 +299,7 @@ export function cwbAcKey(id, field, ev) {
     _acIndex = acNextIndex(_acIndex, ev.key, _acResults.length);
     drop.querySelectorAll('.cwb-aci').forEach(el => el.classList.toggle('active', +el.dataset.i === _acIndex));
     const act = drop.querySelector('.cwb-aci.active'); if (act) act.scrollIntoView({ block: 'nearest' });
-  } else if ((ev.key === 'Enter' || ev.key === ' ') && _acIndex >= 0) {
+  } else if ((ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Tab') && _acIndex >= 0) {
     ev.preventDefault();
     cwbAcPick(id, _acIndex);
   }

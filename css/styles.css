@@ -1766,11 +1766,14 @@
 .cwb-price:hover { background:var(--brand-tint); }
 
 /* guest cards */
-.cwb-gcard { border-radius:16px; border:1px solid var(--glass-card-border); background:var(--glass-card-bg); margin-bottom:9px; overflow:hidden; }
+/* No overflow:hidden on the card — it would clip the absolutely-positioned returning-customer
+   autocomplete (.cwb-ac) to the card box. The active header tint keeps its rounded top corners
+   via .cwb-ghead's own border-radius instead. */
+.cwb-gcard { border-radius:16px; border:1px solid var(--glass-card-border); background:var(--glass-card-bg); margin-bottom:9px; }
 .cwb-gcard:not(.active) { cursor:pointer; }   /* #4 whole inactive card switches active */
 .cwb-gcard.active { border:2px solid var(--primary); box-shadow:0 0 0 3px var(--brand-tint); }
 .cwb-gcard.active .cwb-ghead { background:var(--brand-tint); }
-.cwb-ghead { display:flex; align-items:center; gap:9px; padding:6px 12px; }
+.cwb-ghead { display:flex; align-items:center; gap:9px; padding:6px 12px; border-radius:14px 14px 0 0; }
 .cwb-gbadge { font-size:10px; font-weight:800; letter-spacing:.04em; background:var(--primary); color:#fff; padding:2px 7px; border-radius:6px; }
 /* name fills the row so the Active badge / remove icon right-align identically whether or not a card
    has a remove button (guest 1 has none) — keeps every guest's header bar the same shape. */
@@ -1787,7 +1790,7 @@
 .cwb-fld label { display:block; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--outline); margin-bottom:4px; }
 .cwb-fld input { width:100%; font:inherit; font-size:14px; padding:9px 11px; border-radius:9px; border:1px solid var(--input-border); background:var(--input-bg); color:var(--on-surface); }
 /* returning-customer autocomplete dropdown (phone + first name) */
-.cwb-ac { position:absolute; left:0; right:0; top:100%; margin-top:3px; z-index:30; max-height:188px; overflow-y:auto; background:var(--glass-modal-bg, #fff); border:1px solid var(--glass-modal-border, var(--input-border)); border-radius:9px; box-shadow:0 10px 26px rgba(0,0,0,.16); }
+.cwb-ac { position:absolute; left:0; right:0; top:100%; margin-top:3px; z-index:30; max-height:188px; overflow-y:auto; background:var(--surface-container-lowest, #fff); border:1px solid var(--glass-modal-border, var(--input-border)); border-radius:9px; box-shadow:0 10px 26px rgba(0,0,0,.16); }
 .cwb-aci { padding:7px 10px; cursor:pointer; border-bottom:1px solid var(--divider); }
 .cwb-aci:last-child { border-bottom:0; }
 .cwb-aci:hover, .cwb-aci.active { background:var(--brand-tint, rgba(74,50,40,.07)); }   /* .active = keyboard highlight (#7) */
