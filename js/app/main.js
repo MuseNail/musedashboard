@@ -160,7 +160,7 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
-  { v: 'v6.48', items: [
+  { v: 'v6.49', items: [
     { icon: 'notifications_active', t: 'Appointment reminders are now a tidy toast', d: 'When several appointment reminders come due close together, they no longer fill the screen. You’ll see one compact card in the top-right corner — the soonest appointment — with the next few stacked neatly behind it and a small “+N more · Click to expand” tag. Tap the card to expand the full list and clear reminders one at a time, or use “Close all” to clear them all at once. Nothing disappears on its own: each reminder waits for you, and as you clear the front one the next-soonest slides forward.' },
   ] },
   { v: 'v6.46', items: [
