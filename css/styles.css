@@ -1443,6 +1443,93 @@
   /* The right sidebar is the one scroller — a busy Waiting/Done list can't fit any floor height. */
   .fpv2-sidebar { flex: 0 0 300px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
 
+  /* ── Layout Studio (container-geometry editor) ─────────────────────────────── */
+  .fpv2-studio { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+  .fps-bar { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 6px 2px; }
+  .fps-title { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 800; color: var(--md-on-surface, #1b1b1b); margin-right: 4px; }
+  .fps-add { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 9px;
+    background: var(--surface-container-lowest, #fff); border: 1px solid var(--surface-container-high, #e2ddd4); color: var(--md-on-surface, #1b1b1b); cursor: pointer; }
+  .fps-add:hover { background: var(--surface-container, #f3efe8); }
+  .fps-add-cat { border-style: dashed; }
+  .fps-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .fps-bar-right { margin-left: auto; display: flex; gap: 7px; }
+  .fps-btn { font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 9px; cursor: pointer;
+    background: var(--surface-container-lowest, #fff); border: 1px solid var(--surface-container-high, #e2ddd4); color: var(--md-on-surface, #1b1b1b); }
+  .fps-save { background: var(--primary, #1a5252); color: #fff; border-color: var(--primary, #1a5252); }
+  .fps-placing { font-size: 11px; font-weight: 700; color: var(--primary, #1a5252); display: inline-flex; align-items: center; gap: 4px; }
+  .fps-link { background: none; border: 0; color: var(--primary, #1a5252); text-decoration: underline; cursor: pointer; font-size: 11px; font-weight: 700; padding: 0; }
+  .fps-is-placing .fps-floor { cursor: copy; }
+  .fps-is-placing .fps-cont { outline: 2px dashed rgba(26,82,82,.35); }
+
+  /* Editor floor: absolute containers + CSS-grid cells + draggable dividers. */
+  .fps-floor { position: relative; }
+  .fps-cont { position: absolute; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; cursor: pointer;
+    background: color-mix(in srgb, var(--fps-accent, #1a5252) 5%, var(--surface-container-lowest, #fff));
+    border: 1.5px solid color-mix(in srgb, var(--fps-accent, #1a5252) 28%, transparent); }
+  .fps-cont.fps-sel { border-color: var(--fps-accent, #1a5252); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fps-accent, #1a5252) 35%, transparent); }
+  .fps-cont-empty { border-style: dashed; }
+  .fps-cont-h { display: flex; align-items: center; gap: 5px; padding: 3px 7px; font-size: 10px; font-weight: 800;
+    color: color-mix(in srgb, var(--fps-accent, #1a5252) 72%, #000); background: color-mix(in srgb, var(--fps-accent, #1a5252) 12%, transparent); }
+  .fps-swatch { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .fps-cont-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fps-dims { margin-left: auto; opacity: .75; font-variant-numeric: tabular-nums; }
+  .fps-cells { flex: 1; display: grid; gap: 5px; padding: 6px; min-height: 0; }
+  .fps-cell { border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; position: relative; min-height: 0; overflow: hidden; }
+  .fps-cell-add { border: 1.5px dashed color-mix(in srgb, var(--fps-accent, #1a5252) 30%, #b7b0a4); color: color-mix(in srgb, var(--fps-accent, #1a5252) 60%, #8a8276); cursor: pointer; }
+  .fps-cell-add:hover { background: rgba(26,82,82,.06); }
+  .fps-cell-occ { background: color-mix(in srgb, var(--fps-accent, #1a5252) 14%, var(--surface-container-lowest, #fff)); border: 1px solid color-mix(in srgb, var(--fps-accent, #1a5252) 24%, transparent); }
+  .fps-cid { font-size: 11px; font-weight: 800; color: color-mix(in srgb, var(--fps-accent, #1a5252) 78%, #000); line-height: 1; }
+  .fps-occ { font-size: 9px; font-weight: 700; color: var(--md-on-surface, #1b1b1b); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fps-cell-cat { font-size: 8px; font-weight: 600; opacity: .6; }
+  .fps-cell-x { position: absolute; top: 1px; right: 1px; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center;
+    border: 0; border-radius: 5px; background: transparent; color: var(--md-on-surface-variant, #6b6054); cursor: pointer; opacity: 0; }
+  .fps-cell-occ:hover .fps-cell-x { opacity: 1; }
+  .fps-cell-x:hover { background: rgba(220,38,38,.12); color: #b91c1c; }
+  .fps-cell-x:disabled { cursor: default; opacity: .5; }
+  .fps-div { position: absolute; z-index: 5; }
+  .fps-div-v { width: 11px; transform: translateX(-50%); cursor: ew-resize; }
+  .fps-div-h { height: 11px; transform: translateY(-50%); cursor: ns-resize; }
+  .fps-div::after { content: ""; position: absolute; border-radius: 3px; background: transparent; }
+  .fps-div-v::after { left: 50%; top: 10%; bottom: 10%; width: 3px; transform: translateX(-50%); }
+  .fps-div-h::after { top: 50%; left: 10%; right: 10%; height: 3px; transform: translateY(-50%); }
+  .fps-div:hover::after { background: rgba(26,82,82,.5); }
+
+  /* Inspector — fixed-width right column, scrolls only on short screens. */
+  .fps-insp { flex: 0 0 272px; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 10px;
+    background: var(--surface-container-lowest, #fff); border: 1px solid var(--surface-container-high, #e2ddd4); border-radius: 14px; padding: 12px; }
+  .fps-insp-h { font-size: 13px; font-weight: 800; color: var(--md-on-surface, #1b1b1b); }
+  .fps-insp-sub { display: block; font-size: 10px; font-weight: 600; color: var(--md-on-surface-variant, #6b6054); margin-top: 1px; }
+  .fps-sec { border-top: 1px solid var(--surface-container, #efe9e0); padding-top: 9px; }
+  .fps-sec:first-of-type { border-top: 0; padding-top: 0; }
+  .fps-seclbl { font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--md-on-surface-variant, #6b6054); margin-bottom: 7px; }
+  .fps-shared { margin-left: 4px; font-size: 8px; font-weight: 800; color: #b45309; background: rgba(245,158,11,.16); border-radius: 5px; padding: 1px 5px; text-transform: none; letter-spacing: 0; }
+  .fps-fld { display: flex; flex-direction: column; gap: 3px; }
+  .fps-fld label { font-size: 10px; font-weight: 600; color: var(--md-on-surface-variant, #6b6054); }
+  .fps-fld-wide { margin-bottom: 8px; }
+  .fps-inp { width: 100%; font-size: 12px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--surface-container-high, #e2ddd4); background: var(--surface-container-lowest, #fff); color: var(--md-on-surface, #1b1b1b); }
+  .fps-pair { display: flex; gap: 10px; }
+  .fps-pair .fps-fld { flex: 1; }
+  .fps-step { display: flex; align-items: center; gap: 2px; }
+  .fps-step button { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--surface-container-high, #e2ddd4); background: var(--surface-container-lowest, #fff); font-size: 15px; font-weight: 700; cursor: pointer; color: var(--md-on-surface, #1b1b1b); }
+  .fps-step button:disabled { opacity: .4; cursor: default; }
+  .fps-step b { min-width: 26px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .fps-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .fps-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; cursor: pointer;
+    background: var(--surface-container-lowest, #fff); border: 1px solid var(--surface-container-high, #e2ddd4); color: var(--md-on-surface, #1b1b1b); }
+  .fps-chip.on { border-color: var(--primary, #1a5252); background: color-mix(in srgb, var(--primary, #1a5252) 10%, #fff); }
+  .fps-catrow { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+  .fps-catrow input[type=color] { width: 24px; height: 24px; padding: 0; border: 1px solid var(--surface-container-high, #e2ddd4); border-radius: 7px; background: none; cursor: pointer; flex-shrink: 0; }
+  .fps-catname { flex: 1; font-size: 11px; font-weight: 600; color: var(--md-on-surface, #1b1b1b); }
+  .fps-cap { font-size: 10px; color: var(--md-on-surface-variant, #6b6054); display: inline-flex; align-items: center; gap: 3px; }
+  .fps-cap input { width: 38px; font-size: 11px; text-align: center; padding: 3px; border-radius: 6px; border: 1px solid var(--surface-container-high, #e2ddd4); background: var(--surface-container-lowest, #fff); }
+  .fps-row2 { display: flex; gap: 8px; }
+  .fps-mini { flex: 1; font-size: 11px; font-weight: 700; padding: 7px; border-radius: 8px; cursor: pointer;
+    background: var(--surface-container, #f3efe8); border: 1px solid var(--surface-container-high, #e2ddd4); color: var(--md-on-surface, #1b1b1b); }
+  .fps-danger { color: #b91c1c; }
+  .fps-danger:hover { background: rgba(220,38,38,.1); }
+  .fps-hint, .fps-tip { font-size: 10px; line-height: 1.5; color: var(--md-on-surface-variant, #6b6054); }
+  .fps-tip { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--surface-container, #efe9e0); }
+
   /* ── Reports: comparison delta badges ─────────────────────────────────── */
   .rpt-delta { display:inline-flex; align-items:center; gap:3px; margin-top:4px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; line-height:1; }
   .rpt-delta:empty { display:none; }

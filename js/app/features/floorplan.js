@@ -516,7 +516,10 @@ export function fpZoomFit() {
   renderFloorPlan();
 }
 
-export function toggleFloorEdit() { floorEditMode = !floorEditMode; _selected.clear(); _fpZoom = 1; renderFloorPlan(); }
+export function toggleFloorEdit() {
+  if (window.floorV2Active?.()) { window.toggleFloorStudio?.(); return; }   // v2 opens the Layout Studio
+  floorEditMode = !floorEditMode; _selected.clear(); _fpZoom = 1; renderFloorPlan();
+}
 export function resetFloorLayout() {
   const doReset = () => { _selected.clear(); saveLayout({}); renderFloorPlan(); showToast('Floor layout reset'); };
   if (window.showWarnModal) window.showWarnModal('Reset layout?', 'Restore the default station arrangement, sizes, and colors?', doReset);
