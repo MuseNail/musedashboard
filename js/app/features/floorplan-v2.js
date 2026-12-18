@@ -299,6 +299,7 @@ function renderFloorStudio(host) {
       <button type="button" class="fps-add fps-add-cat" onclick="floorStudioAddCategory()">＋ Category</button>
       ${placing}
       <span class="fps-bar-right">
+        <span class="fps-warn" id="fps-warn" hidden></span>
         <button type="button" class="fps-btn" onclick="resetFloorStudio()">↺ Reset</button>
         <button type="button" class="fps-btn" onclick="closeFloorStudio(false)">Cancel</button>
         <button type="button" class="fps-btn fps-save" onclick="closeFloorStudio(true)">Save layout</button>
@@ -375,6 +376,22 @@ function renderStudioFloor(el, bodyH) {
   }
   el.innerHTML = html;
   el.dataset.w = floorW; el.dataset.h = bodyH;
+  _studioCrampedWarn(conts);
+}
+
+// Warn (never block, §2.3 #4) when a category's uniform tile gets too small to read a card.
+const FPS_CRAMPED = 46;   // px — below this a station code + a line of name is unreadable
+function _studioCrampedWarn(conts) {
+  const warn = document.getElementById('fps-warn'); if (!warn) return;
+  const rects = {}; for (const g of conts) rects[g.id] = g.rect;
+  const tiles = categoryTileSizes(_studioModel.containers, rects);
+  const tight = _studioModel.containers
+    .filter((c, i, arr) => arr.findIndex(x => x.categoryId === c.categoryId) === i)
+    .map(c => c.categoryId)
+    .filter(cat => { const t = tiles[cat]; return t && Math.min(t.w, t.h) < FPS_CRAMPED && _studioModel.containers.some(c => c.categoryId === cat && normalizeCells(c).some(Boolean)); })
+    .map(cat => categoryDef(cat)?.label || cat);
+  if (tight.length) { warn.hidden = false; warn.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true" style="font-size:14px">warning</span> ${escHtml(tight.join(', '))} tiles are getting small`; }
+  else { warn.hidden = true; warn.innerHTML = ''; }
 }
 
 function _stepField(label, val, oninc, min) {
