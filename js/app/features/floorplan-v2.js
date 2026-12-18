@@ -581,7 +581,7 @@ export function floorStudioCatTechs(catId, n) { setStationCategoryMaxTechs(catId
   }
 
   function onDown(e) {
-    if (!v2on() || e.button) return;
+    if (!v2on() || _studioOpen || e.button) return;   // the Studio renders its own roster + runs initStudioPointer; the live-floor drag must stay out
     const techEl = closest(e.target, '.fpv2-tech[data-tech-id]');
     if (techEl) { mode = 'tech'; dragTechId = techEl.dataset.techId; pending = techEl; }
     else {
