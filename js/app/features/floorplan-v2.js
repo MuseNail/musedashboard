@@ -310,10 +310,17 @@ const _sCats = () => _studioModel?.categories || stationCategories();
 const _sStations = () => _studioModel?.stations || stationDefs();
 const _sCatDef = id => { const cs = _sCats(); return cs.find(c => c.id === id) || cs[0]; };
 const _sLabel = sid => { const d = _sStations().find(s => s.id === sid); return d ? (d.label || d.id) : sid; };
-// Station ids that currently hold a (non-paid) guest — a seated chair can't be dropped by a shrink or removed.
-function _seatedStationSet() {
-  const { byStation } = collectFloorV2(q(), { isPaid: isPaidStatus, assignmentStatus: getAssignmentStatus, stationIds: _sStations().map(s => s.id), isToday: _isTodayEntry });
-  return new Set(Object.keys(byStation));
+// Every station a non-paid guest sits at OR has an assignment at — can't be removed or dropped by a
+// shrink (mirrors queue.js deleteStation; broader than the host-only floor display, so a customer's
+// SECOND chair, e.g. a pedi+mani guest, is protected too and never leaves an orphaned assignment ref).
+function _occupiedStationSet() {
+  const set = new Set();
+  for (const e of q()) {
+    if (isPaidStatus(e.status)) continue;
+    if (e.station) set.add(String(e.station));
+    (e.assignments || []).forEach(a => { if (a.station) set.add(String(a.station)); });
+  }
+  return set;
 }
 
 function renderFloorStudio(host) {
@@ -371,7 +378,7 @@ function renderStudioFloor(el, bodyH) {
   const floorW = el.clientWidth || 720;
   const conts = [], divs = [];
   studioGeometry(_studioModel.tree, { x: 0, y: 0, w: floorW, h: bodyH }, [], conts, divs);
-  const seated = _seatedStationSet();
+  const occupied = _occupiedStationSet();
   const { byStation } = collectFloorV2(q(), { isPaid: isPaidStatus, assignmentStatus: getAssignmentStatus, stationIds: _sStations().map(s => s.id), isToday: _isTodayEntry });
   let html = '';
   for (const g of conts) {
@@ -386,11 +393,12 @@ function renderStudioFloor(el, bodyH) {
     let cg = '';
     cells.forEach((sid, i) => {
       if (!sid) { cg += `<div class="fps-cell fps-cell-add" onclick="event.stopPropagation();floorStudioAddStationCell('${c.id}',${i})" title="Add a station here"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px">add</span></div>`; return; }
-      const occ = byStation[sid];
+      const occ = byStation[sid];                 // host guest (for the name) — one bubble per customer
+      const locked = occupied.has(sid);           // sat at OR assigned to by any non-paid guest → can't remove
       cg += `<div class="fps-cell fps-cell-occ" style="--fps-accent:${accent}">
         <span class="fps-cid">${escHtml(_sLabel(sid))}</span>
         ${occ ? `<span class="fps-occ">${escHtml((occ.name || '').split(' ')[0] || 'Guest')}</span>` : `<span class="fps-cell-cat">${escHtml(_sCatDef(c.categoryId)?.label || c.categoryId)}</span>`}
-        <button type="button" class="fps-cell-x" aria-label="${occ ? 'Station in use' : 'Remove station ' + escHtml(sid)}" title="${occ ? 'In use' : 'Remove station'}" ${occ ? 'disabled' : ''} onclick="event.stopPropagation();floorStudioRemoveStation('${c.id}',${i},'${escHtml(sid)}')"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:14px">${occ ? 'lock' : 'close'}</span></button>
+        <button type="button" class="fps-cell-x" aria-label="${locked ? 'Station in use' : 'Remove station ' + escHtml(sid)}" title="${locked ? 'In use' : 'Remove station'}" ${locked ? 'disabled' : ''} onclick="event.stopPropagation();floorStudioRemoveStation('${c.id}',${i},'${escHtml(sid)}')"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:14px">${locked ? 'lock' : 'close'}</span></button>
       </div>`;
     });
     html += `<div class="fps-cont${sel ? ' fps-sel' : ''}${empty ? ' fps-cont-empty' : ''}" data-container="${escHtml(c.id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;--fps-accent:${accent}" onclick="floorStudioSelect('${c.id}',event)">
@@ -474,7 +482,7 @@ function _studioResize(dCols, dRows) {
   const rows = Math.max(1, (c.rows || 1) + dRows), cols = Math.max(1, (c.cols || 1) + dCols);
   if (rows === c.rows && cols === c.cols) return;
   if (rows < (c.rows || 1) || cols < (c.cols || 1)) {
-    const res = canShrinkGrid(c, rows, cols, { seated: _seatedStationSet() });
+    const res = canShrinkGrid(c, rows, cols, { seated: _occupiedStationSet() });
     if (!res.ok) { showToast(`Remove the station${res.dropped.length > 1 ? 's' : ''} ${res.dropped.map(_sLabel).join(', ')} first`); return; }
   }
   Object.assign(c, resizeGrid(c, rows, cols));
@@ -549,7 +557,7 @@ export function floorStudioAddStationCell(id, index) {
 // Empty a cell → drop the station from the working copy and clear the cell (seated chair is guarded).
 export function floorStudioRemoveStation(id, index, sid) {
   const c = _studioCont(id); if (!c) return;
-  if (_seatedStationSet().has(sid)) { showToast(`Can't remove ${_sLabel(sid)} — a customer is seated there`); return; }
+  if (_occupiedStationSet().has(sid)) { showToast(`Can't remove ${_sLabel(sid)} — a customer is seated or assigned there`); return; }
   _studioModel.stations = _studioModel.stations.filter(s => s.id !== sid);
   Object.assign(c, clearCell(c, index));
   renderFloorPlanV2();
