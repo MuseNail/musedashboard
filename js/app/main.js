@@ -27,6 +27,7 @@ import * as giftcards from './features/giftcards.js';
 import * as settings from './features/settings.js';
 import * as calendar from './features/calendar.js';
 import * as floorplan from './features/floorplan.js';
+import * as floorV2 from './features/floorplan-v2.js';   // v2 container layout engine (flag-gated, default OFF)
 import * as theme from './features/theme.js';
 import { applyGlassTheme, savedThemeId } from './features/theme.js';
 import * as servicetime from './features/servicetime.js';
@@ -55,7 +56,7 @@ import * as checkinWb from './features/checkin-workbench-ui.js';   // v6.45 4-co
 import { syncBannerModel, syncBannerIcon, syncPillModel, makeSyncPillPainter } from './features/sync-banner.js';
 
 // Expose every module's exports for inline onclick= handlers + cross-module glue.
-[utils, auth, photos, catalog, sqCust, sqCat, sqPos, staff, checkin, statusMod, queue, turns, reports, giftcards, settings, calendar, floorplan, theme, servicetime, chat, apptReminders, recovery, audit, cashdrawer, sms, timeclock, fdSchedule, helcim, quicksale, search, boSync, guide, receipt, diagnostics, waiver, pricemenuEditor, support, bubblePrefs, notifications, rebook, checkinWb]
+[utils, auth, photos, catalog, sqCust, sqCat, sqPos, staff, checkin, statusMod, queue, turns, reports, giftcards, settings, calendar, floorplan, floorV2, theme, servicetime, chat, apptReminders, recovery, audit, cashdrawer, sms, timeclock, fdSchedule, helcim, quicksale, search, boSync, guide, receipt, diagnostics, waiver, pricemenuEditor, support, bubblePrefs, notifications, rebook, checkinWb]
   .forEach(ns => Object.assign(window, ns));
 window.dispatch     = sync.dispatch;
 window.calEventsFor = calendar.getCalEvents;
@@ -1214,6 +1215,7 @@ async function boot() {
   await sync.start();                 // hydrate from the cache (async — IndexedDB) BEFORE the first render/decisions
   queue.applyCheckinWbUrlFlag();      // ?checkinwb=1|0 opts this browser in/out of the check-in workbench (device-local)
   queue.applyApParityUrlFlag();       // ?apparity=1|0 opts this browser in/out of the Assign & Price parity picker (device-local)
+  floorV2.applyFloorV2UrlFlag();      // ?floorv2=1|0 opts this browser in/out of the v2 container floor plan (device-local)
   store.subscribe(onStateChange);
   applyGlassTheme(savedThemeId());    // re-assert the saved Liquid-Glass palette after hydrate
 

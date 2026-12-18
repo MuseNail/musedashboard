@@ -391,6 +391,10 @@ tailwind.config = {
           <div id="floorplan-staff-row" class="flex-shrink-0 relative" style="width:var(--fp-techcol-w,185px)"></div>
           <div id="floorplan-grid" style="position:relative;flex:1;min-width:0"></div>
         </div>
+        <!-- Floor Plan v2 (flag-gated container layout engine). Empty + hidden while the
+             flag is OFF, so the classic floor above renders byte-identically. renderFloorPlanV2
+             builds the roster / floor / sidebar / Layout Studio inside it. -->
+        <div id="floorplan-v2" class="hidden"></div>
       </div>
 
       <!-- ── QUEUE PANEL ── -->
