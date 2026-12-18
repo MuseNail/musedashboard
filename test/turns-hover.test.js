@@ -127,7 +127,7 @@ test('sidebar cards carry a sidebar hover key (one per section) and their group'
     const jr = cardOf(s, snap, 'Wendy Jr');
     assert.equal(jr['data-group'], 'p:grp-A');
     assert.equal(jr.style, '--spot-c:#0f766e', 'a party card rings in its party colour');
-    assert.ok(/e\.groupId \? \(e\.groupColor \|\| '#e8a230'\) : splitTags\.get\(String\(e\.id\)\), sideSeen/.test(src), 'no party colour: the sidebar falls back to the board\'s party-outline amber');
+    assert.ok(/e\.groupId \? \(e\.groupColor \|\| '#e8a230'\) : splitTags\.get\(String\(e\.id\)\)/.test(src), 'no party colour: the sidebar falls back to the board\'s party-outline amber');
     const emily = cardOf(s, snap, 'Emily Torres');
     assert.equal(emily['data-group'], 'c:' + entryIdOf(snap, 'Emily Torres'));
     assert.ok(emily.style.startsWith('--spot-c:'), 'the link colour reaches the sidebar too');

@@ -1198,18 +1198,14 @@ export function turnsSidebarMembers(queue) {
   return { waiting, inservice, complete };
 }
 
-export function renderTurnsQueue() {
-  const waitingList = document.getElementById('turns-waiting-list');
-  const activeList  = document.getElementById('turns-active-list');
-  if (!waitingList && !activeList) return;   // each list renders on its own: a missing host must not blank the other
-  const { hideTech, hideSvc } = getBubblePrefs();   // W2-6 (no per-service time on these cards, so hideTime is a no-op here)
-  const { waiting, inservice, complete } = turnsSidebarMembers(q());
-  const suggestions = buildSuggestions();
-  const partyLetters = partyLetterMap(q());   // same party → same letter as the queue
-  const splitTags = turnsSplitColors(q());
-  const sideSeen = {};
-
-  function buildCard(e, sec) {
+// Shared sidebar card + section builders (slice 2 extraction). The Turns sidebar AND the v2 Floor
+// Plan sidebar both call these, so the cards are genuinely identical (not lookalikes). ctx = {
+// partyLetters, splitTags, suggestions, hideTech, hideSvc, hoverMarkup(card,color) }. hoverMarkup is
+// INJECTED — the Turns board passes its real spotlight markup (the hover/spotlight engine stays
+// Turns-only, gated on #panel-turns); the floor passes a no-op returning { cls:'', attrs:'' }.
+export function turnsSideCardHtml(e, sec, ctx) {
+  const { partyLetters, splitTags, suggestions, hideTech, hideSvc, hoverMarkup } = ctx;
+  {
     const timeStr = new Date(e.checkinTime).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
     const groupDot = e.groupId ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:5px;background:${e.groupColor||'#888'};color:#fff;font-size:9px;font-weight:800;flex-shrink:0">${partyLetters.get(e.groupId) || '•'}</span>` : '';
     const groupLbl = e.groupLabel ? `<span class="text-[10px] font-body italic ml-0.5" style="color:${e.groupColor||'#888'}">${escHtml(e.groupLabel)}</span>` : '';
@@ -1267,20 +1263,38 @@ export function renderTurnsQueue() {
     // awaiting-aware status as the avatar bubble so an unpriced ticket is visually distinct from a
     // ready-to-pay "Done" one.
     const _kind = _es==='inservice' ? 'service' : _es==='awaiting' ? 'await' : _es==='complete' ? 'done' : 'wait';
-    const hv = _turnsHoverMarkup({ hk: `s:${sec}:${e.id}`, group: turnsSpotGroup(e) },
-      e.groupId ? (e.groupColor || '#e8a230') : splitTags.get(String(e.id)), sideSeen);
+    const hv = hoverMarkup({ hk: `s:${sec}:${e.id}`, group: turnsSpotGroup(e) },
+      e.groupId ? (e.groupColor || '#e8a230') : splitTags.get(String(e.id)));
     return `<div class="turns-side-card turns-side-${_kind} ${hv.cls}px-3 py-2 cursor-grab transition-all select-none" data-entry-id="${e.id}"${hv.attrs} onclick="showGroupAssignModal('${e.id}')">
       <div class="flex items-start gap-2 pointer-events-none">${avatar}
         <div class="min-w-0 flex-grow"><div class="flex items-center gap-1 flex-wrap leading-tight">${groupDot}<span class="font-headline font-semibold text-on-surface text-sm">${escHtml(e.name)}</span>${preferredTechBadgeHtml(e.phone, { fontSize: 10, iconOnly: true })}${groupLbl}<span class="text-[10px] font-body text-on-surface-variant ml-1">${timeStr} · <span data-checkin-ts="${entryStatusSince(e)}">${formatElapsed(entryStatusSince(e))}</span></span></div>${serviceContent}${cardNotePreview(e.phone, e.txnNote)}</div></div></div>`;
   }
-  // One section = header (title + count pill) + its cards. The headers scroll away with the content (the whole
-  // sidebar is ONE vertical scroller) and never carry data-entry-id, so the drag engine can only lift cards.
-  const section = (key, title, pill, cards, empty) =>
-    `<section class="turns-sec turns-sec-${key}" data-sec="${key}"><div class="turns-sec-head"><span class="turns-sec-title">${title}</span><span class="turns-sec-pill">${pill}</span></div><div class="turns-sec-body">${cards.length ? cards.map(e => buildCard(e, key)).join('') : `<div class="turns-sec-empty">${empty}</div>`}</div></section>`;
+}
+// One section = header (title + count pill) + its cards. The headers scroll away with the content (the whole
+// sidebar is ONE vertical scroller) and never carry data-entry-id, so the drag engine can only lift cards.
+export function turnsSideSectionHtml(key, title, pill, cards, empty, ctx) {
+  return `<section class="turns-sec turns-sec-${key}" data-sec="${key}"><div class="turns-sec-head"><span class="turns-sec-title">${title}</span><span class="turns-sec-pill">${pill}</span></div><div class="turns-sec-body">${cards.length ? cards.map(e => turnsSideCardHtml(e, key, ctx)).join('') : `<div class="turns-sec-empty">${empty}</div>`}</div></section>`;
+}
+
+export function renderTurnsQueue() {
+  const waitingList = document.getElementById('turns-waiting-list');
+  const activeList  = document.getElementById('turns-active-list');
+  if (!waitingList && !activeList) return;   // each list renders on its own: a missing host must not blank the other
+  const { hideTech, hideSvc } = getBubblePrefs();   // W2-6 (no per-service time on these cards, so hideTime is a no-op here)
+  const { waiting, inservice, complete } = turnsSidebarMembers(q());
+  const sideSeen = {};
+  // The board's real spotlight markup (accumulates the hovered card into sideSeen); the floor passes its own no-op.
+  const ctx = {
+    partyLetters: partyLetterMap(q()),   // same party → same letter as the queue
+    splitTags: turnsSplitColors(q()),
+    suggestions: buildSuggestions(),
+    hideTech, hideSvc,
+    hoverMarkup: (card, color) => _turnsHoverMarkup(card, color, sideSeen),
+  };
   const todayTag = turnsViewingHistory ? '<div class="turns-side-today"><span class="material-symbols-outlined" style="font-size:14px">today</span>Today</div>' : '';
-  if (waitingList) waitingList.innerHTML = todayTag + section('waiting', 'Waiting', waiting.length + ' waiting', waiting, 'No one waiting');
-  if (activeList) activeList.innerHTML = section('inservice', 'In Service', inservice.length + ' in service', inservice, 'No one in service')
-    + section('done', 'Done &amp; Awaiting Price', complete.length + ' to pay', complete, 'No one to pay');
+  if (waitingList) waitingList.innerHTML = todayTag + turnsSideSectionHtml('waiting', 'Waiting', waiting.length + ' waiting', waiting, 'No one waiting', ctx);
+  if (activeList) activeList.innerHTML = turnsSideSectionHtml('inservice', 'In Service', inservice.length + ' in service', inservice, 'No one in service', ctx)
+    + turnsSideSectionHtml('done', 'Done &amp; Awaiting Price', complete.length + ' to pay', complete, 'No one to pay', ctx);
   _turnsHoverFinish('side', sideSeen);
   renderTurnsBilledBar();
 }
