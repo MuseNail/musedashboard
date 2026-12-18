@@ -323,6 +323,19 @@ function renderFloorStaffRow() {
 }
 
 export function renderFloorPlan() {
+  // v2 container layout (flag-gated). When active, hide the classic floor chrome and hand off to the
+  // v2 renderer; when OFF, make sure the v2 host is hidden and the classic chrome is restored, then
+  // render exactly as before (flag-OFF geometry is byte-identical to today).
+  const v2host = document.getElementById('floorplan-v2');
+  if (window.floorV2Active?.()) {
+    ['floorplan-tray', 'floorplan-body', 'floorplan-props'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+    document.getElementById('floorplan-edit-tools')?.classList.add('hidden');
+    document.getElementById('floorplan-reset-btn')?.classList.add('hidden');
+    window.renderFloorPlanV2?.();
+    return;
+  }
+  if (v2host) v2host.classList.add('hidden');
+  ['floorplan-tray', 'floorplan-body'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ''; });
   const grid = document.getElementById('floorplan-grid');
   if (!grid) return;
   const { byStation, unplaced } = collectFloor();

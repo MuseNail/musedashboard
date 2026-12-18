@@ -9,7 +9,7 @@ import {
   normalizeCells, canShrinkGrid, resizeGrid, placeStation, clearCell,
   categoryTileSizes,
   hostStation, collectFloorV2,
-  buildDefaultContainers, everyStationPlaced,
+  buildDefaultContainers, everyStationPlaced, reconcileContainers, newContainer,
 } from '../js/app/features/floor-v2-core.js';
 
 // ── Flag resolver (default OFF — mirrors ap_parity's persist-both shape) ─────────
@@ -271,4 +271,33 @@ test('buildDefaultContainers: idempotency helper — everyStationPlaced reports 
   const res = everyStationPlaced(containers, ['P1', 'P2']);
   assert.equal(res.ok, false);
   assert.deepEqual(res.missing, ['P2']);
+});
+
+// ── reconcileContainers (every-station-placed incl. salon-added mid-test) ────
+test('reconcileContainers: a salon-added station drops into a free same-category cell', () => {
+  const containers = [{ id: 'c1', categoryId: 'P', rows: 1, cols: 3, cells: ['P1', 'P2', null] }];
+  const out = reconcileContainers(containers, [{ id: 'P1', type: 'P' }, { id: 'P2', type: 'P' }, { id: 'P3', type: 'P' }], CATS);
+  assert.ok(everyStationPlaced(out, ['P1', 'P2', 'P3']).ok);
+  assert.deepEqual(out[0].cells, ['P1', 'P2', 'P3']);
+  assert.deepEqual(containers[0].cells, ['P1', 'P2', null]);   // input intact
+});
+test('reconcileContainers: no free cell → single-row container grows one column', () => {
+  const containers = [{ id: 'c1', categoryId: 'P', rows: 1, cols: 2, cells: ['P1', 'P2'] }];
+  const out = reconcileContainers(containers, [{ id: 'P1', type: 'P' }, { id: 'P2', type: 'P' }, { id: 'P3', type: 'P' }], CATS);
+  assert.equal(out[0].cols, 3);
+  assert.deepEqual(out[0].cells, ['P1', 'P2', 'P3']);
+});
+test('reconcileContainers: no same-category container → a new one is appended', () => {
+  const containers = [{ id: 'c1', categoryId: 'P', rows: 1, cols: 1, cells: ['P1'] }];
+  const out = reconcileContainers(containers, [{ id: 'P1', type: 'P' }, { id: 'M1', type: 'M' }], CATS);
+  assert.ok(everyStationPlaced(out, ['P1', 'M1']).ok);
+  assert.ok(out.some(c => c.categoryId === 'M' && normalizeCells(c).includes('M1')));
+});
+test('reconcileContainers: a deleted station (stale cell id) is cleared out', () => {
+  const containers = [{ id: 'c1', categoryId: 'P', rows: 1, cols: 2, cells: ['P1', 'GHOST'] }];
+  const out = reconcileContainers(containers, [{ id: 'P1', type: 'P' }], CATS);
+  assert.deepEqual(out[0].cells, ['P1', null]);
+});
+test('newContainer: pads cells to rows*cols', () => {
+  assert.deepEqual(newContainer('P', 'x', { rows: 2, cols: 2, cells: ['a'] }).cells, ['a', null, null, null]);
 });

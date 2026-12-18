@@ -211,9 +211,15 @@ function clusterByX(ids, layout) {
   return clusters;
 }
 // Choose rows×cols for a cluster from its saved shape: distinct x's → cols, distinct y's → rows.
+// With no usable layout, fall back to a roughly landscape grid (wider than tall) so the tiles are
+// not thin full-height slivers.
 function gridShape(ids, layout) {
   const placed = ids.filter(id => layout && layout[id]);
-  if (placed.length < 2) { const n = ids.length; return { rows: 1, cols: Math.max(1, n) }; }
+  if (placed.length < 2) {
+    const n = Math.max(1, ids.length);
+    const cols = Math.max(1, Math.min(n, Math.ceil(Math.sqrt(n * 1.6))));
+    return { rows: Math.max(1, Math.ceil(n / cols)), cols };
+  }
   const round = v => Math.round((v || 0) / 24);                 // bucket to ~24px so near-aligned tiles share a row/col
   const xs = new Set(placed.map(id => round(layout[id].x))), ys = new Set(placed.map(id => round(layout[id].y)));
   let cols = Math.max(1, xs.size), rows = Math.max(1, ys.size);
@@ -277,6 +283,47 @@ export function buildDefaultContainers(stationDefs, categories, stationLayout) {
   const tree = buildBalancedTree(ordered, 'v');
   const containers = descs.map(({ _cx, _cy, ...c }) => c);
   return { tree, containers, gap: { ...DEFAULT_CONTAINER_GAP } };
+}
+
+// A fresh empty container keyed to a category.
+export function newContainer(categoryId, id, { rows = 1, cols = 1, cells = null } = {}) {
+  const n = Math.max(1, rows) * Math.max(1, cols);
+  const cc = Array.isArray(cells) ? cells.slice(0, n) : [];
+  while (cc.length < n) cc.push(null);
+  return { id, categoryId, rows: Math.max(1, rows), cols: Math.max(1, cols),
+    stationPadH: DEFAULT_STATION_PAD.h, stationPadV: DEFAULT_STATION_PAD.v, cells: cc, name: '' };
+}
+
+// Ensure every station lands in exactly one cell — even a station added salon-wide AFTER the layout
+// was saved (the D1 narrow-leak: config.stations is shared; floor_containers is device-private). A
+// missing station drops into a free cell of a same-category container, else grows one (single-row →
+// one more column; multi-row → one more row), else a brand-new container is appended. In-memory only;
+// the caller persists only on an explicit Studio edit. Returns a new containers array (inputs intact).
+export function reconcileContainers(containers, stationDefs, categories) {
+  const cats = (categories || []).map(c => c.id);
+  const out = (containers || []).map(c => ({ ...c, cells: normalizeCells(c) }));
+  const placed = new Set();
+  for (const c of out) for (const cell of c.cells) if (cell) placed.add(cell);
+  const defs = stationDefs || [];
+  // Drop stale cell ids that no longer name a real station (deleted station) so they don't ghost.
+  const realIds = new Set(defs.map(s => s.id));
+  for (const c of out) c.cells = c.cells.map(id => (id && realIds.has(id) ? id : null));
+  let seq = 0;
+  for (const s of defs) {
+    if (placed.has(s.id)) continue;
+    const cat = cats.includes(s.type) ? s.type : (cats[0] || 'P');
+    let target = out.find(c => c.categoryId === cat && c.cells.includes(null));
+    if (target) { target.cells[target.cells.indexOf(null)] = s.id; placed.add(s.id); continue; }
+    const grow = out.find(c => c.categoryId === cat);
+    if (grow) {
+      if ((grow.rows || 1) === 1) { grow.cols = (grow.cols || 1) + 1; grow.cells.push(s.id); }
+      else { grow.rows = (grow.rows || 1) + 1; grow.cells.push(s.id); while (grow.cells.length < grow.rows * grow.cols) grow.cells.push(null); }
+    } else {
+      out.push(newContainer(cat, 'ctr-recon-' + cat + '-' + (seq++), { rows: 1, cols: 1, cells: [s.id] }));
+    }
+    placed.add(s.id);
+  }
+  return out;
 }
 
 // Invariant: the union of all container cells must cover every station id. Reports the gap.

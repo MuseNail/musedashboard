@@ -1408,6 +1408,41 @@
   /* Ring in the station's OWN accent (set inline as --fp-accent) so it tracks a custom salon theme + dark mode. */
   .floor-station.fp-empty:hover { outline: 2px dashed var(--fp-accent, #1a5252); outline-offset: 2px; }
 
+  /* ── Floor Plan v2 (flag-gated container layout) ──────────────────────────────
+     Three regions: tech roster (left) · container floor (center, NEVER scrolls) ·
+     Waiting/In Service/Done sidebar (right, the ONE scroller). The floor partition
+     is computed to fit its region exactly, so no transform/scale is needed. */
+  #floorplan-v2 { margin-top: 6px; }
+  .fpv2-wrap { display: flex; align-items: stretch; gap: 10px; overflow: hidden; }
+  .fpv2-roster { flex: 0 0 176px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden;
+    --turns-techcol-w: 150px; padding-right: 2px; }
+  .fpv2-roster-empty { font-size: 11px; font-style: italic; color: var(--on-surface-variant); padding: 8px; }
+  .fpv2-tech { border: 0.5px solid var(--surface-container-high, #e0e5e7); border-radius: 10px; padding: 4px 6px; cursor: grab;
+    background: var(--surface-container-lowest, #fff); }
+  .fpv2-tech .turns-tech-cell { flex: 1 1 auto; width: auto; padding-right: 0; }
+  /* The center floor: a positioned canvas that fills its flex cell and never scrolls. */
+  .fpv2-floor { flex: 1 1 auto; min-width: 0; position: relative; overflow: hidden; }
+  .fpv2-container { position: absolute; box-sizing: border-box; }
+  .fpv2-chair { position: absolute; box-sizing: border-box; border-radius: 12px; overflow: hidden; }
+  .fpv2-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    border: 2px solid var(--fpv2-accent, #1a5c7a); background: color-mix(in srgb, var(--fpv2-accent, #1a5c7a) 9%, transparent);
+    cursor: pointer; }
+  .fpv2-empty .fpv2-chair-add { font-size: 18px; color: var(--fpv2-accent, #1a5c7a); opacity: 0; transition: opacity .12s ease; }
+  .fpv2-empty:hover { outline: 2px dashed var(--fpv2-accent, #1a5c7a); outline-offset: 1px; }
+  .fpv2-empty:hover .fpv2-chair-add { opacity: .7; }
+  .fpv2-chair-label { font-size: 12px; font-weight: 800; color: var(--fpv2-accent, #1a5c7a); opacity: .6; }
+  .fpv2-seated { border: 1px solid var(--surface-container-high, #d7dde0); background: var(--surface-container-lowest, #fff); }
+  .fpv2-chair-tag { position: absolute; top: 2px; left: 6px; z-index: 2; font-size: 9px; font-weight: 700;
+    color: var(--on-surface-variant); opacity: .7; pointer-events: none; }
+  .fpv2-card-clip { position: absolute; inset: 0; overflow: hidden; }
+  .fpv2-card-clip .turns-side-card { border: 0; border-radius: 12px; height: 100%; }
+  /* Overflow chip: the card is taller than the tile — tap opens Assign & Price for the full list. */
+  .fpv2-overflow::after { content: "⋯ more"; position: absolute; right: 4px; bottom: 2px; z-index: 3;
+    font-size: 8px; font-weight: 800; color: var(--primary, #1a5252); background: var(--surface-container-lowest, #fff);
+    border-radius: 6px; padding: 0 4px; box-shadow: 0 1px 2px rgba(0,0,0,.18); pointer-events: none; }
+  /* The right sidebar is the one scroller — a busy Waiting/Done list can't fit any floor height. */
+  .fpv2-sidebar { flex: 0 0 300px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
+
   /* ── Reports: comparison delta badges ─────────────────────────────────── */
   .rpt-delta { display:inline-flex; align-items:center; gap:3px; margin-top:4px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; line-height:1; }
   .rpt-delta:empty { display:none; }
