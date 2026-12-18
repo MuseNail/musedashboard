@@ -5,7 +5,7 @@
 // OFF this module does nothing and the classic floorplan.js render is byte-identical.
 // Pure cores live in floor-v2-core.js (unit-tested); this module wires them to the DOM.
 import { floorV2Enabled, floorV2UrlOverride, layoutRects, treeLeaves, dockSplit,
-  categoryTileSizes, collectFloorV2, buildDefaultContainers, reconcileContainers, normalizeCells,
+  categoryTileSizes, collectFloorV2, buildDefaultContainers, musePresetContainers, reconcileContainers, normalizeCells,
   clampRatio, removeLeaf, resizeDivider, equalizeNode, resizeGrid, canShrinkGrid, placeStation,
   clearCell, newContainer, nodeAtPath, DEFAULT_CONTAINER_GAP } from './floor-v2-core.js';
 import { getState } from '../store.js';
@@ -48,7 +48,9 @@ export function resolveModel() {
   if (saved && saved.tree && Array.isArray(saved.containers) && saved.containers.length) {
     base = { tree: saved.tree, containers: saved.containers, gap: saved.gap || { ...DEFAULT_CONTAINER_GAP } };
   } else {
-    base = buildDefaultContainers(defs, cats, CFG().station_layout || {});
+    // Default = the owner's fixed Gemini preset (Left/Right pedi wings, Drying/Waiting, Manicure,
+    // Wax); fall back to the free-position-derived layout for a salon the preset doesn't fit.
+    base = musePresetContainers(defs, cats) || buildDefaultContainers(defs, cats, CFG().station_layout || {});
   }
   const containers = reconcileContainers(base.containers, defs, cats);
   const tree = graftMissingLeaves(base.tree, containers);
@@ -119,9 +121,12 @@ export function renderFloorPlanV2() {
 function renderV2Roster(el) {
   if (!el) return;
   const cells = turnsRosterCells();
-  if (!cells.length) { el.innerHTML = '<div class="fpv2-roster-empty">No technicians in the rotation.</div>'; return; }
+  const head = `<div class="fpv2-roster-h"><span class="fpv2-roster-title">Rotation</span><span class="fpv2-roster-n">${cells.length}</span></div>
+    <div class="fpv2-roster-hint">Tap for status · drag onto a chair</div>`;
+  if (!cells.length) { el.innerHTML = head + '<div class="fpv2-roster-empty">No technicians in the rotation.</div>'; return; }
   // Each Turns tech cell wrapped so the floor drag engine can lift it onto a station (slice 4).
-  el.innerHTML = cells.map(c => `<div class="floor-tech fpv2-tech" data-tech-id="${escHtml(c.staffId)}" title="Tap for status · drag onto a chair to assign">${c.html}</div>`).join('');
+  const body = `<div class="fpv2-roster-list">${cells.map(c => `<div class="floor-tech fpv2-tech" data-tech-id="${escHtml(c.staffId)}" title="Tap for status · drag onto a chair to assign">${c.html}</div>`).join('')}</div>`;
+  el.innerHTML = head + body;
 }
 
 function renderV2Sidebar(el, byStation) {
@@ -139,11 +144,14 @@ function renderV2Sidebar(el, byStation) {
     turnsSideSectionHtml('done', 'Done &amp; Awaiting Price', complete.length + ' to pay', complete, 'No one to pay', ctx);
 }
 
+const V2_FRAME_PAD = 12;    // inset all containers inside the master floor frame
+const V2_HEAD_H = 20;       // per-container header strip (name + chair count)
 function renderV2Floor(model, floorEl, byStation, bodyH) {
   if (!floorEl) return;
   const floorW = floorEl.clientWidth || 720;
   const floorH = bodyH;
-  const rects = layoutRects(model.tree, { x: 0, y: 0, w: floorW, h: floorH });
+  const rects = layoutRects(model.tree, { x: V2_FRAME_PAD, y: V2_FRAME_PAD,
+    w: Math.max(0, floorW - V2_FRAME_PAD * 2), h: Math.max(0, floorH - V2_FRAME_PAD * 2) });
   const tiles = categoryTileSizes(model.containers, rects);
   const gap = model.gap;
   const ctx = turnsSidebarCtx(() => ({ cls: '', attrs: '' }));   // identical cards on the chairs
@@ -155,17 +163,21 @@ function renderV2Floor(model, floorEl, byStation, bodyH) {
     const accent = categoryDef(c.categoryId)?.color || '#1a5c7a';
     const cells = normalizeCells(c);
     const rows = Math.max(1, c.rows || 1), cols = Math.max(1, c.cols || 1);
-    const cellW = w / cols, cellH = h / rows;
+    const cellAreaH = Math.max(0, h - V2_HEAD_H);                 // cells sit below the header strip
+    const cellW = w / cols, cellH = cellAreaH / rows;
     const ts = tiles[c.categoryId] || { w: cellW, h: cellH };
     let cellsHtml = '';
     cells.forEach((sid, i) => {
       const cr = Math.floor(i / cols), cc = i % cols;
       const tileW = Math.max(16, Math.min(ts.w, cellW - (c.stationPadH || 0) * 2));
       const tileH = Math.max(16, Math.min(ts.h, cellH - (c.stationPadV || 0) * 2));
-      const tx = cc * cellW + (cellW - tileW) / 2, ty = cr * cellH + (cellH - tileH) / 2;
+      const tx = cc * cellW + (cellW - tileW) / 2, ty = V2_HEAD_H + cr * cellH + (cellH - tileH) / 2;
       cellsHtml += renderV2Cell(sid, byStation, accent, tileW, tileH, tx, ty, ctx);
     });
-    html += `<div class="fpv2-container" data-container="${escHtml(c.id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${cellsHtml}</div>`;
+    const label = c.name || categoryDef(c.categoryId)?.label || c.categoryId;
+    const count = cells.filter(Boolean).length;
+    const header = `<div class="fpv2-cont-h" style="--fpv2-accent:${accent}"><span class="fpv2-cont-name">${escHtml(label)}</span><span class="fpv2-cont-n">${count}</span></div>`;
+    html += `<div class="fpv2-container" data-container="${escHtml(c.id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;--fpv2-accent:${accent}">${header}${cellsHtml}</div>`;
   }
   floorEl.innerHTML = html;
   _flagOverflow(floorEl);
@@ -183,7 +195,7 @@ function renderV2Cell(sid, byStation, accent, w, h, x, y, ctx) {
       <span class="fpv2-chair-label">${escHtml(label)}</span></div>`;
   }
   const card = turnsSideCardHtml(occ, 'floor', ctx);
-  return `<div class="fpv2-chair fpv2-seated" data-station="${escHtml(sid)}" style="${pos}">
+  return `<div class="fpv2-chair fpv2-seated" data-station="${escHtml(sid)}" style="${pos};--fpv2-accent:${accent}">
     <span class="fpv2-chair-tag">${escHtml(label)}</span>
     <div class="fpv2-card-clip">${card}</div></div>`;
 }
@@ -294,9 +306,11 @@ export function closeFloorStudio(save) {
   renderFloorPlanV2();
 }
 export function resetFloorStudio() {
-  if (!confirm('Reset to the automatic layout? Your container arrangement is discarded (your stations and category styles are kept).')) return;
-  // Rebuild only the ARRANGEMENT, from the working-copy stations/categories (keep this session's pending edits).
-  const m = buildDefaultContainers(_studioModel.stations, _studioModel.categories, CFG().station_layout || {});
+  if (!confirm('Reset to the default Floor Plan layout? Your container arrangement is discarded (your stations and category styles are kept).')) return;
+  // Rebuild only the ARRANGEMENT from the working-copy stations/categories (keep this session's pending
+  // station/category edits). Target = the Gemini preset, with the derived layout as a fallback.
+  const m = musePresetContainers(_studioModel.stations, _studioModel.categories)
+    || buildDefaultContainers(_studioModel.stations, _studioModel.categories, CFG().station_layout || {});
   _studioModel.tree = JSON.parse(JSON.stringify(m.tree));
   _studioModel.containers = JSON.parse(JSON.stringify(m.containers));
   _studioModel.gap = { ...m.gap };
@@ -392,10 +406,10 @@ function renderStudioFloor(el, bodyH) {
     const empty = cells.every(v => !v);
     let cg = '';
     cells.forEach((sid, i) => {
-      if (!sid) { cg += `<div class="fps-cell fps-cell-add" onclick="event.stopPropagation();floorStudioAddStationCell('${c.id}',${i})" title="Add a station here"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px">add</span></div>`; return; }
+      if (!sid) { cg += `<div class="fps-cell fps-cell-add" data-cont="${escHtml(c.id)}" data-idx="${i}" data-cat="${escHtml(c.categoryId)}" onclick="event.stopPropagation();floorStudioAddStationCell('${c.id}',${i})" title="Add a station here"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px">add</span></div>`; return; }
       const occ = byStation[sid];                 // host guest (for the name) — one bubble per customer
       const locked = occupied.has(sid);           // sat at OR assigned to by any non-paid guest → can't remove
-      cg += `<div class="fps-cell fps-cell-occ" style="--fps-accent:${accent}">
+      cg += `<div class="fps-cell fps-cell-occ" data-sid="${escHtml(sid)}" data-cont="${escHtml(c.id)}" data-idx="${i}" data-cat="${escHtml(c.categoryId)}" title="Drag to an empty tile to move this chair" style="--fps-accent:${accent}">
         <span class="fps-cid">${escHtml(_sLabel(sid))}</span>
         ${occ ? `<span class="fps-occ">${escHtml((occ.name || '').split(' ')[0] || 'Guest')}</span>` : `<span class="fps-cell-cat">${escHtml(_sCatDef(c.categoryId)?.label || c.categoryId)}</span>`}
         <button type="button" class="fps-cell-x" aria-label="${locked ? 'Station in use' : 'Remove station ' + escHtml(sid)}" title="${locked ? 'In use' : 'Remove station'}" ${locked ? 'disabled' : ''} onclick="event.stopPropagation();floorStudioRemoveStation('${c.id}',${i},'${escHtml(sid)}')"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:14px">${locked ? 'lock' : 'close'}</span></button>
@@ -616,6 +630,104 @@ function _mintStationId(catId) {
     dragPath = null; renderFloorPlanV2();
   }
   document.addEventListener('pointerdown', onDown);
+})();
+
+// A visible notice (never a silent fail, §owner-2) explaining why a chair couldn't be dropped.
+// showToast is the app's own pop-up: always visible in every context (native alert() is suppressed
+// inside embedded/preview panes) and it never blocks the front desk mid-rearrange.
+function _studioDropAlert(msg) { showToast(msg, 4200); }
+
+// Move a station from its cell to the dropped-on cell in the WORKING COPY (committed on Save). A chair
+// only lands on an EMPTY tile of the SAME category — anything else pops a plain-English explanation.
+function _studioFinishDrop(src, under) {
+  if (!src) return;
+  if (!under) { _studioDropAlert(`To move ${_sLabel(src.sid)}, drop it on an open (empty) tile. There wasn’t one where you let go.`); return; }
+  if (under.dataset && under.dataset.cont === src.cont && Number(under.dataset.idx) === src.idx) return;   // dropped on itself
+  if (under.classList.contains('fps-cell-occ')) {
+    _studioDropAlert(`Chairs can only move onto an open spot — ${_sLabel(under.dataset.sid)} is already on that tile. Drop ${_sLabel(src.sid)} on an empty tile instead.`); return;
+  }
+  if (!under.classList.contains('fps-cell-add')) {
+    _studioDropAlert(`To move ${_sLabel(src.sid)}, drop it on an open (empty) tile.`); return;
+  }
+  if (under.dataset.cat !== src.cat) {
+    const lbl = _sCatDef(src.cat)?.label || src.cat;
+    _studioDropAlert(`${_sLabel(src.sid)} is a ${lbl} chair — it can only move onto an empty ${lbl} tile (within the ${lbl} areas).`); return;
+  }
+  const from = _studioCont(src.cont), to = _studioCont(under.dataset.cont);
+  if (!from || !to) return;
+  Object.assign(from, clearCell(from, src.idx));                      // same-container move: from===to, cleared first
+  Object.assign(to, placeStation(to, Number(under.dataset.idx), src.sid));
+  renderFloorPlanV2();
+}
+
+// Drag a station tile (Studio only) onto an empty same-category tile to rearrange it. Working-copy
+// only; Save-gated like every other Studio edit. Sits beside initStudioPointer (dividers) and never
+// fires on the live floor (it gates on _studioOpen).
+(function initStudioStationDrag() {
+  const THRESH = 6;
+  let startX = 0, startY = 0, src = null, dragging = false, clone = null, suppressClick = false;
+  const closest = (el, sel) => { while (el && el !== document.body) { if (el.matches && el.matches(sel)) return el; el = el.parentElement; } return null; };
+  function cellUnder(x, y) {
+    if (clone) clone.style.display = 'none';
+    const el = document.elementFromPoint(x, y);
+    if (clone) clone.style.display = '';
+    return closest(el, '.fps-cell');
+  }
+  function clearHints() {
+    document.querySelectorAll('.fps-drop-ok, .fps-drop-hot').forEach(c => c.classList.remove('fps-drop-ok', 'fps-drop-hot'));
+  }
+  function onDown(e) {
+    if (!_studioOpen || e.button) return;
+    if (closest(e.target, '.fps-cell-x')) return;               // the remove button owns its own click
+    const cell = closest(e.target, '.fps-cell-occ[data-sid]');
+    if (!cell) return;
+    src = { sid: cell.dataset.sid, cont: cell.dataset.cont, idx: Number(cell.dataset.idx), cat: cell.dataset.cat, el: cell };
+    startX = e.clientX; startY = e.clientY;
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
+  }
+  function startDrag() {
+    dragging = true;
+    const rect = src.el.getBoundingClientRect();
+    clone = src.el.cloneNode(true);
+    Object.assign(clone.style, { position: 'fixed', zIndex: '9999', pointerEvents: 'none', margin: '0',
+      width: rect.width + 'px', height: rect.height + 'px', left: rect.left + 'px', top: rect.top + 'px',
+      opacity: '0.9', transform: 'scale(1.04)', boxShadow: '0 6px 20px rgba(0,0,0,.25)' });
+    document.body.appendChild(clone);
+    src.el.style.opacity = '0.4';
+    document.body.classList.add('fps-dragging');
+    document.querySelectorAll('.fps-cell-add').forEach(c => { if (c.dataset.cat === src.cat) c.classList.add('fps-drop-ok'); });
+  }
+  function onMove(e) {
+    if (!dragging) { if (Math.hypot(e.clientX - startX, e.clientY - startY) > THRESH) startDrag(); else return; }
+    e.preventDefault();
+    if (clone) { clone.style.left = (e.clientX - clone.offsetWidth / 2) + 'px'; clone.style.top = (e.clientY - clone.offsetHeight / 2) + 'px'; }
+    document.querySelectorAll('.fps-drop-hot').forEach(c => c.classList.remove('fps-drop-hot'));
+    const under = cellUnder(e.clientX, e.clientY);
+    if (under && under.classList.contains('fps-cell-add') && under.dataset.cat === src.cat) under.classList.add('fps-drop-hot');
+  }
+  function finish() {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel);
+    if (clone) { clone.remove(); clone = null; }
+    if (src && src.el) src.el.style.opacity = '';
+    document.body.classList.remove('fps-dragging');
+    clearHints();
+  }
+  function onUp(e) {
+    const wasDragging = dragging; dragging = false;
+    const s = src, under = wasDragging ? cellUnder(e.clientX, e.clientY) : null;
+    finish(); src = null;
+    if (wasDragging) {
+      suppressClick = true; setTimeout(() => { suppressClick = false; }, 0);
+      _studioFinishDrop(s, under);
+    }
+  }
+  function onCancel() { dragging = false; finish(); src = null; }
+  document.addEventListener('pointerdown', onDown);
+  document.addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
 })();
 
 // ── Floor interactions (pointer events) ──────────────────────────────────────

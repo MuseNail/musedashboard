@@ -285,6 +285,80 @@ export function buildDefaultContainers(stationDefs, categories, stationLayout) {
   return { tree, containers, gap: { ...DEFAULT_CONTAINER_GAP } };
 }
 
+// Nest a weighted list into a split tree. Each item is { id } (a leaf) or { node } (a sub-tree)
+// plus a weight; ratio at each level = the first item's share, so widths/heights echo the weights.
+function weightedTree(items, dir) {
+  const nodeOf = it => (it.node ? it.node : { leaf: it.id });
+  if (items.length === 1) return nodeOf(items[0]);
+  const total = items.reduce((s, it) => s + it.weight, 0) || 1;
+  return { dir, ratio: items[0].weight / total, a: nodeOf(items[0]), b: weightedTree(items.slice(1), dir) };
+}
+
+// The owner's fixed "Gemini" floor preset: two Pedicure wings (Left/Right, 1×6), a Drying/Waiting
+// strip (1×6), a Manicure block (3×5) and a Wax strip (1×3), laid out  Left | [Drying/Mani/Wax] |
+// Right. Categories are matched to preset roles by LABEL KEYWORD (ids are arbitrary: A/B/C or P/M).
+// Derive-only — it ARRANGES existing stations and never creates any (owner confirmed waiting/wax are
+// real categories on the floor). Grids grow to fit so no station is dropped. Any category not in the
+// preset is appended as its own strip. Returns null when the core pedi/mani roles aren't found, so
+// the caller can fall back to buildDefaultContainers for a salon this layout doesn't fit.
+export function musePresetContainers(stationDefs, categories) {
+  const cats = categories || [];
+  const byCat = {};
+  for (const s of (stationDefs || [])) (byCat[s.type] = byCat[s.type] || []).push(s.id);
+  const used = new Set();
+  const find = rx => { const c = cats.find(c => !used.has(c.id) && rx.test(c.label || c.id)); if (c) used.add(c.id); return c; };
+  const pedi = find(/pedi/i), wait = find(/wait|dry/i), mani = find(/mani/i), wax = find(/wax/i);
+  if (!pedi || !mani) return null;
+
+  let seq = 0;
+  const containers = [];
+  const mk = (catId, name, rows, cols, ids) => {
+    let r = Math.max(1, rows), co = Math.max(1, cols);
+    const need = ids.length;
+    if (r === 1) co = Math.max(co, need);          // single-row strip grows across
+    else if (co === 1) r = Math.max(r, need);      // single-col wing grows down
+    else while (r * co < need) r++;                // block grows by rows
+    const cells = ids.slice(); while (cells.length < r * co) cells.push(null);
+    const id = 'ctr-preset-' + (seq++);
+    containers.push({ id, categoryId: catId, rows: r, cols: co, stationPadH: DEFAULT_STATION_PAD.h,
+      stationPadV: DEFAULT_STATION_PAD.v, cells, name });
+    return id;
+  };
+
+  const pedIds = byCat[pedi.id] || [];
+  const half = Math.ceil(pedIds.length / 2);
+  const leftId  = mk(pedi.id, 'Left Wing',  6, 1, pedIds.slice(0, half));
+  const rightId = mk(pedi.id, 'Right Wing', 6, 1, pedIds.slice(half));
+  const waitId  = wait ? mk(wait.id, 'Drying / Waiting', 1, 6, byCat[wait.id] || []) : null;
+  const maniId  = mk(mani.id, 'Manicure Tables', 3, 5, byCat[mani.id] || []);
+  const waxId   = wax ? mk(wax.id, 'Wax Room', 1, 3, byCat[wax.id] || []) : null;
+
+  // Categories the preset doesn't place → their own appended strips, so no station goes missing.
+  const placed = new Set([pedi.id, wait && wait.id, mani.id, wax && wax.id].filter(Boolean));
+  const extraIds = [];
+  for (const c of cats) {
+    if (placed.has(c.id)) continue;
+    const ids = byCat[c.id]; if (!ids || !ids.length) continue;
+    extraIds.push(mk(c.id, c.label || c.id, 1, ids.length, ids));
+  }
+
+  // Center column stacks Drying / Manicure / Wax (+ extras), weighted by row count; the whole floor
+  // is Left wing | center | Right wing, weighted by column count so the wings stay narrow.
+  const centerItems = [
+    waitId && { id: waitId, weight: 1 },
+    { id: maniId, weight: 3 },
+    waxId && { id: waxId, weight: 1 },
+    ...extraIds.map(id => ({ id, weight: 1 })),
+  ].filter(Boolean);
+  const centerNode = weightedTree(centerItems, 'h');
+  const tree = weightedTree([
+    { id: leftId, weight: 1 },
+    { node: centerNode, weight: 5 },
+    { id: rightId, weight: 1 },
+  ], 'v');
+  return { tree, containers, gap: { ...DEFAULT_CONTAINER_GAP } };
+}
+
 // A fresh empty container keyed to a category.
 export function newContainer(categoryId, id, { rows = 1, cols = 1, cells = null } = {}) {
   const n = Math.max(1, rows) * Math.max(1, cols);

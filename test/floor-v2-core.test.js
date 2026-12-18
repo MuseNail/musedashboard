@@ -10,6 +10,7 @@ import {
   categoryTileSizes,
   hostStation, collectFloorV2,
   buildDefaultContainers, everyStationPlaced, reconcileContainers, newContainer, pickSeatTarget,
+  musePresetContainers,
 } from '../js/app/features/floor-v2-core.js';
 
 // ── Flag resolver (default OFF — mirrors ap_parity's persist-both shape) ─────────
@@ -320,4 +321,80 @@ test('pickSeatTarget: no requested tech → next-up; no free chair → assign + 
 test('pickSeatTarget: nothing waiting, or nothing actionable → null', () => {
   assert.equal(pickSeatTarget({}, { ...SEAT_DEPS, waitingServiceIds: [] }), null);
   assert.equal(pickSeatTarget({}, { serviceCategory: () => 'W', freeChairsByCategory: () => [], waitingServiceIds: ['sx'], requestedTechId: null, nextUpTechId: null }), null);
+});
+
+// ── musePresetContainers (the owner's fixed Gemini floor preset) ─────────────────
+const PRESET_CATS = [
+  { id: 'P', label: 'Pedicure', color: '#1a5c7a' },
+  { id: 'D', label: 'Drying / Waiting', color: '#785a1a' },
+  { id: 'M', label: 'Manicure', color: '#2a7a4f' },
+  { id: 'X', label: 'Wax', color: '#7a2a1a' },
+];
+const presetStations = (p, d, m, x) => [
+  ...Array.from({ length: p }, (_, i) => ({ id: 'P' + (i + 1), type: 'P', label: 'P' + (i + 1) })),
+  ...Array.from({ length: d }, (_, i) => ({ id: 'D' + (i + 1), type: 'D', label: 'D' + (i + 1) })),
+  ...Array.from({ length: m }, (_, i) => ({ id: 'M' + (i + 1), type: 'M', label: 'M' + (i + 1) })),
+  ...Array.from({ length: x }, (_, i) => ({ id: 'W' + (i + 1), type: 'X', label: 'W' + (i + 1) })),
+];
+
+test('musePreset: five named containers in the Gemini shapes', () => {
+  const { containers, tree } = musePresetContainers(presetStations(12, 6, 15, 3), PRESET_CATS);
+  const by = Object.fromEntries(containers.map(c => [c.name, c]));
+  assert.deepEqual(Object.keys(by).sort(), ['Drying / Waiting', 'Left Wing', 'Manicure Tables', 'Right Wing', 'Wax Room']);
+  assert.deepEqual([by['Left Wing'].rows, by['Left Wing'].cols], [6, 1]);
+  assert.deepEqual([by['Right Wing'].rows, by['Right Wing'].cols], [6, 1]);
+  assert.deepEqual([by['Drying / Waiting'].rows, by['Drying / Waiting'].cols], [1, 6]);
+  assert.deepEqual([by['Manicure Tables'].rows, by['Manicure Tables'].cols], [3, 5]);
+  assert.deepEqual([by['Wax Room'].rows, by['Wax Room'].cols], [1, 3]);
+  // every station lands in exactly one cell across the containers
+  const placed = containers.flatMap(c => c.cells.filter(Boolean));
+  assert.equal(placed.length, 12 + 6 + 15 + 3);
+  assert.equal(new Set(placed).size, placed.length);
+  // the tree references exactly the five container ids
+  assert.deepEqual(treeLeaves(tree).sort(), containers.map(c => c.id).sort());
+});
+
+test('musePreset: pedicure splits across the two wings (half each)', () => {
+  const { containers } = musePresetContainers(presetStations(12, 6, 15, 3), PRESET_CATS);
+  const by = Object.fromEntries(containers.map(c => [c.name, c]));
+  assert.deepEqual(by['Left Wing'].cells.filter(Boolean), ['P1', 'P2', 'P3', 'P4', 'P5', 'P6']);
+  assert.deepEqual(by['Right Wing'].cells.filter(Boolean), ['P7', 'P8', 'P9', 'P10', 'P11', 'P12']);
+});
+
+test('musePreset: grids grow so no station is dropped', () => {
+  const { containers } = musePresetContainers(presetStations(12, 9, 20, 5), PRESET_CATS);
+  const by = Object.fromEntries(containers.map(c => [c.name, c]));
+  assert.ok(by['Drying / Waiting'].cols >= 9);                 // single-row strip widened
+  assert.ok(by['Wax Room'].cols >= 5);
+  assert.ok(by['Manicure Tables'].rows * by['Manicure Tables'].cols >= 20);  // block grew by rows
+  const placed = containers.flatMap(c => c.cells.filter(Boolean));
+  assert.equal(new Set(placed).size, 12 + 9 + 20 + 5);
+});
+
+test('musePreset: matches categories by label keyword, not id', () => {
+  const cats = [
+    { id: 'A', label: 'Spa Pedicure' }, { id: 'B', label: 'Gel Manicure' },
+    { id: 'C', label: 'Waxing' }, { id: 'D', label: 'Drying Area' },
+  ];
+  const stations = [
+    { id: 's1', type: 'A', label: 'P1' }, { id: 's2', type: 'B', label: 'M1' },
+    { id: 's3', type: 'C', label: 'W1' }, { id: 's4', type: 'D', label: 'D1' },
+  ];
+  const { containers } = musePresetContainers(stations, cats);
+  const names = containers.map(c => c.name).sort();
+  assert.deepEqual(names, ['Drying / Waiting', 'Left Wing', 'Manicure Tables', 'Right Wing', 'Wax Room']);
+});
+
+test('musePreset: an unmatched category is appended, not dropped', () => {
+  const cats = [...PRESET_CATS, { id: 'K', label: 'Kids' }];
+  const stations = [...presetStations(2, 1, 2, 1), { id: 'K1', type: 'K', label: 'K1' }, { id: 'K2', type: 'K', label: 'K2' }];
+  const { containers } = musePresetContainers(stations, cats);
+  const kids = containers.find(c => c.name === 'Kids');
+  assert.ok(kids, 'Kids container appended');
+  assert.deepEqual(kids.cells.filter(Boolean), ['K1', 'K2']);
+});
+
+test('musePreset: returns null when pedi/mani roles are absent (caller falls back)', () => {
+  assert.equal(musePresetContainers([{ id: 'w1', type: 'X', label: 'W1' }], [{ id: 'X', label: 'Wax' }]), null);
+  assert.equal(musePresetContainers([], []), null);
 });
