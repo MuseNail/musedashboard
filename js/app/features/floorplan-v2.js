@@ -12,8 +12,7 @@ import { getState } from '../store.js';
 import { dispatch } from '../sync.js';
 import { escHtml, todayStr, localDateStr, showToast } from '../utils.js';
 import { getAssignmentStatus, isPaidStatus } from './status.js';
-import { stationDefs, stationCategories, getStations, stationType, stationLabel, categoryDef,
-  addStation, deleteStation, addStationCategory, setStationCategoryColor, setStationCategoryMaxTechs } from './queue.js';
+import { stationDefs, stationCategories, getStations, stationType, stationLabel, categoryDef } from './queue.js';
 import { turnsSideCardHtml, turnsSideSectionHtml, turnsSidebarCtx, turnsSidebarMembers, turnsRosterCells } from './turns.js';
 
 // Is V2 the active floor surface for THIS device? config.floor_plan_v2 (salon-wide, default
@@ -243,22 +242,32 @@ export function floorV2StationRects() {
 }
 
 // ── Layout Studio (container-geometry editor) ────────────────────────────────
-// Edits a WORKING COPY of the model (container partition / rows-cols / paddings / gap) that stays
-// private to this device until Save (writes only floor_containers / floor_container_gap — the D1
-// narrow-leak). Station / category CRUD reuses the existing guarded queue.js paths (addStation /
-// deleteStation / setStationCategoryColor / …), which DO write shared config — flagged in the UI.
+// Edits a WORKING COPY of EVERYTHING — the container partition / rows-cols / paddings / gap AND the
+// stations + categories — that stays private to this device until Save. Cancel discards it all;
+// Save commits config.stations + station_categories (only if changed) + floor_containers together,
+// so nothing touches the live salon mid-edit. Seated-chair removal is still guarded against the live queue.
 let _studioOpen = false;
-let _studioModel = null;        // { tree, containers, gap } working copy
+let _studioModel = null;        // { tree, containers, gap, stations, categories } working copy — EVERYTHING is deferred to Save
 let _studioSel = null;          // selected container id
 let _studioBaseline = null;     // JSON of config.floor_containers at open (overwrite-guard on Save)
+let _studioStationsBase = null; // JSON of config.stations at open — commit only if the working copy changed it
+let _studioCatsBase = null;     // JSON of config.station_categories at open
 let _placingCat = null;         // category id while docking a new container
+const CATEGORY_PALETTE = ['#1a5c7a','#785a1a','#5c3d8f','#2a7a4f','#7a2a1a','#1a5252','#7a1a5c']; // mirrors queue.js (private there)
 
 export function toggleFloorStudio() { _studioOpen ? closeFloorStudio(false) : openFloorStudio(); }
 
 export function openFloorStudio() {
   const m = resolveModel();
-  _studioModel = { tree: JSON.parse(JSON.stringify(m.tree)), containers: JSON.parse(JSON.stringify(m.containers)), gap: { ...m.gap } };
+  // Deep-clone stations + categories into the working copy too, so station add/remove and category
+  // recolour/capacity are held locally and committed only on Save (Cancel discards them).
+  _studioModel = {
+    tree: JSON.parse(JSON.stringify(m.tree)), containers: JSON.parse(JSON.stringify(m.containers)), gap: { ...m.gap },
+    stations: stationDefs().map(s => ({ ...s })), categories: stationCategories().map(c => ({ ...c })),
+  };
   _studioBaseline = JSON.stringify(CFG().floor_containers || null);
+  _studioStationsBase = JSON.stringify(_studioModel.stations);
+  _studioCatsBase = JSON.stringify(_studioModel.categories);
   _studioSel = _studioModel.containers[0]?.id || null;
   _placingCat = null;
   _studioOpen = true;
@@ -269,34 +278,49 @@ export function closeFloorStudio(save) {
     // Overwrite-guard: if floor_containers changed under us since open (another device saved), confirm.
     const now = JSON.stringify(CFG().floor_containers || null);
     if (now !== _studioBaseline && !confirm('The saved layout changed on another device since you opened the Studio. Overwrite it with your version?')) return;
+    // Commit stations + categories FIRST (only if this session changed them), then the arrangement,
+    // so the saved floor_containers reconciles against the stations/categories that ship with it.
+    const stationsNow = JSON.stringify(_studioModel.stations);
+    if (stationsNow !== _studioStationsBase) dispatch('config.set', { key: 'stations', value: _studioModel.stations });
+    const catsNow = JSON.stringify(_studioModel.categories);
+    if (catsNow !== _studioCatsBase) dispatch('config.set', { key: 'station_categories', value: _studioModel.categories });
     // gap lives inside floor_containers (what resolveModel reads) — one key, one write.
     const clean = { tree: _studioModel.tree, containers: _studioModel.containers.map(c => ({ ...c, cells: normalizeCells(c) })), gap: _studioModel.gap };
     dispatch('config.set', { key: 'floor_containers', value: clean });
     showToast('Floor layout saved');
   }
   _studioOpen = false; _studioModel = null; _studioSel = null; _placingCat = null;
+  _studioBaseline = _studioStationsBase = _studioCatsBase = null;
   renderFloorPlanV2();
 }
 export function resetFloorStudio() {
-  if (!confirm('Reset to the automatic layout? Your container arrangement is discarded (stations are untouched).')) return;
-  const m = buildDefaultContainers(stationDefs(), stationCategories(), CFG().station_layout || {});
-  _studioModel = { tree: JSON.parse(JSON.stringify(m.tree)), containers: JSON.parse(JSON.stringify(m.containers)), gap: { ...m.gap } };
+  if (!confirm('Reset to the automatic layout? Your container arrangement is discarded (your stations and category styles are kept).')) return;
+  // Rebuild only the ARRANGEMENT, from the working-copy stations/categories (keep this session's pending edits).
+  const m = buildDefaultContainers(_studioModel.stations, _studioModel.categories, CFG().station_layout || {});
+  _studioModel.tree = JSON.parse(JSON.stringify(m.tree));
+  _studioModel.containers = JSON.parse(JSON.stringify(m.containers));
+  _studioModel.gap = { ...m.gap };
   _studioSel = _studioModel.containers[0]?.id || null;
   renderFloorPlanV2();
 }
 
 const _studioCont = id => _studioModel?.containers.find(c => c.id === id) || null;
-// Station ids that currently hold a (non-paid) guest — a seated chair can't be dropped by a shrink.
+// Studio-local reads of the WORKING COPY (fall back to live config when the Studio is closed).
+const _sCats = () => _studioModel?.categories || stationCategories();
+const _sStations = () => _studioModel?.stations || stationDefs();
+const _sCatDef = id => { const cs = _sCats(); return cs.find(c => c.id === id) || cs[0]; };
+const _sLabel = sid => { const d = _sStations().find(s => s.id === sid); return d ? (d.label || d.id) : sid; };
+// Station ids that currently hold a (non-paid) guest — a seated chair can't be dropped by a shrink or removed.
 function _seatedStationSet() {
-  const { byStation } = collectFloorV2(q(), { isPaid: isPaidStatus, assignmentStatus: getAssignmentStatus, stationIds: getStations(), isToday: _isTodayEntry });
+  const { byStation } = collectFloorV2(q(), { isPaid: isPaidStatus, assignmentStatus: getAssignmentStatus, stationIds: _sStations().map(s => s.id), isToday: _isTodayEntry });
   return new Set(Object.keys(byStation));
 }
 
 function renderFloorStudio(host) {
   if (!_studioModel) { _studioOpen = false; renderFloorPlanV2(); return; }
-  const cats = stationCategories();
-  const addBtns = cats.map(c => `<button type="button" class="fps-add" onclick="floorStudioStartPlace('${c.id}')"><span class="fps-dot" style="background:${categoryDef(c.id)?.color || '#1a5c7a'}"></span>＋ ${escHtml(c.label || c.id)}</button>`).join('');
-  const placing = _placingCat ? `<span class="fps-placing">Click a container to add a ${escHtml(categoryDef(_placingCat)?.label || _placingCat)} zone · <button type="button" class="fps-link" onclick="floorStudioCancelPlace()">cancel</button></span>` : '';
+  const cats = _sCats();
+  const addBtns = cats.map(c => `<button type="button" class="fps-add" onclick="floorStudioStartPlace('${c.id}')"><span class="fps-dot" style="background:${_sCatDef(c.id)?.color || '#1a5c7a'}"></span>＋ ${escHtml(c.label || c.id)}</button>`).join('');
+  const placing = _placingCat ? `<span class="fps-placing">Click a container to add a ${escHtml(_sCatDef(_placingCat)?.label || _placingCat)} zone · <button type="button" class="fps-link" onclick="floorStudioCancelPlace()">cancel</button></span>` : '';
   host.innerHTML = `<div class="fpv2-studio${_placingCat ? ' fps-is-placing' : ''}">
     <div class="fps-bar">
       <span class="fps-title"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:17px">dashboard_customize</span> Layout Studio</span>
@@ -348,11 +372,11 @@ function renderStudioFloor(el, bodyH) {
   const conts = [], divs = [];
   studioGeometry(_studioModel.tree, { x: 0, y: 0, w: floorW, h: bodyH }, [], conts, divs);
   const seated = _seatedStationSet();
-  const { byStation } = collectFloorV2(q(), { isPaid: isPaidStatus, assignmentStatus: getAssignmentStatus, stationIds: getStations(), isToday: _isTodayEntry });
+  const { byStation } = collectFloorV2(q(), { isPaid: isPaidStatus, assignmentStatus: getAssignmentStatus, stationIds: _sStations().map(s => s.id), isToday: _isTodayEntry });
   let html = '';
   for (const g of conts) {
     const c = _studioCont(g.id); if (!c) continue;
-    const accent = categoryDef(c.categoryId)?.color || '#1a5c7a';
+    const accent = _sCatDef(c.categoryId)?.color || '#1a5c7a';
     const r = g.rect, gap = _studioModel.gap;
     const x = r.x + gap.h / 2, y = r.y + gap.v / 2, w = Math.max(10, r.w - gap.h), h = Math.max(10, r.h - gap.v);
     const rows = Math.max(1, c.rows || 1), cols = Math.max(1, c.cols || 1);
@@ -364,13 +388,13 @@ function renderStudioFloor(el, bodyH) {
       if (!sid) { cg += `<div class="fps-cell fps-cell-add" onclick="event.stopPropagation();floorStudioAddStationCell('${c.id}',${i})" title="Add a station here"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px">add</span></div>`; return; }
       const occ = byStation[sid];
       cg += `<div class="fps-cell fps-cell-occ" style="--fps-accent:${accent}">
-        <span class="fps-cid">${escHtml(stationLabel(sid))}</span>
-        ${occ ? `<span class="fps-occ">${escHtml((occ.name || '').split(' ')[0] || 'Guest')}</span>` : `<span class="fps-cell-cat">${escHtml(categoryDef(c.categoryId)?.label || c.categoryId)}</span>`}
+        <span class="fps-cid">${escHtml(_sLabel(sid))}</span>
+        ${occ ? `<span class="fps-occ">${escHtml((occ.name || '').split(' ')[0] || 'Guest')}</span>` : `<span class="fps-cell-cat">${escHtml(_sCatDef(c.categoryId)?.label || c.categoryId)}</span>`}
         <button type="button" class="fps-cell-x" aria-label="${occ ? 'Station in use' : 'Remove station ' + escHtml(sid)}" title="${occ ? 'In use' : 'Remove station'}" ${occ ? 'disabled' : ''} onclick="event.stopPropagation();floorStudioRemoveStation('${c.id}',${i},'${escHtml(sid)}')"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:14px">${occ ? 'lock' : 'close'}</span></button>
       </div>`;
     });
     html += `<div class="fps-cont${sel ? ' fps-sel' : ''}${empty ? ' fps-cont-empty' : ''}" data-container="${escHtml(c.id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;--fps-accent:${accent}" onclick="floorStudioSelect('${c.id}',event)">
-      <div class="fps-cont-h"><span class="fps-swatch" style="background:${accent}"></span><span class="fps-cont-name">${escHtml(c.name || categoryDef(c.categoryId)?.label || c.id)}</span><span class="fps-dims">${rows}×${cols}</span></div>
+      <div class="fps-cont-h"><span class="fps-swatch" style="background:${accent}"></span><span class="fps-cont-name">${escHtml(c.name || _sCatDef(c.categoryId)?.label || c.id)}</span><span class="fps-dims">${rows}×${cols}</span></div>
       <div class="fps-cells" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">${cg}</div>
     </div>`;
   }
@@ -394,7 +418,7 @@ function _studioCrampedWarn(conts) {
     .filter((c, i, arr) => arr.findIndex(x => x.categoryId === c.categoryId) === i)
     .map(c => c.categoryId)
     .filter(cat => { const t = tiles[cat]; return t && Math.min(t.w, t.h) < FPS_CRAMPED && _studioModel.containers.some(c => c.categoryId === cat && normalizeCells(c).some(Boolean)); })
-    .map(cat => categoryDef(cat)?.label || cat);
+    .map(cat => _sCatDef(cat)?.label || cat);
   if (tight.length) { warn.hidden = false; warn.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true" style="font-size:14px">warning</span> ${escHtml(tight.join(', '))} tiles are getting small`; }
   else { warn.hidden = true; warn.innerHTML = ''; }
 }
@@ -406,15 +430,15 @@ function _stepField(label, val, oninc, min) {
 function renderStudioInspector(el) {
   if (!el) return;
   const c = _studioCont(_studioSel);
-  const cats = stationCategories();
+  const cats = _sCats();
   if (!c) { el.innerHTML = `<div class="fps-insp-h">Inspector</div><p class="fps-hint">Select a container on the floor to edit it, or add one with the ＋ buttons above.</p>`; return; }
   const catChips = cats.map(k => `<button type="button" class="fps-chip${k.id === c.categoryId ? ' on' : ''}" onclick="floorStudioSetCategory('${c.id}','${k.id}')"><span class="fps-dot" style="background:${k.color || '#1a5c7a'}"></span>${escHtml(k.label || k.id)}</button>`).join('');
   const bulk = cats.map(k => `<div class="fps-catrow"><input type="color" value="${k.color || '#1a5c7a'}" title="Floor colour for ${escHtml(k.label || k.id)}" oninput="floorStudioCatColor('${k.id}',this.value)"><span class="fps-catname">${escHtml(k.label || k.id)}</span><label class="fps-cap" title="Max techs at one ${escHtml(k.label || k.id)} station">techs<input type="number" min="1" max="9" value="${k.maxTechs || 1}" onchange="floorStudioCatTechs('${k.id}',this.value)"></label></div>`).join('');
   const g = _studioModel.gap;
-  el.innerHTML = `<div class="fps-insp-h">Inspector<span class="fps-insp-sub">${escHtml(c.name || categoryDef(c.categoryId)?.label || c.id)}</span></div>
+  el.innerHTML = `<div class="fps-insp-h">Inspector<span class="fps-insp-sub">${escHtml(c.name || _sCatDef(c.categoryId)?.label || c.id)}</span></div>
     <div class="fps-sec">
       <div class="fps-seclbl">Container</div>
-      <div class="fps-fld fps-fld-wide"><label>Name</label><input class="fps-inp" value="${escHtml(c.name || '')}" placeholder="${escHtml(categoryDef(c.categoryId)?.label || c.id)}" oninput="floorStudioName('${c.id}',this.value)"></div>
+      <div class="fps-fld fps-fld-wide"><label>Name</label><input class="fps-inp" value="${escHtml(c.name || '')}" placeholder="${escHtml(_sCatDef(c.categoryId)?.label || c.id)}" oninput="floorStudioName('${c.id}',this.value)"></div>
       <div class="fps-fld fps-fld-wide"><label>Category</label><div class="fps-chips">${catChips}</div></div>
       <div class="fps-pair">${_stepField('Rows', Math.max(1, c.rows || 1), 'floorStudioRows')}${_stepField('Columns', Math.max(1, c.cols || 1), 'floorStudioCols')}</div>
     </div>
@@ -431,13 +455,13 @@ function renderStudioInspector(el) {
       <div class="fps-row2"><button type="button" class="fps-mini" onclick="floorStudioEqualize('${c.id}')" title="Split this container's divider 50/50 with its neighbour">⇆ Equalize with neighbour</button></div>
     </div>
     <div class="fps-sec">
-      <div class="fps-seclbl">Category styles · bulk <span class="fps-shared" title="These change the live salon for everyone, right away">shared</span></div>
+      <div class="fps-seclbl">Category styles · bulk</div>
       ${bulk}
     </div>
     <div class="fps-sec">
       <div class="fps-row2"><button type="button" class="fps-mini" onclick="floorStudioDuplicate('${c.id}')">⧉ Duplicate</button><button type="button" class="fps-mini fps-danger" onclick="floorStudioDeleteContainer('${c.id}')">🗑 Delete</button></div>
     </div>
-    <div class="fps-tip">Container arrangement stays on THIS device until you Save. Adding/removing a station or recolouring a category changes the live salon for everyone immediately.</div>`;
+    <div class="fps-tip">Nothing changes the live salon until you tap <b>Save layout</b> — stations, category colours, and the whole arrangement. <b>Cancel</b> discards everything.</div>`;
 }
 
 // ── Studio actions (window-glued; called from inline handlers) ────────────────
@@ -451,7 +475,7 @@ function _studioResize(dCols, dRows) {
   if (rows === c.rows && cols === c.cols) return;
   if (rows < (c.rows || 1) || cols < (c.cols || 1)) {
     const res = canShrinkGrid(c, rows, cols, { seated: _seatedStationSet() });
-    if (!res.ok) { showToast(`Remove the station${res.dropped.length > 1 ? 's' : ''} ${res.dropped.map(stationLabel).join(', ')} first`); return; }
+    if (!res.ok) { showToast(`Remove the station${res.dropped.length > 1 ? 's' : ''} ${res.dropped.map(_sLabel).join(', ')} first`); return; }
   }
   Object.assign(c, resizeGrid(c, rows, cols));
   renderFloorPlanV2();
@@ -513,23 +537,46 @@ export function floorStudioDockAt(targetId, ev) {
   _studioModel.tree = dockSplit(_studioModel.tree, targetId, nid, edge);
   _studioSel = nid; renderFloorPlanV2();
 }
-// Fill an empty cell → create a real station (shared config) of the container's category and place it.
+// Fill an empty cell → mint a station of the container's category in the WORKING COPY and place it.
+// Nothing is written to shared config until Save (closeFloorStudio(true)).
 export function floorStudioAddStationCell(id, index) {
   const c = _studioCont(id); if (!c) return;
-  const sid = addStation(c.categoryId);
+  const sid = _mintStationId(c.categoryId);
+  _studioModel.stations.push({ id: sid, type: c.categoryId, label: sid });
   Object.assign(c, placeStation(c, index, sid));
   renderFloorPlanV2();
 }
-// Empty a cell → delete the station (guarded against a seated guest) and clear the cell.
+// Empty a cell → drop the station from the working copy and clear the cell (seated chair is guarded).
 export function floorStudioRemoveStation(id, index, sid) {
   const c = _studioCont(id); if (!c) return;
-  if (!deleteStation(sid)) return;              // deleteStation toasts if a guest is seated there
+  if (_seatedStationSet().has(sid)) { showToast(`Can't remove ${_sLabel(sid)} — a customer is seated there`); return; }
+  _studioModel.stations = _studioModel.stations.filter(s => s.id !== sid);
   Object.assign(c, clearCell(c, index));
   renderFloorPlanV2();
 }
-export function floorStudioAddCategory() { addStationCategory(); renderFloorPlanV2(); }
-export function floorStudioCatColor(catId, color) { setStationCategoryColor(catId, color); renderFloorPlanV2(); }
-export function floorStudioCatTechs(catId, n) { setStationCategoryMaxTechs(catId, n); renderFloorPlanV2(); }
+export function floorStudioAddCategory() {
+  const cats = _studioModel.categories;
+  const ids = new Set(cats.map(c => c.id));
+  let id = '';
+  for (let i = 0; i < 26; i++) { const ch = String.fromCharCode(65 + i); if (!ids.has(ch)) { id = ch; break; } }
+  if (!id) { let n = 1; while (ids.has(`C${n}`)) n++; id = `C${n}`; }
+  cats.push({ id, label: 'New Category', color: CATEGORY_PALETTE[cats.length % CATEGORY_PALETTE.length], w: 130, h: 90, maxTechs: 1 });
+  renderFloorPlanV2();
+}
+export function floorStudioCatColor(catId, color) {
+  const k = _studioModel.categories.find(c => c.id === catId); if (k && color) k.color = color;
+  renderFloorPlanV2();
+}
+export function floorStudioCatTechs(catId, n) {
+  const k = _studioModel.categories.find(c => c.id === catId); if (k) k.maxTechs = Math.max(1, Math.min(9, parseInt(n, 10) || 1));
+  renderFloorPlanV2();
+}
+// First free "<cat><n>" id against the WORKING-COPY stations (mirrors queue.js addStation's scheme).
+function _mintStationId(catId) {
+  const ids = new Set(_studioModel.stations.map(s => s.id));
+  let n = 1; while (ids.has(`${catId}${n}`)) n++;
+  return `${catId}${n}`;
+}
 
 // Divider-drag + dock-click pointer engine for the Studio floor.
 (function initStudioPointer() {
