@@ -341,7 +341,7 @@ export function renderFloorPlan() {
     return;
   }
   if (v2host) v2host.classList.add('hidden');
-  ['floorplan-tray', 'floorplan-body'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ''; });
+  ['floorplan-tray', 'floorplan-body', 'floorplan-props'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ''; });
   const grid = document.getElementById('floorplan-grid');
   if (!grid) return;
   const { byStation, unplaced } = collectFloor();
@@ -724,6 +724,7 @@ function clearGuides() { fpGuide('v', null); fpGuide('h', null); }
   function stationAt(x, y) { if (clone) clone.style.display = 'none'; const el = document.elementFromPoint(x, y); if (clone) clone.style.display = ''; return closest(el, '.floor-station'); }
 
   function onDown(e) {
+    if (window.floorV2Active?.()) return;   // v2 has its own floor + roster drag engine; this one must not also fire
     const panel = document.getElementById('panel-floorplan');
     if (!panel || !panel.classList.contains('active') || e.button) return;
     isTouch = e.pointerType === 'touch';

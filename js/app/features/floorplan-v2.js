@@ -7,7 +7,7 @@
 import { floorV2Enabled, floorV2UrlOverride, layoutRects, treeLeaves, dockSplit,
   categoryTileSizes, collectFloorV2, buildDefaultContainers, reconcileContainers, normalizeCells,
   clampRatio, removeLeaf, resizeDivider, equalizeNode, resizeGrid, canShrinkGrid, placeStation,
-  clearCell, newContainer, DEFAULT_CONTAINER_GAP } from './floor-v2-core.js';
+  clearCell, newContainer, nodeAtPath, DEFAULT_CONTAINER_GAP } from './floor-v2-core.js';
 import { getState } from '../store.js';
 import { dispatch } from '../sync.js';
 import { escHtml, todayStr, localDateStr, showToast } from '../utils.js';
@@ -56,10 +56,15 @@ export function resolveModel() {
   const gap = base.gap && typeof base.gap.h === 'number' ? base.gap : { ...DEFAULT_CONTAINER_GAP };
   return { tree, containers, gap };
 }
-// Add any container not yet in the tree (reconcile appended it) as a bottom split of the first leaf,
-// so it receives a rect and renders. A tree leaf whose container is gone simply draws no tile.
+// Reconcile the split tree with the live container list: drop any leaf whose container is gone
+// (otherwise layoutRects still reserves it a rect → a visible empty gap), then add any container not
+// yet in the tree (reconcile appended it) as a bottom split of the first leaf so it gets a rect.
 function graftMissingLeaves(tree, containers) {
   let t = tree || null;
+  const live = new Set(containers.map(c => c.id));
+  for (const leaf of treeLeaves(t || {})) {
+    if (!live.has(leaf)) t = removeLeaf(t, leaf);   // orphaned leaf (container deleted out-of-band)
+  }
   const leaves = new Set(treeLeaves(t || {}));
   for (const c of containers) {
     if (leaves.has(c.id)) continue;
@@ -361,7 +366,7 @@ function renderStudioFloor(el, bodyH) {
       cg += `<div class="fps-cell fps-cell-occ" style="--fps-accent:${accent}">
         <span class="fps-cid">${escHtml(stationLabel(sid))}</span>
         ${occ ? `<span class="fps-occ">${escHtml((occ.name || '').split(' ')[0] || 'Guest')}</span>` : `<span class="fps-cell-cat">${escHtml(categoryDef(c.categoryId)?.label || c.categoryId)}</span>`}
-        <button type="button" class="fps-cell-x" title="${occ ? 'In use' : 'Remove station'}" ${occ ? 'disabled' : ''} onclick="event.stopPropagation();floorStudioRemoveStation('${c.id}',${i},'${escHtml(sid)}')"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:14px">${occ ? 'lock' : 'close'}</span></button>
+        <button type="button" class="fps-cell-x" aria-label="${occ ? 'Station in use' : 'Remove station ' + escHtml(sid)}" title="${occ ? 'In use' : 'Remove station'}" ${occ ? 'disabled' : ''} onclick="event.stopPropagation();floorStudioRemoveStation('${c.id}',${i},'${escHtml(sid)}')"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:14px">${occ ? 'lock' : 'close'}</span></button>
       </div>`;
     });
     html += `<div class="fps-cont${sel ? ' fps-sel' : ''}${empty ? ' fps-cont-empty' : ''}" data-container="${escHtml(c.id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;--fps-accent:${accent}" onclick="floorStudioSelect('${c.id}',event)">
@@ -544,7 +549,7 @@ export function floorStudioCatTechs(catId, n) { setStationCategoryMaxTechs(catId
   function onMove(e) {
     if (dragPath == null) return;
     const w = Number(floorEl.dataset.w) || frect.width, h = Number(floorEl.dataset.h) || frect.height;
-    const node = _nodeAt(_studioModel.tree, dragPath);
+    const node = nodeAtPath(_studioModel.tree, dragPath);
     if (!node) return;
     const ratio = node.dir === 'h' ? (e.clientY - frect.top) / h : (e.clientX - frect.left) / w;
     _studioModel.tree = resizeDivider(_studioModel.tree, dragPath, ratio);
@@ -555,7 +560,6 @@ export function floorStudioCatTechs(catId, n) { setStationCategoryMaxTechs(catId
     document.removeEventListener('pointerup', onUp);
     dragPath = null; renderFloorPlanV2();
   }
-  function _nodeAt(node, path) { let n = node; for (const s of path) { if (!n || typeof n.leaf === 'string') return null; n = n[s]; } return n && typeof n.leaf !== 'string' ? n : null; }
   document.addEventListener('pointerdown', onDown);
 })();
 

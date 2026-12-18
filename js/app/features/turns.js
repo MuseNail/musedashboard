@@ -1276,21 +1276,47 @@ export function turnsSideSectionHtml(key, title, pill, cards, empty, ctx) {
   return `<section class="turns-sec turns-sec-${key}" data-sec="${key}"><div class="turns-sec-head"><span class="turns-sec-title">${title}</span><span class="turns-sec-pill">${pill}</span></div><div class="turns-sec-body">${cards.length ? cards.map(e => turnsSideCardHtml(e, key, ctx)).join('') : `<div class="turns-sec-empty">${empty}</div>`}</div></section>`;
 }
 
+// Build the data half of the sidebar ctx (party letters, split tags, suggestions, bubble prefs);
+// the caller injects its hoverMarkup. Shared by renderTurnsQueue and the v2 Floor Plan sidebar so
+// both read exactly the same source data (keeps buildSuggestions / turnsSplitColors private here).
+export function turnsSidebarCtx(hoverMarkup) {
+  const { hideTech, hideSvc } = getBubblePrefs();   // W2-6 (no per-service time on these cards)
+  return { partyLetters: partyLetterMap(q()), splitTags: turnsSplitColors(q()), suggestions: buildSuggestions(), hideTech, hideSvc, hoverMarkup };
+}
+
+// The active turn order as ready-to-place technician cells (the SAME turnsTechCellHtml + counters +
+// palette + next-up the board uses), for the v2 Floor Plan roster. Returns [{ staffId, st, html }];
+// the floor wraps each html in a .floor-tech[data-tech-id] so a tech can be dragged onto a station.
+export function turnsRosterCells() {
+  const order = getActiveTurnsOrder();
+  const nextUpId = nextUpTechId(order);
+  const _tc = getTurnConfig();
+  const dedServices = getDedicatedBonusServices();
+  const showDedicated = _tc.dedicatedBonusCounters && _tc.bonusEnabled && _tc.bonusByService && dedServices.length > 0;
+  return order.map(staffId => {
+    const st = staffById(staffId); if (!st) return null;
+    const turns = getTechTurns(staffId);
+    const allAssign = getTechAllAssignments(staffId);
+    const billed = billedFromAssignments(allAssign);
+    const pal = turnsTechPalette(getTechStatusColor(staffId).label);
+    const isNextUp = staffId === nextUpId;
+    const techDed = showDedicated ? dedServices.filter(s => _techDoesService(st, s.id)) : [];
+    const dedPlan = turnsDedDisplayPlan(true, showDedicated, techDed.length);
+    const generalBonus = !showDedicated ? turns.bonus : generalBonusCount(turns, dedPlan.merge ? techDed.slice(0, 1) : techDed);
+    const addon = dedPlan.merge ? { abbr: techDed[0].abbr, n: turns.dedicated[techDed[0].id] || 0, label: techDed[0].label } : null;
+    const counters = turnsCountersHtml({ total: turns.total, unknown: turns.unknown, bonus: generalBonus, addon });
+    return { staffId, st, html: turnsTechCellHtml({ staffId, st, pal, isNextUp, billed, counters }) };
+  }).filter(Boolean);
+}
+
 export function renderTurnsQueue() {
   const waitingList = document.getElementById('turns-waiting-list');
   const activeList  = document.getElementById('turns-active-list');
   if (!waitingList && !activeList) return;   // each list renders on its own: a missing host must not blank the other
-  const { hideTech, hideSvc } = getBubblePrefs();   // W2-6 (no per-service time on these cards, so hideTime is a no-op here)
   const { waiting, inservice, complete } = turnsSidebarMembers(q());
   const sideSeen = {};
   // The board's real spotlight markup (accumulates the hovered card into sideSeen); the floor passes its own no-op.
-  const ctx = {
-    partyLetters: partyLetterMap(q()),   // same party → same letter as the queue
-    splitTags: turnsSplitColors(q()),
-    suggestions: buildSuggestions(),
-    hideTech, hideSvc,
-    hoverMarkup: (card, color) => _turnsHoverMarkup(card, color, sideSeen),
-  };
+  const ctx = turnsSidebarCtx((card, color) => _turnsHoverMarkup(card, color, sideSeen));
   const todayTag = turnsViewingHistory ? '<div class="turns-side-today"><span class="material-symbols-outlined" style="font-size:14px">today</span>Today</div>' : '';
   if (waitingList) waitingList.innerHTML = todayTag + turnsSideSectionHtml('waiting', 'Waiting', waiting.length + ' waiting', waiting, 'No one waiting', ctx);
   if (activeList) activeList.innerHTML = turnsSideSectionHtml('inservice', 'In Service', inservice.length + ' in service', inservice, 'No one in service', ctx)
