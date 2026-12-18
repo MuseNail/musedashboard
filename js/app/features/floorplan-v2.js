@@ -121,12 +121,11 @@ export function renderFloorPlanV2() {
 function renderV2Roster(el) {
   if (!el) return;
   const cells = turnsRosterCells();
-  const head = `<div class="fpv2-roster-h"><span class="fpv2-roster-title">Rotation</span><span class="fpv2-roster-n">${cells.length}</span></div>
-    <div class="fpv2-roster-hint">Tap for status · drag onto a chair</div>`;
-  if (!cells.length) { el.innerHTML = head + '<div class="fpv2-roster-empty">No technicians in the rotation.</div>'; return; }
+  const title = `<div class="fpv2-roster-h"><span class="fpv2-roster-title">Rotation</span><span class="fpv2-roster-n">${cells.length}</span></div>`;
+  if (!cells.length) { el.innerHTML = title + '<div class="fpv2-roster-empty">No technicians in the rotation.</div>'; return; }
   // Each Turns tech cell wrapped so the floor drag engine can lift it onto a station (slice 4).
   const body = `<div class="fpv2-roster-list">${cells.map(c => `<div class="floor-tech fpv2-tech" data-tech-id="${escHtml(c.staffId)}" title="Tap for status · drag onto a chair to assign">${c.html}</div>`).join('')}</div>`;
-  el.innerHTML = head + body;
+  el.innerHTML = title + '<div class="fpv2-roster-hint">Tap for status · drag onto a chair</div>' + body;
 }
 
 function renderV2Sidebar(el, byStation) {
@@ -309,11 +308,14 @@ export function resetFloorStudio() {
   if (!confirm('Reset to the default Floor Plan layout? Your container arrangement is discarded (your stations and category styles are kept).')) return;
   // Rebuild only the ARRANGEMENT from the working-copy stations/categories (keep this session's pending
   // station/category edits). Target = the Gemini preset, with the derived layout as a fallback.
-  const m = musePresetContainers(_studioModel.stations, _studioModel.categories)
+  const base = musePresetContainers(_studioModel.stations, _studioModel.categories)
     || buildDefaultContainers(_studioModel.stations, _studioModel.categories, CFG().station_layout || {});
-  _studioModel.tree = JSON.parse(JSON.stringify(m.tree));
-  _studioModel.containers = JSON.parse(JSON.stringify(m.containers));
-  _studioModel.gap = { ...m.gap };
+  // Reconcile + graft like resolveModel so an orphan-typed station (type matching no category) still
+  // lands in a cell instead of vanishing from the working copy (and a Save) until the next read.
+  const containers = reconcileContainers(base.containers, _studioModel.stations, _studioModel.categories);
+  _studioModel.tree = JSON.parse(JSON.stringify(graftMissingLeaves(base.tree, containers)));
+  _studioModel.containers = JSON.parse(JSON.stringify(containers));
+  _studioModel.gap = { ...base.gap };
   _studioSel = _studioModel.containers[0]?.id || null;
   renderFloorPlanV2();
 }
