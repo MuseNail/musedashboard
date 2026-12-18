@@ -326,6 +326,29 @@ export function reconcileContainers(containers, stationDefs, categories) {
   return out;
 }
 
+// One-tap "Seat with <tech> @ <station>" target for an unseated waiting guest (§6). Pure so it is
+// unit-tested; the UI passes the pieces. Picks the guest's first still-waiting service, then the first
+// FREE chair of that service's category (reading order = nearest-ish), and a tech (requested/preferred
+// else next-up). Fallback when no chair is free: assign the tech, leave the guest Waiting (no station).
+// Returns null when there's nothing to seat (no waiting service / no category chairs at all).
+export function pickSeatTarget(entry, {
+  serviceCategory,          // (serviceId) -> categoryId
+  waitingServiceIds,        // [serviceId] of the entry's still-waiting services, in order
+  freeChairsByCategory,     // (categoryId) -> [stationId] free, in reading order
+  requestedTechId,          // preferred/requested tech id or null
+  nextUpTechId,             // the rotation's next-up tech id or null
+} = {}) {
+  const svcIds = waitingServiceIds || [];
+  if (!svcIds.length) return null;
+  const serviceId = svcIds[0];
+  const cat = serviceCategory ? serviceCategory(serviceId) : null;
+  const free = (cat && freeChairsByCategory) ? (freeChairsByCategory(cat) || []) : [];
+  const station = free.length ? free[0] : null;
+  const techId = requestedTechId || nextUpTechId || null;
+  if (!station && !techId) return null;               // nothing actionable
+  return { serviceId, categoryId: cat, station, techId, seated: !!station };
+}
+
 // Invariant: the union of all container cells must cover every station id. Reports the gap.
 export function everyStationPlaced(containers, stationIds) {
   const placed = new Set();

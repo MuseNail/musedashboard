@@ -9,7 +9,7 @@ import {
   normalizeCells, canShrinkGrid, resizeGrid, placeStation, clearCell,
   categoryTileSizes,
   hostStation, collectFloorV2,
-  buildDefaultContainers, everyStationPlaced, reconcileContainers, newContainer,
+  buildDefaultContainers, everyStationPlaced, reconcileContainers, newContainer, pickSeatTarget,
 } from '../js/app/features/floor-v2-core.js';
 
 // ── Flag resolver (default OFF — mirrors ap_parity's persist-both shape) ─────────
@@ -300,4 +300,24 @@ test('reconcileContainers: a deleted station (stale cell id) is cleared out', ()
 });
 test('newContainer: pads cells to rows*cols', () => {
   assert.deepEqual(newContainer('P', 'x', { rows: 2, cols: 2, cells: ['a'] }).cells, ['a', null, null, null]);
+});
+
+// ── pickSeatTarget (one-tap Seat with) ──────────────────────────────────────
+const SEAT_DEPS = {
+  serviceCategory: sid => ({ s1: 'P', s2: 'M' }[sid] || null),
+  freeChairsByCategory: cat => ({ P: ['P2', 'P3'], M: ['M1'] }[cat] || []),
+};
+test('pickSeatTarget: first waiting service → first free chair of its category + requested tech', () => {
+  const t = pickSeatTarget({}, { ...SEAT_DEPS, waitingServiceIds: ['s1'], requestedTechId: 't-lyn', nextUpTechId: 't-zoey' });
+  assert.deepEqual(t, { serviceId: 's1', categoryId: 'P', station: 'P2', techId: 't-lyn', seated: true });
+});
+test('pickSeatTarget: no requested tech → next-up; no free chair → assign + leave Waiting', () => {
+  const t1 = pickSeatTarget({}, { ...SEAT_DEPS, waitingServiceIds: ['s2'], requestedTechId: null, nextUpTechId: 't-zoey' });
+  assert.deepEqual(t1, { serviceId: 's2', categoryId: 'M', station: 'M1', techId: 't-zoey', seated: true });
+  const t2 = pickSeatTarget({}, { serviceCategory: () => 'W', freeChairsByCategory: () => [], waitingServiceIds: ['sx'], nextUpTechId: 't-zoey' });
+  assert.equal(t2.station, null); assert.equal(t2.seated, false); assert.equal(t2.techId, 't-zoey');
+});
+test('pickSeatTarget: nothing waiting, or nothing actionable → null', () => {
+  assert.equal(pickSeatTarget({}, { ...SEAT_DEPS, waitingServiceIds: [] }), null);
+  assert.equal(pickSeatTarget({}, { serviceCategory: () => 'W', freeChairsByCategory: () => [], waitingServiceIds: ['sx'], requestedTechId: null, nextUpTechId: null }), null);
 });

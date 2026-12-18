@@ -77,6 +77,12 @@ function saveLayout(next) { dispatch('config.set', { key: 'station_layout', valu
 // for other views that want to mirror the real floor plan — e.g. the check-in station picker renders
 // a simplified, customer-card-free version of this. Reuses layoutFor so there is one layout source.
 export function stationLayouts() {
+  // When the v2 container floor is active, mirror ITS geometry so the check-in / A&P chair picker
+  // shows the same arrangement as the floor (not the old free-position layout). Falls back to V1 on
+  // any hiccup so the picker never breaks.
+  if (window.floorV2Active?.()) {
+    try { const v2 = window.floorV2StationRects?.(); if (v2 && v2.length) return v2; } catch {}
+  }
   return getStations().map(id => { const L = layoutFor(id); return { id, label: stationLabel(id), type: stationType(id), x: L.x, y: L.y, w: L.w, h: L.h, color: L.fill || catColor(stationType(id)), shape: L.shape || 'rounded' }; });
 }
 
@@ -518,7 +524,7 @@ export function resetFloorLayout() {
 }
 
 // ── Commit: seat a customer (one per station) ─────
-function seatCustomer(entryId, stationId) {
+export function seatCustomer(entryId, stationId) {
   const e = q().find(x => String(x.id) === String(entryId));
   if (!e) return;
   // A 'paid' broadcast (or other edit) from another device can land during the drag; re-dispatching
@@ -531,6 +537,21 @@ function seatCustomer(entryId, stationId) {
   dispatch('queue.upsert', { entry: e });
   renderFloorPlan();
   showToast(`Seated ${e.name.split(' ')[0]} at ${stationId}`);
+}
+
+// Un-seat: pull a customer off the floor back to Waiting (drag a seated bubble off any chair). Clears
+// the entry-level seat AND every active assignment's station (Way-B: the whole bubble leaves together),
+// so collectFloor no longer places them. Reuses the single queue.upsert write path; the service statuses
+// are untouched (an in-service line keeps running — un-seating is a physical move, not a status change).
+export function unseatCustomer(entryId) {
+  const e = q().find(x => String(x.id) === String(entryId));
+  if (!e) return;
+  if (isPaidStatus(e.status)) { renderFloorPlan(); return; }
+  e.station = '';
+  activeAssignments(e).forEach(a => { a.station = ''; });
+  dispatch('queue.upsert', { entry: e });
+  renderFloorPlan();
+  showToast(`${e.name.split(' ')[0]} moved off the floor`);
 }
 
 // ── Check in a walk-in from the Floor Plan (Wave 2 #3) ────────────────────────
@@ -573,7 +594,7 @@ export function floorSeatPending(entries) {
 // ── Assign a tech by dropping them on a station ───
 // Stations that have a customer with a service seated here but no tech yet — the valid drop
 // targets when dragging a tech from the staff row.
-function validTechStations() {
+export function validTechStations() {
   const { byStation } = collectFloor();
   const set = new Set();
   Object.entries(byStation).forEach(([sid, e]) => {
@@ -581,7 +602,7 @@ function validTechStations() {
   });
   return set;
 }
-function assignTechToStation(techId, stationId) {
+export function assignTechToStation(techId, stationId) {
   const e = collectFloor().byStation[stationId];
   if (!e) { showToast(`No customer at ${stationLabel(stationId)}`); return; }
   if (isPaidStatus(e.status)) { showToast(`${e.name.split(' ')[0]} is already paid`); renderFloorPlan(); return; }

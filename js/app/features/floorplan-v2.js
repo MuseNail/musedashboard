@@ -104,7 +104,7 @@ export function renderFloorPlanV2() {
   wrap.style.height = bodyH + 'px';
 
   renderV2Roster(host.querySelector('#fpv2-roster'));
-  renderV2Sidebar(host.querySelector('#fpv2-sidebar'));
+  renderV2Sidebar(host.querySelector('#fpv2-sidebar'), byStation);
   renderV2Floor(model, floorEl, byStation, bodyH);
 }
 
@@ -116,12 +116,17 @@ function renderV2Roster(el) {
   el.innerHTML = cells.map(c => `<div class="floor-tech fpv2-tech" data-tech-id="${escHtml(c.staffId)}" title="Tap for status · drag onto a chair to assign">${c.html}</div>`).join('');
 }
 
-function renderV2Sidebar(el) {
+function renderV2Sidebar(el, byStation) {
   if (!el) return;
   const { waiting, inservice, complete } = turnsSidebarMembers(q());
+  // Waiting section = guests NOT yet on a chair (the ones to seat — mockup intent). A waiting guest
+  // already seated at a chair shows on the floor, not here. In Service / Done stay status-based
+  // (they also show on the floor, but the sidebar lists them for the Pay / Set-price action).
+  const seated = new Set(Object.values(byStation || {}).map(e => String(e.id)));
+  const waitingUnseated = waiting.filter(e => !seated.has(String(e.id)));
   const ctx = turnsSidebarCtx(() => ({ cls: '', attrs: '' }));   // floor cards: no hover/spotlight engine
   el.innerHTML =
-    turnsSideSectionHtml('waiting', 'Waiting', waiting.length + ' waiting', waiting, 'No one waiting', ctx) +
+    turnsSideSectionHtml('waiting', 'Waiting', waitingUnseated.length + ' waiting', waitingUnseated, 'Everyone is seated', ctx) +
     turnsSideSectionHtml('inservice', 'In Service', inservice.length + ' in service', inservice, 'No one in service', ctx) +
     turnsSideSectionHtml('done', 'Done &amp; Awaiting Price', complete.length + ' to pay', complete, 'No one to pay', ctx);
 }
@@ -196,4 +201,139 @@ function _wireResize() {
     _resizeRaf = requestAnimationFrame(() => renderFloorPlanV2());
   });
 }
+
+// Per-station rects in a nominal coordinate space, derived from the SAME container geometry the floor
+// draws — so the check-in / A&P chair picker (floorPickerModel, which scales stationLayouts()) mirrors
+// the v2 floor instead of the old free-position layout. Shape matches V1 stationLayouts().
+export function floorV2StationRects() {
+  const model = resolveModel();
+  const REGION = { x: 0, y: 0, w: 1000, h: 640 };
+  const rects = layoutRects(model.tree, REGION);
+  const tiles = categoryTileSizes(model.containers, rects);
+  const gap = model.gap;
+  const out = [];
+  for (const c of model.containers) {
+    const r = rects[c.id]; if (!r) continue;
+    const x0 = r.x + gap.h / 2, y0 = r.y + gap.v / 2;
+    const w = Math.max(0, r.w - gap.h), h = Math.max(0, r.h - gap.v);
+    const cells = normalizeCells(c), rows = Math.max(1, c.rows || 1), cols = Math.max(1, c.cols || 1);
+    const cellW = w / cols, cellH = h / rows;
+    const ts = tiles[c.categoryId] || { w: cellW, h: cellH };
+    const accent = categoryDef(c.categoryId)?.color || '#1a5c7a';
+    cells.forEach((sid, i) => {
+      if (!sid) return;
+      const cr = Math.floor(i / cols), cc = i % cols;
+      const tw = Math.max(16, Math.min(ts.w, cellW - (c.stationPadH || 0) * 2));
+      const th = Math.max(16, Math.min(ts.h, cellH - (c.stationPadV || 0) * 2));
+      out.push({ id: sid, label: stationLabel(sid), type: stationType(sid),
+        x: x0 + cc * cellW + (cellW - tw) / 2, y: y0 + cr * cellH + (cellH - th) / 2, w: tw, h: th,
+        color: accent, shape: 'rounded' });
+    });
+  }
+  return out;
+}
+
+// ── Floor interactions (pointer events) ──────────────────────────────────────
+// A dedicated engine for the v2 floor (the V1 one keys on .floor-station/.floor-bubble). Reuses the V1
+// commit paths (seatCustomer / assignTechToStation / unseatCustomer / floorCheckInAt) so there is ONE
+// write path and all the existing guards (capacity, taken-chair, paid, service picker) are preserved.
+(function initFloorV2Drag() {
+  const THRESH = 6;
+  let startX = 0, startY = 0, pending = null, dragging = false, clone = null;
+  let mode = null, dragEntryId = null, dragTechId = null, dragStation = null, fromSeated = false, suppressClick = false;
+  const closest = (el, sel) => { while (el && el !== document.body) { if (el.matches && el.matches(sel)) return el; el = el.parentElement; } return null; };
+  const v2on = () => floorV2Active() && document.getElementById('panel-floorplan')?.classList.contains('active');
+  function chairAt(x, y) {
+    if (clone) clone.style.display = 'none';
+    const el = document.elementFromPoint(x, y);
+    if (clone) clone.style.display = '';
+    return closest(el, '.fpv2-chair[data-station]');
+  }
+
+  function onDown(e) {
+    if (!v2on() || e.button) return;
+    const techEl = closest(e.target, '.fpv2-tech[data-tech-id]');
+    if (techEl) { mode = 'tech'; dragTechId = techEl.dataset.techId; pending = techEl; }
+    else {
+      const card = closest(e.target, '.turns-side-card[data-entry-id]');
+      if (card) { mode = 'bubble'; dragEntryId = card.dataset.entryId; pending = card; fromSeated = !!closest(card, '.fpv2-seated'); }
+      else {
+        const empty = closest(e.target, '.fpv2-empty[data-station]');
+        if (empty) { mode = 'checkin'; dragStation = empty.dataset.station; pending = empty; }
+        else return;
+      }
+    }
+    startX = e.clientX; startY = e.clientY;
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
+  }
+  function startDrag() {
+    dragging = true;
+    const src = (mode === 'bubble' && fromSeated) ? (pending.closest('.fpv2-chair') || pending) : pending;
+    const rect = src.getBoundingClientRect();
+    clone = src.cloneNode(true);
+    Object.assign(clone.style, { position: 'fixed', zIndex: '9999', pointerEvents: 'none', margin: '0',
+      width: rect.width + 'px', height: rect.height + 'px', left: rect.left + 'px', top: rect.top + 'px',
+      opacity: '0.9', transform: 'scale(1.03)', boxShadow: '0 6px 20px rgba(0,0,0,.25)' });
+    document.body.appendChild(clone);
+    pending.style.opacity = '0.4';
+    if (mode === 'tech') {
+      const valid = window.validTechStations?.() || new Set();
+      document.querySelectorAll('.fpv2-chair[data-station]').forEach(s => { if (valid.has(s.dataset.station)) s.style.outline = '3px dashed #1a5252'; });
+    }
+  }
+  function onMove(e) {
+    if (mode === 'checkin') return;                 // empty-chair tap never arms a drag
+    if (!dragging) { if (Math.hypot(e.clientX - startX, e.clientY - startY) > THRESH) startDrag(); else return; }
+    e.preventDefault();
+    if (clone) {
+      clone.style.left = (e.clientX - clone.offsetWidth / 2) + 'px';
+      clone.style.top = (e.clientY - clone.offsetHeight / 2) + 'px';
+      document.querySelectorAll('.fpv2-chair').forEach(s => { s.style.boxShadow = ''; });
+      const tgt = chairAt(e.clientX, e.clientY); if (tgt) tgt.style.boxShadow = 'inset 0 0 0 3px #1a5252';
+    }
+  }
+  function onUp(e) {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel);
+    const wasDragging = dragging; dragging = false;
+    if (clone) { clone.remove(); clone = null; }
+    if (pending) pending.style.opacity = '';
+    document.querySelectorAll('.fpv2-chair').forEach(s => { s.style.boxShadow = ''; s.style.outline = ''; });
+    if (!wasDragging) {
+      // Taps: tech → its own button opens the status menu (don't double-fire); card → its onclick opens
+      // Assign & Price; empty chair → check in a walk-in right here.
+      if (mode === 'checkin' && dragStation) window.floorCheckInAt?.(dragStation);
+    } else {
+      // A real drag must not also trigger the card's A&P onclick. The browser fires that click
+      // synchronously right after this pointerup (before the timer below), so it gets swallowed; if
+      // NO click follows (e.g. the re-render replaced the element), the timer clears the flag on the
+      // next tick so it can never eat a later, genuine tap.
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 0);
+      const tgt = chairAt(e.clientX, e.clientY);
+      if (mode === 'tech' && tgt) window.assignTechToStation?.(dragTechId, tgt.dataset.station);
+      else if (mode === 'bubble' && tgt) window.seatCustomer?.(dragEntryId, tgt.dataset.station);
+      else if (mode === 'bubble' && !tgt && fromSeated) window.unseatCustomer?.(dragEntryId);
+      else window.renderFloorPlanV2?.();
+    }
+    reset();
+  }
+  function onCancel() {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel);
+    if (clone) { clone.remove(); clone = null; }
+    if (pending) pending.style.opacity = '';
+    document.querySelectorAll('.fpv2-chair').forEach(s => { s.style.boxShadow = ''; s.style.outline = ''; });
+    dragging = false; reset();
+  }
+  function reset() { pending = null; mode = null; dragEntryId = dragTechId = dragStation = null; fromSeated = false; }
+
+  document.addEventListener('pointerdown', onDown);
+  // Swallow the click that follows a real drag (seated/sidebar cards carry onclick=Assign & Price).
+  document.addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
+})();
 
