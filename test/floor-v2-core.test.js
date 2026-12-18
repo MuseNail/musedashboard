@@ -1,0 +1,274 @@
+// Floor Plan v2 — pure cores (split tree, container/cell model, tile-size cap, migration, Way-B).
+// DOM-free; the render/studio modules wire these to the page. Run (Windows, globs hang):
+//   node --test-force-exit --test test/floor-v2-core.test.js
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  floorV2Enabled, floorV2UrlOverride,
+  layoutRects, treeLeaves, dockSplit, removeLeaf, nodeAtPath, resizeDivider, equalizeNode,
+  normalizeCells, canShrinkGrid, resizeGrid, placeStation, clearCell,
+  categoryTileSizes,
+  hostStation, collectFloorV2,
+  buildDefaultContainers, everyStationPlaced,
+} from '../js/app/features/floor-v2-core.js';
+
+// ── Flag resolver (default OFF — mirrors ap_parity's persist-both shape) ─────────
+test('floorV2Enabled: salon default is OFF', () => {
+  assert.equal(floorV2Enabled(undefined, null), false);
+  assert.equal(floorV2Enabled(null, null), false);
+  assert.equal(floorV2Enabled(false, null), false);
+  assert.equal(floorV2Enabled(true, null), true);     // owner flips salon-wide
+});
+test('floorV2Enabled: device opt-in/out wins over the salon setting', () => {
+  assert.equal(floorV2Enabled(undefined, '1'), true);
+  assert.equal(floorV2Enabled(false, '1'), true);
+  assert.equal(floorV2Enabled(true, '0'), false);
+  assert.equal(floorV2Enabled(undefined, '0'), false);
+});
+test('floorV2UrlOverride: parses ?floorv2=1|0 else null', () => {
+  assert.equal(floorV2UrlOverride('?floorv2=1'), '1');
+  assert.equal(floorV2UrlOverride('?x=1&floorv2=0'), '0');
+  assert.equal(floorV2UrlOverride('?floorv2=1&z=2'), '1');
+  assert.equal(floorV2UrlOverride('?floorv2=2'), null);
+  assert.equal(floorV2UrlOverride('?other=1'), null);
+  assert.equal(floorV2UrlOverride(''), null);
+  assert.equal(floorV2UrlOverride(undefined), null);
+});
+
+// ── Binary split tree ────────────────────────────────────────────────────────
+const REGION = { x: 0, y: 0, w: 1000, h: 600 };
+function totalArea(rects) { return Object.values(rects).reduce((s, r) => s + r.w * r.h, 0); }
+function noOverlap(rects) {
+  const ids = Object.keys(rects);
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    const a = rects[ids[i]], b = rects[ids[j]];
+    const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    assert.ok(!overlap, `${ids[i]} overlaps ${ids[j]}`);
+  }
+}
+
+test('layoutRects: single leaf fills the region', () => {
+  const rects = layoutRects({ leaf: 'c1' }, REGION);
+  assert.deepEqual(rects.c1, REGION);
+  assert.equal(totalArea(rects), REGION.w * REGION.h);
+});
+test('layoutRects: vertical divider splits width by ratio; no gaps, no overlap', () => {
+  const tree = { dir: 'v', ratio: 0.3, a: { leaf: 'L' }, b: { leaf: 'R' } };
+  const rects = layoutRects(tree, REGION);
+  assert.deepEqual(rects.L, { x: 0, y: 0, w: 300, h: 600 });
+  assert.deepEqual(rects.R, { x: 300, y: 0, w: 700, h: 600 });
+  assert.equal(totalArea(rects), REGION.w * REGION.h);   // edge-to-edge, no gaps
+  noOverlap(rects);
+});
+test('layoutRects: horizontal divider splits height by ratio', () => {
+  const tree = { dir: 'h', ratio: 0.5, a: { leaf: 'T' }, b: { leaf: 'B' } };
+  const rects = layoutRects(tree, REGION);
+  assert.deepEqual(rects.T, { x: 0, y: 0, w: 1000, h: 300 });
+  assert.deepEqual(rects.B, { x: 0, y: 300, w: 1000, h: 300 });
+});
+test('layoutRects: nested tree conserves total area (no gaps) and never overlaps', () => {
+  const tree = { dir: 'v', ratio: 0.5,
+    a: { dir: 'h', ratio: 0.4, a: { leaf: 'a' }, b: { leaf: 'b' } },
+    b: { dir: 'h', ratio: 0.6, a: { leaf: 'c' }, b: { leaf: 'd' } } };
+  const rects = layoutRects(tree, REGION);
+  assert.equal(Object.keys(rects).length, 4);
+  assert.equal(totalArea(rects), REGION.w * REGION.h);
+  noOverlap(rects);
+});
+test('treeLeaves: lists every container id in order', () => {
+  const tree = { dir: 'v', ratio: 0.5, a: { leaf: 'a' }, b: { dir: 'h', ratio: 0.5, a: { leaf: 'b' }, b: { leaf: 'c' } } };
+  assert.deepEqual(treeLeaves(tree), ['a', 'b', 'c']);
+});
+
+test('dockSplit: right edge → old leaf then new, dir v, ratio 0.5', () => {
+  const next = dockSplit({ leaf: 'c1' }, 'c1', 'c2', 'right');
+  assert.deepEqual(next, { dir: 'v', ratio: 0.5, a: { leaf: 'c1' }, b: { leaf: 'c2' } });
+});
+test('dockSplit: left edge → new then old', () => {
+  const next = dockSplit({ leaf: 'c1' }, 'c1', 'c2', 'left');
+  assert.deepEqual(next, { dir: 'v', ratio: 0.5, a: { leaf: 'c2' }, b: { leaf: 'c1' } });
+});
+test('dockSplit: top/bottom → dir h', () => {
+  assert.equal(dockSplit({ leaf: 'c1' }, 'c1', 'c2', 'top').dir, 'h');
+  assert.equal(dockSplit({ leaf: 'c1' }, 'c1', 'c2', 'bottom').dir, 'h');
+  assert.deepEqual(dockSplit({ leaf: 'c1' }, 'c1', 'c2', 'bottom').b, { leaf: 'c2' });
+});
+test('dockSplit: splits a nested leaf and keeps the rest; area still conserved', () => {
+  const tree = { dir: 'v', ratio: 0.5, a: { leaf: 'a' }, b: { leaf: 'b' } };
+  const next = dockSplit(tree, 'b', 'c', 'bottom');
+  assert.deepEqual(treeLeaves(next), ['a', 'b', 'c']);
+  assert.equal(totalArea(layoutRects(next, REGION)), REGION.w * REGION.h);
+});
+test('dockSplit: is immutable (does not mutate input)', () => {
+  const tree = { leaf: 'c1' };
+  dockSplit(tree, 'c1', 'c2', 'right');
+  assert.deepEqual(tree, { leaf: 'c1' });
+});
+
+test('removeLeaf: promotes the sibling into the parent slot (no gap)', () => {
+  const tree = { dir: 'v', ratio: 0.5, a: { leaf: 'a' }, b: { leaf: 'b' } };
+  assert.deepEqual(removeLeaf(tree, 'a'), { leaf: 'b' });
+});
+test('removeLeaf: nested — sibling subtree is promoted and area conserved', () => {
+  const tree = { dir: 'v', ratio: 0.5, a: { leaf: 'a' }, b: { dir: 'h', ratio: 0.5, a: { leaf: 'b' }, b: { leaf: 'c' } } };
+  const next = removeLeaf(tree, 'a');
+  assert.deepEqual(treeLeaves(next), ['b', 'c']);
+  assert.equal(totalArea(layoutRects(next, REGION)), REGION.w * REGION.h);
+});
+test('removeLeaf: removing the only container returns null', () => {
+  assert.equal(removeLeaf({ leaf: 'a' }, 'a'), null);
+});
+
+test('nodeAtPath / resizeDivider / equalizeNode', () => {
+  const tree = { dir: 'v', ratio: 0.5, a: { leaf: 'a' }, b: { dir: 'h', ratio: 0.5, a: { leaf: 'b' }, b: { leaf: 'c' } } };
+  assert.equal(nodeAtPath(tree, []).dir, 'v');
+  assert.equal(nodeAtPath(tree, ['b']).dir, 'h');
+  const r = resizeDivider(tree, [], 0.7);
+  assert.equal(r.ratio, 0.7);
+  assert.equal(nodeAtPath(r, ['b']).ratio, 0.5);     // untouched
+  assert.deepEqual(tree.ratio, 0.5);                 // immutable
+  const e = equalizeNode(resizeDivider(tree, ['b'], 0.2), ['b']);
+  assert.equal(nodeAtPath(e, ['b']).ratio, 0.5);
+});
+test('resizeDivider: clamps ratio to a sane band', () => {
+  const tree = { dir: 'v', ratio: 0.5, a: { leaf: 'a' }, b: { leaf: 'b' } };
+  assert.ok(resizeDivider(tree, [], 0.001).ratio >= 0.05);
+  assert.ok(resizeDivider(tree, [], 0.999).ratio <= 0.95);
+});
+
+// ── Container / cell model ──────────────────────────────────────────────────
+test('normalizeCells: pads/truncates to rows*cols row-major', () => {
+  assert.deepEqual(normalizeCells({ rows: 2, cols: 2, cells: ['a'] }), ['a', null, null, null]);
+  assert.deepEqual(normalizeCells({ rows: 1, cols: 2, cells: ['a', 'b', 'c'] }), ['a', 'b']);
+  assert.deepEqual(normalizeCells({ rows: 1, cols: 3, cells: null }), [null, null, null]);
+});
+test('placeStation / clearCell', () => {
+  const c = { rows: 1, cols: 3, cells: [null, null, null] };
+  const p = placeStation(c, 1, 'P5');
+  assert.deepEqual(p.cells, [null, 'P5', null]);
+  assert.deepEqual(c.cells, [null, null, null]);       // immutable
+  assert.deepEqual(clearCell(p, 1).cells, [null, null, null]);
+});
+test('canShrinkGrid: refuses when a dropped cell holds a station or a seated guest', () => {
+  const c = { rows: 2, cols: 2, cells: ['a', 'b', 'c', 'd'] };
+  // shrink to 1x2 keeps cells 0,1 → drops c,d (both occupied) → refuse
+  assert.equal(canShrinkGrid(c, 1, 2, { seated: new Set() }).ok, false);
+  // shrink that only drops empty cells → ok
+  const c2 = { rows: 2, cols: 2, cells: ['a', 'b', null, null] };
+  assert.equal(canShrinkGrid(c2, 1, 2, { seated: new Set() }).ok, true);
+  // a seated station can never be dropped even if present
+  const c3 = { rows: 2, cols: 2, cells: ['a', 'b', 'seat1', null] };
+  const res = canShrinkGrid(c3, 1, 2, { seated: new Set(['seat1']) });
+  assert.equal(res.ok, false);
+});
+test('resizeGrid: grow keeps existing cells by (row,col), pads with null', () => {
+  const c = { rows: 1, cols: 2, cells: ['a', 'b'] };
+  const g = resizeGrid(c, 2, 2);
+  assert.equal(g.rows, 2); assert.equal(g.cols, 2);
+  assert.deepEqual(g.cells, ['a', 'b', null, null]);
+});
+
+// ── Tile-size cap (D2) ──────────────────────────────────────────────────────
+test('categoryTileSizes: uniform per category; the TIGHTER container caps the size', () => {
+  const containers = [
+    { id: 'c1', categoryId: 'P', rows: 1, cols: 6, stationPadH: 0, stationPadV: 0 },  // roomy
+    { id: 'c2', categoryId: 'P', rows: 1, cols: 6, stationPadH: 0, stationPadV: 0 },  // tight
+    { id: 'c3', categoryId: 'M', rows: 3, cols: 5, stationPadH: 0, stationPadV: 0 },
+  ];
+  const rects = { c1: { x: 0, y: 0, w: 600, h: 120 }, c2: { x: 0, y: 0, w: 300, h: 120 }, c3: { x: 0, y: 0, w: 500, h: 300 } };
+  const sizes = categoryTileSizes(containers, rects);
+  // P cell widths: c1 600/6=100, c2 300/6=50 → min 50
+  assert.equal(sizes.P.w, 50);
+  assert.equal(sizes.P.h, 120);
+  assert.equal(sizes.M.w, 100);
+  assert.equal(sizes.M.h, 100);
+});
+test('categoryTileSizes: padding shrinks the tile inside the cell', () => {
+  const containers = [{ id: 'c1', categoryId: 'P', rows: 1, cols: 2, stationPadH: 10, stationPadV: 5 }];
+  const rects = { c1: { x: 0, y: 0, w: 200, h: 100 } };
+  const sizes = categoryTileSizes(containers, rects);
+  assert.equal(sizes.P.w, 100 - 20);   // cell 100 − 2*10
+  assert.equal(sizes.P.h, 100 - 10);   // cell 100 − 2*5
+});
+
+// ── Way-B host station + collection ─────────────────────────────────────────
+const STZ = ['P1', 'P2', 'M1'];
+const notPaid = s => s === 'paid';
+const asgStatus = (e, a) => a.status || 'waiting';
+test('hostStation: in-service station wins', () => {
+  const e = { assignments: [
+    { station: 'P1', status: 'waiting' },
+    { station: 'M1', status: 'inservice' },
+  ] };
+  assert.equal(hostStation(e, { isPaid: notPaid, assignmentStatus: asgStatus, stationIds: STZ }), 'M1');
+});
+test('hostStation: falls back to entry.station, then first assignment with a station', () => {
+  assert.equal(hostStation({ station: 'P2', assignments: [] }, { isPaid: notPaid, assignmentStatus: asgStatus, stationIds: STZ }), 'P2');
+  assert.equal(hostStation({ assignments: [{ station: 'P1', status: 'waiting' }] }, { isPaid: notPaid, assignmentStatus: asgStatus, stationIds: STZ }), 'P1');
+  assert.equal(hostStation({ assignments: [] }, { isPaid: notPaid, assignmentStatus: asgStatus, stationIds: STZ }), null);
+});
+test('hostStation: ignores a paid assignment and an unknown station id', () => {
+  const e = { assignments: [{ station: 'ZZ', status: 'inservice' }, { station: 'P1', status: 'paid' }] };
+  assert.equal(hostStation(e, { isPaid: notPaid, assignmentStatus: asgStatus, stationIds: STZ }), null);
+});
+test('collectFloorV2: one bubble per customer at its host; collision loser is unplaced; waiting-only is unplaced', () => {
+  const queue = [
+    { id: 1, name: 'A', status: 'inservice', checkinTime: 0, station: 'P1', assignments: [{ station: 'P1', status: 'inservice' }] },
+    { id: 2, name: 'B', status: 'waiting', checkinTime: 0, station: 'P1', assignments: [{ station: 'P1', status: 'waiting' }] }, // collision at P1
+    { id: 3, name: 'C', status: 'waiting', checkinTime: 0, assignments: [] },     // no station → unplaced (waiting list)
+    { id: 4, name: 'D', status: 'paid', checkinTime: 0, station: 'M1', assignments: [{ station: 'M1', status: 'paid' }] }, // paid → off floor
+  ];
+  const r = collectFloorV2(queue, { isPaid: notPaid, assignmentStatus: asgStatus, stationIds: STZ, isToday: () => true });
+  assert.equal(r.byStation.P1.id, 1);
+  assert.ok(r.unplaced.some(e => e.id === 2));
+  assert.ok(r.unplaced.some(e => e.id === 3));
+  assert.ok(!r.byStation.M1);                                  // paid customer left the floor
+  assert.ok(!r.unplaced.some(e => e.id === 4));
+});
+
+// ── Migration builder ───────────────────────────────────────────────────────
+const CATS = [
+  { id: 'P', label: 'Pedicure', color: '#1a5c7a' },
+  { id: 'M', label: 'Manicure', color: '#785a1a' },
+];
+const DEFS = [
+  { id: 'P1', type: 'P' }, { id: 'P2', type: 'P' }, { id: 'P3', type: 'P' },
+  { id: 'M1', type: 'M' }, { id: 'M2', type: 'M' },
+];
+test('buildDefaultContainers: every station placed exactly once; tree leaves == containers', () => {
+  const { tree, containers, gap } = buildDefaultContainers(DEFS, CATS, {});
+  const ids = DEFS.map(d => d.id);
+  assert.ok(everyStationPlaced(containers, ids).ok, 'all stations placed');
+  // exactly once
+  const seen = new Set();
+  for (const c of containers) for (const cell of normalizeCells(c)) if (cell) { assert.ok(!seen.has(cell), 'dup ' + cell); seen.add(cell); }
+  assert.deepEqual([...seen].sort(), [...ids].sort());
+  assert.deepEqual(treeLeaves(tree).sort(), containers.map(c => c.id).sort());
+  assert.ok(gap && typeof gap.h === 'number' && typeof gap.v === 'number');
+});
+test('buildDefaultContainers: orphan-type station (deleted category) still lands in a cell', () => {
+  const defs = [...DEFS, { id: 'X1', type: 'GONE' }];
+  const { containers } = buildDefaultContainers(defs, CATS, {});
+  assert.ok(everyStationPlaced(containers, defs.map(d => d.id)).ok);
+});
+test('buildDefaultContainers: layout x-gap splits a category into left/right clusters', () => {
+  // two pedi clusters far apart in x → two P containers
+  const defs = [
+    { id: 'P1', type: 'P' }, { id: 'P2', type: 'P' },
+    { id: 'P9', type: 'P' }, { id: 'P10', type: 'P' },
+    { id: 'M1', type: 'M' },
+  ];
+  const layout = { P1: { x: 0, y: 0, w: 100, h: 100 }, P2: { x: 110, y: 0, w: 100, h: 100 },
+                   P9: { x: 900, y: 0, w: 100, h: 100 }, P10: { x: 1010, y: 0, w: 100, h: 100 },
+                   M1: { x: 400, y: 0, w: 100, h: 100 } };
+  const { containers } = buildDefaultContainers(defs, [{ id: 'P', label: 'Pedi' }, { id: 'M', label: 'Mani' }], layout);
+  const pContainers = containers.filter(c => c.categoryId === 'P');
+  assert.equal(pContainers.length, 2, 'two pedi clusters');
+  assert.ok(everyStationPlaced(containers, defs.map(d => d.id)).ok);
+});
+test('buildDefaultContainers: idempotency helper — everyStationPlaced reports a missing station', () => {
+  const containers = [{ id: 'c1', categoryId: 'P', rows: 1, cols: 1, cells: ['P1'] }];
+  const res = everyStationPlaced(containers, ['P1', 'P2']);
+  assert.equal(res.ok, false);
+  assert.deepEqual(res.missing, ['P2']);
+});

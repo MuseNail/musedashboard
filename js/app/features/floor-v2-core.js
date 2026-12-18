@@ -1,0 +1,288 @@
+// ── Floor Plan v2 — pure cores (DOM-free, unit-tested) ───────────────────────
+// The container layout engine's heart: a flag resolver, a binary split-tree partition,
+// a container/cell model, the uniform tile-size cap, Way-B customer grouping, and the
+// derive-on-read migration builder. No imports from the store/DOM so test/floor-v2-core
+// can exercise it directly. The render + Layout Studio modules wire these to the page.
+//
+// Split-tree shape: a LEAF is `{ leaf: '<containerId>' }`; an internal NODE is
+// `{ dir:'v'|'h', ratio, a, b }`. dir 'v' = a VERTICAL divider → children side by side
+// (a = left gets `ratio` of the width, b = right the rest). dir 'h' = a HORIZONTAL
+// divider → children stacked (a = top gets `ratio` of the height, b = bottom the rest).
+// This is the one structure that guarantees edge-to-edge (no gaps) + clean shared-divider
+// resize; a flat list of rects can't.
+
+// ── Flag resolver (salon default OFF; mirrors ap_parity's persist-both device shape) ──
+export function floorV2Enabled(configVal, deviceFlag) {
+  if (deviceFlag === '1') return true;
+  if (deviceFlag === '0') return false;
+  return configVal === true;            // salon default OFF — ships dark until the owner flips it
+}
+export function floorV2UrlOverride(search) {
+  const m = /[?&]floorv2=([01])(?=&|$)/.exec(String(search || ''));
+  return m ? m[1] : null;
+}
+
+// ── Binary split tree ────────────────────────────────────────────────────────
+const isLeaf = n => !!n && typeof n.leaf === 'string';
+
+// Resolve each container's rect from the region and the node ratios (full-bleed: the
+// container-gap is applied visually at render, never here, so area is conserved).
+export function layoutRects(node, rect, out = {}) {
+  if (!node) return out;
+  if (isLeaf(node)) { out[node.leaf] = { x: rect.x, y: rect.y, w: rect.w, h: rect.h }; return out; }
+  const r = clampRatio(node.ratio);
+  if (node.dir === 'h') {
+    const ah = rect.h * r;
+    layoutRects(node.a, { x: rect.x, y: rect.y, w: rect.w, h: ah }, out);
+    layoutRects(node.b, { x: rect.x, y: rect.y + ah, w: rect.w, h: rect.h - ah }, out);
+  } else {
+    const aw = rect.w * r;
+    layoutRects(node.a, { x: rect.x, y: rect.y, w: aw, h: rect.h }, out);
+    layoutRects(node.b, { x: rect.x + aw, y: rect.y, w: rect.w - aw, h: rect.h }, out);
+  }
+  return out;
+}
+
+export function treeLeaves(node, out = []) {
+  if (!node) return out;
+  if (isLeaf(node)) { out.push(node.leaf); return out; }
+  treeLeaves(node.a, out); treeLeaves(node.b, out);
+  return out;
+}
+
+// Replace the leaf `targetId` with an internal node holding the old leaf + a new empty
+// container, split 50/50 toward the cursor's nearest edge. Immutable.
+export function dockSplit(node, targetId, newId, edge) {
+  if (!node) return node;
+  if (isLeaf(node)) {
+    if (node.leaf !== targetId) return node;
+    const dir = (edge === 'left' || edge === 'right') ? 'v' : 'h';
+    const old = { leaf: node.leaf }, fresh = { leaf: newId };
+    const first = (edge === 'left' || edge === 'top') ? fresh : old;
+    const second = first === old ? fresh : old;
+    return { dir, ratio: 0.5, a: first, b: second };
+  }
+  return { ...node, a: dockSplit(node.a, targetId, newId, edge), b: dockSplit(node.b, targetId, newId, edge) };
+}
+
+// Remove a leaf → promote its sibling into the parent's slot (no gap). Immutable.
+// Removing the only container returns null.
+export function removeLeaf(node, id) {
+  if (!node) return node;
+  if (isLeaf(node)) return node.leaf === id ? null : node;
+  if (isLeaf(node.a) && node.a.leaf === id) return node.b;
+  if (isLeaf(node.b) && node.b.leaf === id) return node.a;
+  const a = removeLeaf(node.a, id), b = removeLeaf(node.b, id);
+  if (a === null) return b;                // the removed leaf was deep inside a
+  if (b === null) return a;
+  return { ...node, a, b };
+}
+
+// Walk a path of 'a'/'b' to an internal node (for resize/equalize). Returns null off-path.
+export function nodeAtPath(node, path) {
+  let n = node;
+  for (const step of (path || [])) { if (!n || isLeaf(n)) return null; n = n[step]; }
+  return n && !isLeaf(n) ? n : null;
+}
+export function clampRatio(r) {
+  const n = Number(r);
+  if (!Number.isFinite(n)) return 0.5;
+  return Math.max(0.05, Math.min(0.95, n));
+}
+export function resizeDivider(node, path, ratio) {
+  if (!node || isLeaf(node)) return node;
+  if (!path || path.length === 0) return { ...node, ratio: clampRatio(ratio) };
+  const [head, ...rest] = path;
+  return { ...node, [head]: resizeDivider(node[head], rest, ratio) };
+}
+export function equalizeNode(node, path) { return resizeDivider(node, path, 0.5); }
+
+// ── Container / cell model ──────────────────────────────────────────────────
+export function cellCount(c) { return Math.max(1, (c.rows || 1)) * Math.max(1, (c.cols || 1)); }
+// Row-major cells of length rows*cols (pads with null / truncates extras).
+export function normalizeCells(c) {
+  const n = cellCount(c);
+  const cells = Array.isArray(c.cells) ? c.cells.slice(0, n) : [];
+  while (cells.length < n) cells.push(null);
+  return cells.map(v => (v == null ? null : v));
+}
+export function placeStation(c, index, stationId) {
+  const cells = normalizeCells(c);
+  cells[index] = stationId;
+  return { ...c, cells };
+}
+export function clearCell(c, index) {
+  const cells = normalizeCells(c);
+  cells[index] = null;
+  return { ...c, cells };
+}
+// Grow/shrink a grid, keeping stations by (row,col). Shrinking drops the cells outside the
+// new rows×cols — only legal when every dropped cell is empty (and never holds a seated guest).
+export function resizeGrid(c, rows, cols) {
+  const oldCols = Math.max(1, c.cols || 1), oldRows = Math.max(1, c.rows || 1);
+  const old = normalizeCells(c);
+  const next = [];
+  for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) {
+    next.push(r < oldRows && col < oldCols ? (old[r * oldCols + col] ?? null) : null);
+  }
+  return { ...c, rows, cols, cells: next };
+}
+export function canShrinkGrid(c, rows, cols, { seated } = {}) {
+  const oldCols = Math.max(1, c.cols || 1), oldRows = Math.max(1, c.rows || 1);
+  const old = normalizeCells(c);
+  const seatedSet = seated instanceof Set ? seated : new Set(seated || []);
+  const dropped = [];
+  for (let r = 0; r < oldRows; r++) for (let col = 0; col < oldCols; col++) {
+    if (r < rows && col < cols) continue;                 // kept
+    const v = old[r * oldCols + col];
+    if (v) dropped.push(v);                                 // a station would be dropped
+  }
+  if (dropped.length) {
+    const seatedDropped = dropped.filter(id => seatedSet.has(id));
+    return { ok: false, dropped, seatedDropped };
+  }
+  return { ok: true, dropped: [] };
+}
+
+// ── Tile-size cap (D2): uniform per category, as large as possible, tighter container caps ──
+export function categoryTileSizes(containers, rects) {
+  const byCat = {};
+  for (const c of (containers || [])) {
+    const r = rects[c.id]; if (!r) continue;
+    const cols = Math.max(1, c.cols || 1), rows = Math.max(1, c.rows || 1);
+    const padH = Math.max(0, c.stationPadH || 0), padV = Math.max(0, c.stationPadV || 0);
+    const tileW = Math.max(0, r.w / cols - padH * 2);
+    const tileH = Math.max(0, r.h / rows - padV * 2);
+    const cur = byCat[c.categoryId];
+    if (!cur) byCat[c.categoryId] = { w: tileW, h: tileH };
+    else { cur.w = Math.min(cur.w, tileW); cur.h = Math.min(cur.h, tileH); }   // tighter container caps
+  }
+  return byCat;
+}
+
+// ── Way-B host station + floor collection ────────────────────────────────────
+// §2.4: ONE bubble per customer. Host = the in-service assignment's station → entry.station
+// → first assignment with a (known) station → null.
+export function hostStation(e, { isPaid, assignmentStatus, stationIds }) {
+  const known = id => id && stationIds.includes(id);
+  const active = (e.assignments || []).filter(a => !isPaid(assignmentStatus(e, a)));
+  const inSvc = active.find(a => known(a.station) && assignmentStatus(e, a) === 'inservice');
+  if (inSvc) return inSvc.station;
+  if (known(e.station)) return e.station;
+  const anyAt = active.find(a => known(a.station));
+  return anyAt ? anyAt.station : null;
+}
+// Mirrors collectFloor: one seated entry per station (first in queue order wins), a
+// same-station collision loser + a stationless non-paid guest both go to `unplaced`.
+export function collectFloorV2(queue, opts) {
+  const { isPaid, isToday } = opts;
+  const byStation = {}, unplaced = [];
+  for (const e of (queue || [])) {
+    if (isPaid(e.status)) continue;                        // paid leaves the floor
+    if (isToday && !isToday(e)) continue;
+    const station = hostStation(e, opts);
+    if (station && !byStation[station]) byStation[station] = e;
+    else unplaced.push(e);
+  }
+  return { byStation, unplaced };
+}
+
+// ── Migration builder (derive-on-read) ───────────────────────────────────────
+const X_GAP_SPLIT = 220;   // an x-gap this wide between same-category stations = a separate cluster (echoes L/R pedi)
+
+function centroid(ids, layout) {
+  let sx = 0, sy = 0, n = 0;
+  for (const id of ids) { const L = layout && layout[id]; if (L) { sx += (L.x || 0); sy += (L.y || 0); n++; } }
+  return n ? { x: sx / n, y: sy / n } : { x: 0, y: 0 };
+}
+// Split a category's stations into clusters by a wide horizontal gap in the saved layout.
+function clusterByX(ids, layout) {
+  const placed = ids.filter(id => layout && layout[id]);
+  const unplaced = ids.filter(id => !(layout && layout[id]));
+  if (placed.length < 2) return [ids];
+  const sorted = placed.slice().sort((a, b) => (layout[a].x || 0) - (layout[b].x || 0));
+  const clusters = [[sorted[0]]];
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = layout[sorted[i - 1]], cur = layout[sorted[i]];
+    const gap = (cur.x || 0) - ((prev.x || 0) + (prev.w || 0));
+    if (gap > X_GAP_SPLIT) clusters.push([sorted[i]]); else clusters[clusters.length - 1].push(sorted[i]);
+  }
+  if (unplaced.length) clusters[clusters.length - 1].push(...unplaced);   // layout-less stations ride the last cluster
+  return clusters;
+}
+// Choose rows×cols for a cluster from its saved shape: distinct x's → cols, distinct y's → rows.
+function gridShape(ids, layout) {
+  const placed = ids.filter(id => layout && layout[id]);
+  if (placed.length < 2) { const n = ids.length; return { rows: 1, cols: Math.max(1, n) }; }
+  const round = v => Math.round((v || 0) / 24);                 // bucket to ~24px so near-aligned tiles share a row/col
+  const xs = new Set(placed.map(id => round(layout[id].x))), ys = new Set(placed.map(id => round(layout[id].y)));
+  let cols = Math.max(1, xs.size), rows = Math.max(1, ys.size);
+  while (rows * cols < ids.length) cols++;                      // ensure room for every station (incl. layout-less)
+  return { rows, cols };
+}
+// Order a cluster's stations row-major by saved (y, then x); layout-less stations append in id order.
+function orderRowMajor(ids, layout) {
+  const placed = ids.filter(id => layout && layout[id]).sort((a, b) =>
+    ((layout[a].y || 0) - (layout[b].y || 0)) || ((layout[a].x || 0) - (layout[b].x || 0)));
+  const rest = ids.filter(id => !(layout && layout[id]));
+  return [...placed, ...rest];
+}
+
+// Build a balanced split tree from an ordered list of container descriptors, alternating
+// divider direction so the partition stays compact.
+function buildBalancedTree(descs, dir = 'v') {
+  if (descs.length === 1) return { leaf: descs[0].id };
+  const mid = Math.ceil(descs.length / 2);
+  const next = dir === 'v' ? 'h' : 'v';
+  return { dir, ratio: 0.5, a: buildBalancedTree(descs.slice(0, mid), next), b: buildBalancedTree(descs.slice(mid), next) };
+}
+
+export const DEFAULT_STATION_PAD = { h: 9, v: 9 };
+export const DEFAULT_CONTAINER_GAP = { h: 8, v: 8 };
+
+// Compute a default container tree in memory from the resolved stations/categories +
+// today's free-position layout. Every station lands in exactly one cell. Pure.
+export function buildDefaultContainers(stationDefs, categories, stationLayout) {
+  const cats = (categories || []).map(c => c.id);
+  const layout = stationLayout || {};
+  const byCat = {};
+  for (const s of (stationDefs || [])) {
+    const cat = cats.includes(s.type) ? s.type : (cats[0] || 'P');   // orphan type → first category (catch-all)
+    (byCat[cat] = byCat[cat] || []).push(s.id);
+  }
+  // Preserve category order, then any orphan buckets.
+  const orderedCats = [...cats.filter(c => byCat[c]), ...Object.keys(byCat).filter(c => !cats.includes(c))];
+  const descs = [];
+  let seq = 0;
+  for (const cat of orderedCats) {
+    const clusters = clusterByX(byCat[cat], layout);
+    clusters.forEach((cluster, i) => {
+      const ordered = orderRowMajor(cluster, layout);
+      const { rows, cols } = gridShape(cluster, layout);
+      const cells = ordered.slice();
+      while (cells.length < rows * cols) cells.push(null);
+      const id = 'ctr-' + cat + '-' + (i + 1) + '-' + (seq++);
+      const c0 = centroid(cluster, layout);
+      descs.push({ id, categoryId: cat, rows, cols, stationPadH: DEFAULT_STATION_PAD.h, stationPadV: DEFAULT_STATION_PAD.v,
+        cells, name: '', _cx: c0.x, _cy: c0.y });
+    });
+  }
+  if (descs.length === 0) {
+    // No stations at all — a single empty container keyed to the first category.
+    descs.push({ id: 'ctr-' + (cats[0] || 'P') + '-1-0', categoryId: cats[0] || 'P', rows: 1, cols: 1,
+      stationPadH: DEFAULT_STATION_PAD.h, stationPadV: DEFAULT_STATION_PAD.v, cells: [null], name: '', _cx: 0, _cy: 0 });
+  }
+  // Spatial order left→right (by centroid x) so the tree roughly echoes the floor.
+  const ordered = descs.slice().sort((a, b) => (a._cx - b._cx) || (a._cy - b._cy));
+  const tree = buildBalancedTree(ordered, 'v');
+  const containers = descs.map(({ _cx, _cy, ...c }) => c);
+  return { tree, containers, gap: { ...DEFAULT_CONTAINER_GAP } };
+}
+
+// Invariant: the union of all container cells must cover every station id. Reports the gap.
+export function everyStationPlaced(containers, stationIds) {
+  const placed = new Set();
+  for (const c of (containers || [])) for (const cell of normalizeCells(c)) if (cell) placed.add(cell);
+  const missing = (stationIds || []).filter(id => !placed.has(id));
+  return { ok: missing.length === 0, missing };
+}
