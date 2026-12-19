@@ -22,6 +22,38 @@ export function floorV2UrlOverride(search) {
   return m ? m[1] : null;
 }
 
+// ── Floor chair card helpers (v6.55) — pure, so they unit-test without the DOM ──
+// A chair tile reads from across the room, so the per-service timing is the smallest
+// legible form of "worked ▸ expected": shared unit when both are plain minutes
+// ("18▸25m"), elapsed alone when the tech has no benchmark yet ("18m"), full h/m forms
+// once either side crosses an hour.
+function _fmtMins(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return '<1m';
+  if (m < 60) return m + 'm';
+  return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
+}
+export function floorTimingAbbrev(elapsedMs, avgMs) {
+  if (elapsedMs == null || !(elapsedMs >= 0)) return '';
+  const e = _fmtMins(elapsedMs);
+  if (avgMs == null || !(avgMs > 0)) return e;                 // no benchmark → elapsed alone
+  const a = _fmtMins(avgMs);
+  if (elapsedMs < 3600000 && avgMs < 3600000) return e.replace(/m$/, '') + '▸' + a;  // share the "m"
+  return e + '▸' + a;
+}
+
+// "In chair Xm" anchors on the earliest service that is actually In Service (when the
+// guest first sat and work began). svcStartedAt is 0 for waiting/completed services, so
+// a fully-waiting or all-done ticket falls back to the caller's status-since timestamp.
+// (Owner chose this derive-only anchor over a stored seatedAt — see the chair-card plan.)
+export function floorSeatAnchor(entry, fallbackTs) {
+  let min = Infinity;
+  for (const a of (entry && entry.assignments) || []) {
+    if (a && a.status === 'inservice' && a.svcStartedAt > 0 && a.svcStartedAt < min) min = a.svcStartedAt;
+  }
+  return min === Infinity ? fallbackTs : min;
+}
+
 // ── Binary split tree ────────────────────────────────────────────────────────
 const isLeaf = n => !!n && typeof n.leaf === 'string';
 

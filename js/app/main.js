@@ -161,6 +161,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.55', items: [
+    { icon: 'chair', t: 'Floor plan — clearer chair cards', d: 'The card on each chair in the floor plan now reads from across the room: a bigger guest name, each service shown with its technician in its status colour (green = in service, amber = waiting) instead of a small pill, and two quick timers — how long the guest has been in that chair, and how long each service has run versus the technician\u2019s usual time (it turns red when it\u2019s running long). The waiting list on the right is unchanged.' },
+  ] },
   { v: 'v6.54', items: [
     { icon: 'view_agenda', t: 'Waiting list — a cleaner look', d: 'The waiting list no longer shows a small coloured circle with the guest\u2019s initial next to their name. The card already shows the guest\u2019s status by its own colour and the pills on each service, so the extra bubble wasn\u2019t adding anything — the list just reads a little cleaner now. Nothing else about the card changed.' },
   ] },

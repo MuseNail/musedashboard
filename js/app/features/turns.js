@@ -7,6 +7,7 @@ import { canDo, getActiveUser } from '../session.js';
 import { getAssignmentStatus, isPaidStatus, entryStatusSince, applyAssignmentStatus, serviceLineStyle, effectiveServiceStatus, effectiveEntryStatus, isTechPriced } from './status.js';
 import { renderQueue, showGroupAssignModal, blockIfTicketOpenElsewhere } from './queue.js';
 import { serviceTimeInfo } from './servicetime.js';
+import { floorTimingAbbrev, floorSeatAnchor } from './floor-v2-core.js';
 import { getBubblePrefs, toggleBubblePref } from './bubble-prefs.js';
 import { cardNotePreview, preferredTechIdFor, preferredTechBadgeHtml } from './square-customers.js';
 import { normalizeNotesList, NOTE_MAX } from '../staff-notes-util.js';
@@ -1205,6 +1206,7 @@ export function turnsSidebarMembers(queue) {
 // Turns-only, gated on #panel-turns); the floor passes a no-op returning { cls:'', attrs:'' }.
 export function turnsSideCardHtml(e, sec, ctx) {
   const { partyLetters, splitTags, suggestions, hideTech, hideSvc, hoverMarkup } = ctx;
+  if (sec === 'floor') return floorChairCardHtml(e, ctx);   // v6.55: the chair bubble is its own bigger/simpler layout; sidebars + Turns board keep the markup below
   {
     const timeStr = new Date(e.checkinTime).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
     const groupDot = e.groupId ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:5px;background:${e.groupColor||'#888'};color:#fff;font-size:9px;font-weight:800;flex-shrink:0">${partyLetters.get(e.groupId) || '•'}</span>` : '';
@@ -1265,6 +1267,61 @@ export function turnsSideCardHtml(e, sec, ctx) {
       <div class="flex items-start gap-2 pointer-events-none">
         <div class="min-w-0 flex-grow"><div class="flex items-center gap-1 flex-wrap leading-tight">${groupDot}<span class="font-headline font-semibold text-on-surface text-sm">${escHtml(e.name)}</span>${preferredTechBadgeHtml(e.phone, { fontSize: 10, iconOnly: true })}${groupLbl}<span class="text-[10px] font-body text-on-surface-variant ml-1">${timeStr} · <span data-checkin-ts="${entryStatusSince(e)}">${formatElapsed(entryStatusSince(e))}</span></span></div>${serviceContent}${cardNotePreview(e.phone, e.txnNote)}</div></div></div>`;
   }
+}
+// ── Floor Plan v2 CHAIR bubble (sec==='floor' only) ──────────────────────────
+// Bigger + simpler than the sidebar card so it reads from across the room: status-inked
+// "Service · Tech" rows (NO text pill — the dot + left-bar carry status), a per-service
+// worked▸expected timing, and one "in chair" seat timer. The sidebars + Turns board keep
+// the standard turnsSideCardHtml layout above — this branch never touches them. The body
+// stays pointer-events-none so the whole tile is one drag/tap target (Accept re-enables
+// itself). Awaiting-price keeps a small "price" marker so the checkout cue survives. v6.55.
+const FLOOR_INK = { inservice: '#1f6b43', complete: '#1a5c7a', awaiting: '#5a3fa0', paid: '#6b7280', waiting: '#9a6a00' };
+function floorChairCardHtml(e, ctx) {
+  const { partyLetters, splitTags, suggestions, hideTech, hideSvc, hoverMarkup } = ctx;
+  const es = suggestions[e.id] || {};
+  const _es = effectiveEntryStatus(e);
+  const _kind = _es === 'inservice' ? 'service' : _es === 'awaiting' ? 'await' : _es === 'complete' ? 'done' : 'wait';
+  const groupDot = e.groupId ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:5px;background:${e.groupColor||'#888'};color:#fff;font-size:9px;font-weight:800;flex-shrink:0">${partyLetters.get(e.groupId) || '•'}</span>` : '';
+  const groupLbl = e.groupLabel ? `<span class="text-[10px] font-body italic ml-0.5" style="color:${e.groupColor||'#888'}">${escHtml(e.groupLabel)}</span>` : '';
+
+  const row = (ls, ink, text, timing, extra, accept) => `<div class="tfc-row" style="border-left:3px solid ${ls.bar};${ls.tint ? `background:${ls.tint};` : ''}">
+      <span class="tfc-dot" style="${ls.dot}"></span>
+      <span class="tfc-lbl" style="color:${ink}">${text || '&nbsp;'}</span>
+      ${extra}${timing || '<span class="tfc-time tfc-none">—</span>'}${accept}
+    </div>`;
+  const svcTech = (sLabel, techName) => [hideSvc ? '' : sLabel, (techName && !hideTech) ? techName : ''].filter(Boolean).join(' · ');
+
+  const assignments = (e.assignments || []).filter(a => a.techId || a.serviceId);
+  const _covered = new Set(assignments.map(a => String(a.serviceId)));
+  let rows = assignments.map(a => {
+    const tech = staffById(a.techId), s = svc(a.serviceId);
+    const ls = serviceLineStyle(effectiveServiceStatus(e, a));
+    const ink = FLOOR_INK[ls.key] || '#1a1f1d';
+    const info = tech ? serviceTimeInfo(a) : null;
+    const t = info ? floorTimingAbbrev(info.elapsed, info.avgMs) : '';
+    const timing = t ? `<span class="tfc-time" style="color:${info.color}">${t}</span>` : '';
+    const priced = isTechPriced(a) ? `<span class="tfc-ok" title="Price entered by the tech">✓</span>` : '';
+    const needsPrice = ls.key === 'awaiting' ? `<span class="tfc-price" title="Needs a price before pay">price</span>` : '';
+    const accept = (!tech && es[a.serviceId]) ? acceptBtnHtml(e.id, a.serviceId, es[a.serviceId].techName, es[a.serviceId].preferred) : '';
+    return row(ls, ink, escHtml(svcTech(s ? s.label : 'Service', tech ? tech.name : '')), timing, needsPrice + priced, accept);
+  }).join('');
+  // Blank (un-teched) services of a MIXED entry — same as the sidebar's W2-7 rows, without the pill.
+  (e.services || []).filter(sid => !_covered.has(String(sid))).forEach(sid => {
+    const s = svc(sid), sug = es[sid], ls = serviceLineStyle('waiting');
+    const accept = sug ? acceptBtnHtml(e.id, sid, sug.techName, sug.preferred) : '';
+    rows += row(ls, FLOOR_INK.waiting, escHtml(hideSvc ? '' : (s ? s.label : sid)), '', '', accept);
+  });
+
+  const anchor = floorSeatAnchor(e, entryStatusSince(e));
+  const seat = `<div class="tfc-seat"><span class="material-symbols-outlined">event_seat</span><span data-checkin-ts="${anchor}">${formatElapsed(anchor)}</span></div>`;
+
+  const hv = hoverMarkup({ hk: `s:floor:${e.id}`, group: turnsSpotGroup(e) }, e.groupId ? (e.groupColor || '#e8a230') : splitTags.get(String(e.id)));
+  return `<div class="turns-side-card turns-floor-card turns-side-${_kind} ${hv.cls}cursor-grab transition-all select-none" data-entry-id="${e.id}"${hv.attrs} onclick="showGroupAssignModal('${e.id}')">
+    <div class="tfc-body pointer-events-none">
+      <div class="tfc-name flex items-center gap-1 flex-wrap">${groupDot}<span class="font-headline">${escHtml(e.name)}</span>${preferredTechBadgeHtml(e.phone, { fontSize: 10, iconOnly: true })}${groupLbl}</div>
+      <div class="tfc-rows">${rows}</div>
+      ${seat}${cardNotePreview(e.phone, e.txnNote)}
+    </div></div>`;
 }
 // One section = header (title + count pill) + its cards. The headers scroll away with the content (the whole
 // sidebar is ONE vertical scroller) and never carry data-entry-id, so the drag engine can only lift cards.

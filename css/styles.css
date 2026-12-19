@@ -1461,6 +1461,24 @@
     color: var(--on-surface-variant); opacity: .7; pointer-events: none; }
   .fpv2-card-clip { position: absolute; inset: 0; overflow: hidden; }
   .fpv2-card-clip .turns-side-card { border: 0; border-radius: 12px; height: 100%; }
+  /* Floor v2 CHAIR card (sec==='floor', v6.55) — bigger + simpler than the sidebar card so it
+     reads across the room. Centered when there's room; the overflow pass pins it to the top so
+     the NAME stays visible (and shows the "⋯ more" chip) once 3+ services fill the tile. */
+  .fpv2-card-clip .turns-floor-card { display: flex; flex-direction: column; justify-content: center;
+    padding: 6px 10px; box-sizing: border-box; }
+  .fpv2-chair.fpv2-overflow .turns-floor-card { justify-content: flex-start; }
+  .turns-floor-card .tfc-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .turns-floor-card .tfc-name { font-weight: 700; font-size: 15px; line-height: 1.05; color: var(--on-surface, #1c1917); }
+  .turns-floor-card .tfc-rows { display: flex; flex-direction: column; gap: 3px; }
+  .turns-floor-card .tfc-row { display: flex; align-items: center; gap: 5px; min-width: 0; padding-left: 5px; }
+  .turns-floor-card .tfc-dot { width: .64em; height: .64em; border-radius: 50%; box-sizing: border-box; flex-shrink: 0; }
+  .turns-floor-card .tfc-lbl { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .turns-floor-card .tfc-time { font-size: 12px; font-weight: 600; flex-shrink: 0; white-space: nowrap; }
+  .turns-floor-card .tfc-time.tfc-none { color: #9aa4a0; font-weight: 500; }
+  .turns-floor-card .tfc-price { font-size: 9px; font-weight: 700; color: #5a3fa0; background: rgba(107,79,176,.14); padding: 0 4px; border-radius: 8px; flex-shrink: 0; }
+  .turns-floor-card .tfc-ok { font-size: 10px; font-weight: 700; color: var(--primary, #1a5252); flex-shrink: 0; }
+  .turns-floor-card .tfc-seat { display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--on-surface-variant, #52606d); margin-top: 1px; }
+  .turns-floor-card .tfc-seat .material-symbols-outlined { font-size: 14px; }
   /* Overflow chip: the card is taller than the tile — tap opens Assign & Price for the full list. */
   .fpv2-overflow::after { content: "⋯ more"; position: absolute; right: 4px; bottom: 2px; z-index: 3;
     font-size: 8px; font-weight: 800; color: var(--primary, #1a5252); background: var(--surface-container-lowest, #fff);

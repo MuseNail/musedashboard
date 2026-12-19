@@ -11,6 +11,7 @@ import {
   hostStation, collectFloorV2,
   buildDefaultContainers, everyStationPlaced, reconcileContainers, newContainer, pickSeatTarget,
   musePresetContainers, matchDimension,
+  floorTimingAbbrev, floorSeatAnchor,
 } from '../js/app/features/floor-v2-core.js';
 
 // ── Flag resolver (default OFF — mirrors ap_parity's persist-both shape) ─────────
@@ -489,4 +490,53 @@ test('matchDimension: result is scale-invariant (equal under two regions)', () =
   const eqUnder = region => Math.abs(sizeOf(res.tree, 'L', 'w', region) - sizeOf(res.tree, 'M', 'w', region)) < 0.01;
   assert.ok(eqUnder({ x: 0, y: 0, w: 1000, h: 600 }), 'equal at 1000×600');
   assert.ok(eqUnder({ x: 0, y: 0, w: 333, h: 777 }), 'equal at 333×777');
+});
+
+// ── Floor chair card: compact per-service timing + "in chair" seat anchor (v6.55) ──
+// floorTimingAbbrev(elapsedMs, avgMs): "worked ▸ expected" in the smallest readable form.
+const M = m => m * 60000;
+test('floorTimingAbbrev: no elapsed → empty (caller shows a dash)', () => {
+  assert.equal(floorTimingAbbrev(null, M(25)), '');
+  assert.equal(floorTimingAbbrev(undefined, M(25)), '');
+  assert.equal(floorTimingAbbrev(-5, M(25)), '');
+});
+test('floorTimingAbbrev: both plain minutes → share the unit "18▸25m"', () => {
+  assert.equal(floorTimingAbbrev(M(18), M(25)), '18▸25m');
+  assert.equal(floorTimingAbbrev(M(42), M(30)), '42▸30m');
+});
+test('floorTimingAbbrev: no benchmark (null/0 avg) → elapsed alone, no arrow', () => {
+  assert.equal(floorTimingAbbrev(M(18), null), '18m');
+  assert.equal(floorTimingAbbrev(M(18), 0), '18m');
+  assert.equal(floorTimingAbbrev(M(18), undefined), '18m');
+});
+test('floorTimingAbbrev: under a minute → "<1m" (and "<1" before the arrow)', () => {
+  assert.equal(floorTimingAbbrev(20000, null), '<1m');
+  assert.equal(floorTimingAbbrev(20000, M(25)), '<1▸25m');
+});
+test('floorTimingAbbrev: an hour-plus keeps full forms on both sides', () => {
+  assert.equal(floorTimingAbbrev(M(65), M(40)), '1h 05m▸40m');
+  assert.equal(floorTimingAbbrev(M(18), M(70)), '18m▸1h 10m');
+});
+
+// floorSeatAnchor(entry, fallbackTs): earliest in-service start = when the guest first sat; else fallback.
+test('floorSeatAnchor: earliest in-service svcStartedAt wins', () => {
+  const entry = { assignments: [
+    { status: 'inservice', svcStartedAt: 1000 },
+    { status: 'inservice', svcStartedAt: 500 },
+  ] };
+  assert.equal(floorSeatAnchor(entry, 9999), 500);
+});
+test('floorSeatAnchor: ignores completed/waiting services with no live start', () => {
+  const entry = { assignments: [
+    { status: 'complete', svcStartedAt: 0 },
+    { status: 'inservice', svcStartedAt: 2000 },
+    { status: 'waiting', svcStartedAt: 0 },
+  ] };
+  assert.equal(floorSeatAnchor(entry, 9999), 2000);
+});
+test('floorSeatAnchor: nothing in service → fallback (status-since)', () => {
+  assert.equal(floorSeatAnchor({ assignments: [{ status: 'waiting', svcStartedAt: 0 }] }, 7777), 7777);
+  assert.equal(floorSeatAnchor({ assignments: [] }, 7777), 7777);
+  assert.equal(floorSeatAnchor({}, 7777), 7777);
+  assert.equal(floorSeatAnchor(null, 7777), 7777);
 });
