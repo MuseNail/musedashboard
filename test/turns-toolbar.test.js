@@ -115,14 +115,15 @@ test('main.js: the badge refreshes on every data change, before the desk-screen 
   assert.match(between(main, 'function updateFloorQueueBadge(', '\n}\n'), /try \{[\s\S]*\} catch \(e\) \{ reporter\.reportError/, 'a badge failure is reported, never thrown into onStateChange / a tab switch');
 });
 
-test('main.js: floor switcher gets its own modifier; Card info leaves the Turns toolbar but stays on Floor Plan / Queue', () => {
+test('main.js: floor switcher gets its own modifier; Card info rides the switcher ONLY on Queue (Turns + Floor Plan carry a Display pop-up that holds it, v6.56)', () => {
   const fn = between(main, 'function renderDashSubnav(', '\n}\n');
   assert.match(fn, /subnav-seg--floor/);
   assert.match(fn, /subnav-qbadge/);
-  assert.match(fn, /activePanel !== 'turns'/, 'the Card info button is skipped on Turns only');
+  assert.match(fn, /activePanel === 'queue'/, 'the standalone Card info button is appended only on Queue');
+  assert.doesNotMatch(fn, /activePanel !== 'turns'/, 'Floor Plan no longer gets the standalone Card info button (it moved into its Display pop-up)');
   assert.match(fn, /aria-label="\$\{label\}"/, 'floor tabs keep a spoken name when the iPad hides their words');
   assert.match(fn, /aria-current="page"/);
-  for (const id of ['turns-display-pop', 'turns-export-pop']) assert.ok(main.includes("['" + id + "'"), id + ' must be in MODAL_CLOSERS (Esc / tab change close it)');
+  for (const id of ['turns-display-pop', 'turns-export-pop', 'floor-more-pop']) assert.ok(main.includes("['" + id + "'"), id + ' must be in MODAL_CLOSERS (Esc / tab change close it)');
 });
 
 // ── Toolbar markup ────────────────────────────────────────────────────────────

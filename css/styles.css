@@ -146,6 +146,9 @@
   .turns-status-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .turns-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tp-line); }
   .turns-tech-billed { font-size: 11px; font-weight: 600; color: var(--brand-text); font-variant-numeric: tabular-nums; line-height: 1.2; }
+  /* v6.56: active-service timer (elapsed ▸ ~usual) under the billed $ on the tech card, both boards. */
+  .turns-tech-timer { font-size: 10px; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-variant-numeric: tabular-nums; }
+  #panel-turns.turns-large .turns-tech-timer { font-size: 11.5px; }
   .turns-tech-name { grid-area: name; min-width: 0; font-family: var(--font-sans); font-weight: 700; font-size: 13px; line-height: 1.2; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* The 2×2 square: column 1 is sized for "10.5t" (3 digits + .5 + t) and never resizes; column 2 holds "?" / the one add-on. */
   .turns-ctr { grid-area: ctr; align-self: center; display: grid; grid-template-columns: 3.3em 2.1em; grid-auto-rows: minmax(20px, auto); gap: 3px; font-size: 11.5px; }

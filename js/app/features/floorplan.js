@@ -334,14 +334,15 @@ export function renderFloorPlan() {
   // render exactly as before (flag-OFF geometry is byte-identical to today).
   const v2host = document.getElementById('floorplan-v2');
   if (window.floorV2Active?.()) {
-    ['floorplan-tray', 'floorplan-body', 'floorplan-props'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+    // floorplan-editrow wraps the v1 waiting tray + layout-edit tools + Check in (v6.56) — hide the whole row.
+    ['floorplan-editrow', 'floorplan-body', 'floorplan-props'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
     document.getElementById('floorplan-edit-tools')?.classList.add('hidden');
     document.getElementById('floorplan-reset-btn')?.classList.add('hidden');
     window.renderFloorPlanV2?.();
     return;
   }
   if (v2host) v2host.classList.add('hidden');
-  ['floorplan-tray', 'floorplan-body', 'floorplan-props'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ''; });
+  ['floorplan-editrow', 'floorplan-body', 'floorplan-props'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ''; });
   const grid = document.getElementById('floorplan-grid');
   if (!grid) return;
   const { byStation, unplaced } = collectFloor();

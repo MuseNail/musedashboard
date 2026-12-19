@@ -96,6 +96,7 @@ const MODAL_CLOSERS = [
   ['numpad-modal', utils.numpadConfirm],
   ['bubble-info-popover', bubblePrefs.closeBubbleInfoPopover],   // W2-6: dismiss on nav/Esc so it never floats mis-anchored
   ['turns-display-pop', turns.closeTurnsDisplay], ['turns-export-pop', turns.closeTurnsExport],   // Turns toolbar pop-ups (Slice 4)
+  ['floor-more-pop', turns.closeFloorMore],   // Floor Plan ⋯ menu (v6.56) — Edit layout
 ];
 // NOTE: the Assign & Price parity chair picker (#ap-floor-ov) is deliberately NOT in MODAL_CLOSERS — it
 // shows via the `.on` class, not `.hidden`, so the generic loop can't see it. Esc is routed through
@@ -161,6 +162,10 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.56', items: [
+    { icon: 'timer', t: 'Technician cards show a live service timer', d: 'Each technician\u2019s card on the Turns board and the Floor Plan roster now shows how long they\u2019ve been on their current service versus their usual time for it (green when on pace, red when running long) — the same timer the customer cards already show.' },
+    { icon: 'dashboard_customize', t: 'Floor Plan toolbar matches the Turns toolbar', d: 'The buttons along the top of the Floor Plan now sit in the same places as the Turns tab: Display, a \u2022\u2022\u2022 menu, Technicians, and Quick Sale. \u201CEdit layout\u201D moved into the \u2022\u2022\u2022 menu. Check in a walk-in by tapping an empty chair, or with the \u201C+ Check In\u201D button up top.' },
+  ] },
   { v: 'v6.55', items: [
     { icon: 'chair', t: 'Floor plan — clearer chair cards', d: 'The card on each chair in the floor plan now reads from across the room: a bigger guest name, each service shown with its technician in its status colour (green = in service, amber = waiting) instead of a small pill, and two quick timers — how long the guest has been in that chair, and how long each service has run versus the technician\u2019s usual time (it turns red when it\u2019s running long). The waiting list on the right is unchanged.' },
   ] },
@@ -766,9 +771,9 @@ function renderDashSubnav(grp, activePanel) {
   const floor = grp === 'floor';
   const seg = `<div class="subnav-seg${floor ? ' subnav-seg--floor' : ''}">` + NAV_GROUPS[grp].panels.map(([id, icon, label]) =>
     `<button class="subnav-btn${id === activePanel ? ' on' : ''}"${floor ? ` aria-label="${label}" title="${label}"${id === activePanel ? ' aria-current="page"' : ''}` : ''} onclick="showDashPanel('${id}')"><span class="material-symbols-outlined" style="font-size:17px"${floor ? ' aria-hidden="true"' : ''}>${icon}</span><span class="subnav-label">${label}</span>${floor && id === 'queue' ? '<span class="subnav-qbadge" hidden></span>' : ''}</button>`).join('') + '</div>';
-  // W2-6: the "Card info" button rides the floor-group switcher on Floor Plan / Queue. On Turns those
-  // switches live inside the toolbar's Display pop-up (Slice 4).
-  const html = floor && activePanel !== 'turns'
+  // The "Card info" button rides the switcher only on Queue (its toolbar has no Display button). Turns and
+  // Floor Plan (v6.56) both carry a Display pop-up that holds the Card-info switches, so they don't repeat it.
+  const html = floor && activePanel === 'queue'
     ? `<div class="flex items-center gap-2 flex-wrap">${seg}${bubblePrefs.bubbleInfoButtonHtml()}</div>`
     : seg;
   const slot = document.getElementById('subnav-slot-' + activePanel);

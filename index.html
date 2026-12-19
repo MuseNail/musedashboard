@@ -365,26 +365,40 @@ tailwind.config = {
 
       <!-- ── FLOOR PLAN PANEL ── -->
       <div class="dash-panel" id="panel-floorplan">
-        <!-- NL6: same dash-head + top-aligned switcher as Queue/Turns so it sits in one place on all 3 -->
-        <div class="dash-head tb-glass flex items-start gap-2 flex-wrap">
-          <span class="subnav-slot" id="subnav-slot-floorplan" style="flex:0 1 auto"></span>
-          <div id="floorplan-tray" class="flex-1 min-w-0"></div>
-          <div class="flex gap-2 items-center flex-shrink-0">
-            <div id="floorplan-edit-tools" class="hidden flex items-center gap-1">
-              <button onclick="fpSelectAll()" title="Select all stations" class="btn-secondary">Select all</button>
-              <div class="flex items-center gap-0.5 border border-outline-variant rounded-lg px-1 py-0.5">
-                <button onclick="fpZoom(-1)" title="Zoom out" class="w-7 h-7 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container text-lg leading-none">−</button>
-                <span id="floorplan-zoom-label" class="text-[11px] font-body text-on-surface-variant w-9 text-center">100%</span>
-                <button onclick="fpZoom(1)" title="Zoom in" class="w-7 h-7 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container text-lg leading-none">+</button>
-                <button onclick="fpZoomFit()" title="Fit layout to screen" class="px-2 h-7 rounded text-on-surface-variant hover:bg-surface-container text-xs font-body">Fit</button>
-              </div>
-            </div>
-            <!-- Quick Sale (no-service retail / gift-card checkout) — mirrored from the Queue toolbar so a retail sale is reachable from every board view. -->
-            <button onclick="openQuickSale()" class="btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">point_of_sale</span> Quick Sale</button>
-            <button id="floorplan-checkin-btn" onclick="floorCheckIn()" class="btn-primary"><span class="material-symbols-outlined" aria-hidden="true">person_add</span> Check in</button>
-            <button id="floorplan-reset-btn" onclick="resetFloorLayout()" class="hidden btn-secondary">Reset layout</button>
-            <button id="floorplan-edit-btn" onclick="toggleFloorEdit()" class="btn-secondary"><span class="material-symbols-outlined" style="font-size:16px">edit</span> Edit layout</button>
+        <!-- Toolbar mirrors the Turns toolbar so the shared buttons sit in the SAME place on every board tab
+             (v6.56): switcher ……… Display ▾ · ⋯ · Technicians · Quick Sale. No date picker (the floor has no
+             day history). The ⋯ holds "Edit layout" (opens the Layout Studio). The v1 waiting tray + layout
+             edit tools live on the secondary row below and are hidden while the v2 floor is active. -->
+        <div class="dash-head tb-glass flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="subnav-slot" id="subnav-slot-floorplan" style="flex:0 1 auto"></span>
           </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="floor-display-btn" onclick="toggleTurnsDisplay(this)" aria-haspopup="dialog" aria-expanded="false" title="What the board shows" class="btn-secondary">
+              <span class="material-symbols-outlined" aria-hidden="true">tune</span>Display<span class="material-symbols-outlined tb-caret" aria-hidden="true">expand_more</span>
+            </button>
+            <button id="floor-more-btn" onclick="toggleFloorMore(this)" aria-haspopup="dialog" aria-expanded="false" aria-label="More" title="More" class="btn-secondary tb-icon"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+            <!-- Build today's rotation (same roster the floor shows) -->
+            <button onclick="showTurnsTechSelector()" class="btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">people</span>Technicians</button>
+            <!-- Quick Sale (no-service retail / gift-card checkout) — on every board view. -->
+            <button onclick="openQuickSale()" class="btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">point_of_sale</span>Quick Sale</button>
+          </div>
+        </div>
+        <!-- Secondary row: v1 waiting tray + layout-edit tools. renderFloorPlan hides this whole row while the
+             v2 floor is active (walk-ins are seated by tapping an empty chair; check-in via the header's + Check In). -->
+        <div id="floorplan-editrow" class="flex items-center gap-2 flex-wrap mt-2">
+          <div id="floorplan-tray" class="flex-1 min-w-0"></div>
+          <div id="floorplan-edit-tools" class="hidden flex items-center gap-1">
+            <button onclick="fpSelectAll()" title="Select all stations" class="btn-secondary">Select all</button>
+            <div class="flex items-center gap-0.5 border border-outline-variant rounded-lg px-1 py-0.5">
+              <button onclick="fpZoom(-1)" title="Zoom out" class="w-7 h-7 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container text-lg leading-none">−</button>
+              <span id="floorplan-zoom-label" class="text-[11px] font-body text-on-surface-variant w-9 text-center">100%</span>
+              <button onclick="fpZoom(1)" title="Zoom in" class="w-7 h-7 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container text-lg leading-none">+</button>
+              <button onclick="fpZoomFit()" title="Fit layout to screen" class="px-2 h-7 rounded text-on-surface-variant hover:bg-surface-container text-xs font-body">Fit</button>
+            </div>
+          </div>
+          <button id="floorplan-checkin-btn" onclick="floorCheckIn()" class="btn-primary"><span class="material-symbols-outlined" aria-hidden="true">person_add</span> Check in</button>
+          <button id="floorplan-reset-btn" onclick="resetFloorLayout()" class="hidden btn-secondary">Reset layout</button>
         </div>
         <div id="floorplan-props" class="hidden bg-surface-container rounded-xl px-4 py-3 mb-3"></div>
         <div id="floorplan-body" class="flex items-start gap-2 relative">

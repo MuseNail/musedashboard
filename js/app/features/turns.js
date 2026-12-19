@@ -6,7 +6,7 @@ import { GROUP_COLORS } from '../config.js';
 import { canDo, getActiveUser } from '../session.js';
 import { getAssignmentStatus, isPaidStatus, entryStatusSince, applyAssignmentStatus, serviceLineStyle, effectiveServiceStatus, effectiveEntryStatus, isTechPriced } from './status.js';
 import { renderQueue, showGroupAssignModal, blockIfTicketOpenElsewhere } from './queue.js';
-import { serviceTimeInfo } from './servicetime.js';
+import { serviceTimeInfo, liveAssignmentMs } from './servicetime.js';
 import { floorTimingAbbrev, floorSeatAnchor } from './floor-v2-core.js';
 import { getBubblePrefs, toggleBubblePref } from './bubble-prefs.js';
 import { cardNotePreview, preferredTechIdFor, preferredTechBadgeHtml } from './square-customers.js';
@@ -484,12 +484,30 @@ export function turnsCountersHtml({ total = 0, unknown = 0, bonus = 0, addon = n
 }
 // The whole top block (avatar + status word + billed $) is ONE button → a finger-sized target; the status
 // menu positions itself from event.currentTarget, so the onclick stays on this same element.
+// The service the tech is actively on right now = their longest-running In-Service assignment
+// (same pick as the floor's pickTechTimingAssignment, kept local to avoid a turns↔floorplan import cycle).
+function techActiveServiceInfo(staffId) {
+  let best = null, bestMs = -1;
+  for (const e of getActiveTechEntries(staffId)) {
+    for (const a of (e.assignments || [])) {
+      if (a.techId === staffId && a.status === 'inservice') {
+        const ms = liveAssignmentMs(a) || 0;
+        if (ms > bestMs) { bestMs = ms; best = a; }
+      }
+    }
+  }
+  return best ? serviceTimeInfo(best) : null;
+}
 export function turnsTechCellHtml({ staffId, st, pal, isNextUp, billed, counters }) {
   const name = escHtml(st.name || '');
   const avatar = st.photo ? `<img src="${escHtml(st.photo)}" class="turns-av-img" alt="">` : `<span class="turns-av-ini">${escHtml(turnsInitials(st.name))}</span>`;
   const nextBadge = isNextUp ? `<span class="turns-next-badge"><span class="material-symbols-outlined">arrow_upward</span>Next</span>` : '';
+  // v6.56: the active-service timer (elapsed ▸ ~this tech's usual) on the tech card itself — shown on BOTH
+  // the Turns rotation board and the Floor Plan roster (this one renderer feeds both). Nothing when idle.
+  const _sti = techActiveServiceInfo(staffId);
+  const timerHtml = _sti ? `<span class="turns-tech-timer" title="Time on the current service vs this tech’s usual" style="color:${turnsTimerColor(_sti.color)}">${_sti.text}</span>` : '';
   return `<div class="turns-tech-cell" style="--tp-line:${pal.line};--tp-fill:${pal.fill};--tp-chip:${pal.chip};--tp-text:${pal.text}">
-    <button type="button" class="turns-tech-top" onclick="showTechStatusMenu(event,'${staffId}','turns')" aria-label="${name}, ${pal.word}${isNextUp ? ', next up' : ''} — open status menu"><span class="turns-av">${avatar}</span><span class="turns-tech-meta">${nextBadge}<span class="turns-status"><span class="turns-dot"></span><span class="turns-status-word">${pal.word}</span></span><span class="turns-billed turns-tech-billed">$${billed.toFixed(0)}</span></span></button>
+    <button type="button" class="turns-tech-top" onclick="showTechStatusMenu(event,'${staffId}','turns')" aria-label="${name}, ${pal.word}${isNextUp ? ', next up' : ''} — open status menu"><span class="turns-av">${avatar}</span><span class="turns-tech-meta">${nextBadge}<span class="turns-status"><span class="turns-dot"></span><span class="turns-status-word">${pal.word}</span></span><span class="turns-billed turns-tech-billed">$${billed.toFixed(0)}</span>${timerHtml}</span></button>
     <div class="turns-tech-name" title="${name}">${name}</div>
     ${counters}
   </div>`;
@@ -821,9 +839,23 @@ function _closeTurnsPop(id, btnId) {
 }
 export function closeTurnsDisplay() { _closeTurnsPop('turns-display-pop', 'turns-display-btn'); }
 export function closeTurnsExport() { _closeTurnsPop('turns-export-pop', 'turns-export-btn'); }
-export function closeTurnsPopups() { closeTurnsDisplay(); closeTurnsExport(); }
+// Floor Plan ⋯ menu (v6.56): same button/position as the Turns ⋯, but it holds the floor's own actions
+// (Edit layout → the Layout Studio under v2). Reuses the Turns popover plumbing so Esc / tab / outside-tap close it.
+export function floorMorePopHtml() {
+  return `<p class="turns-pop-head">Floor plan</p>
+    <button type="button" class="tep-item" onclick="floorMorePick('edit')"><span class="material-symbols-outlined" aria-hidden="true">edit</span>Edit layout</button>`;
+}
+export function toggleFloorMore(btn) {
+  _openTurnsPop(btn, { id: 'floor-more-pop', cardId: 'floor-more-menu', cardClass: 'tep-card', label: 'Floor plan options' }, floorMorePopHtml());
+}
+export function floorMorePick(kind) {
+  closeTurnsPopups();
+  if (kind === 'edit') window.toggleFloorEdit?.();   // v2 → Layout Studio, v1 → edit mode (toggleFloorEdit routes both)
+}
+export function closeFloorMore() { _closeTurnsPop('floor-more-pop', 'floor-more-btn'); }
+export function closeTurnsPopups() { closeTurnsDisplay(); closeTurnsExport(); closeFloorMore(); }
 // A rotation or window resize would leave the card hanging off its (moved) button — close instead.
-window.addEventListener?.('resize', () => { if (_turnsPopOpen('turns-display-pop') || _turnsPopOpen('turns-export-pop')) closeTurnsPopups(); });
+window.addEventListener?.('resize', () => { if (_turnsPopOpen('turns-display-pop') || _turnsPopOpen('turns-export-pop') || _turnsPopOpen('floor-more-pop')) closeTurnsPopups(); });
 
 // ── Upcoming strip chips ──────────────────────────────────────────────────────
 // One line per booking: time · guest · tech(s) and a tag — Late · Nm (red), Soon · Nm within 30 minutes
