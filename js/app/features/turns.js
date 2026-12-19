@@ -1209,14 +1209,11 @@ export function turnsSideCardHtml(e, sec, ctx) {
     const timeStr = new Date(e.checkinTime).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
     const groupDot = e.groupId ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:5px;background:${e.groupColor||'#888'};color:#fff;font-size:9px;font-weight:800;flex-shrink:0">${partyLetters.get(e.groupId) || '•'}</span>` : '';
     const groupLbl = e.groupLabel ? `<span class="text-[10px] font-body italic ml-0.5" style="color:${e.groupColor||'#888'}">${escHtml(e.groupLabel)}</span>` : '';
-    // Avatar bubble is STATUS-colored + consistent for everyone (green in service · blue done ·
-    // violet awaiting-price · amber waiting), so it reads at a glance and party members no longer get
-    // a different-colored bubble. Party grouping still shows via the small letter badge (groupDot).
-    // effectiveEntryStatus maps a complete-but-unpriced ticket to the violet "Awaiting price" cue so
-    // it doesn't look identical to a ready-to-pay "Done" ticket.
+    // effectiveEntryStatus maps a complete-but-unpriced ticket to the violet "Awaiting price" cue so the
+    // card tint (turns-side-<kind>, below) doesn't look identical to a ready-to-pay "Done" ticket. The
+    // per-guest initial avatar bubble was removed (owner request, v6.54) — the card tint + per-service
+    // status pills carry status, and party grouping still shows via the small letter badge (groupDot).
     const _es = effectiveEntryStatus(e);
-    const _av = serviceLineStyle(_es).pill;
-    const avatar = `<div class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-headline font-bold" style="background:${_av.bg};color:${_av.fg}">${escHtml(String(e.name || '').charAt(0).toUpperCase())}</div>`;
     const assignments = (e.assignments||[]).filter(a => a.techId || a.serviceId);
     const es = suggestions[e.id] || {};
     // Unassigned-service row (shared): used for a fully-unassigned entry AND for the services of a MIXED
@@ -1259,14 +1256,13 @@ export function turnsSideCardHtml(e, sec, ctx) {
       serviceContent = (e.services || []).map(_unassignedRow).join('');
     }
     // In Service = green, Done(complete) = blue, Awaiting price = violet, Waiting = amber — match the
-    // status pills rendered inside this same card (and the floor-plan tints). Uses the same
-    // awaiting-aware status as the avatar bubble so an unpriced ticket is visually distinct from a
-    // ready-to-pay "Done" one.
+    // status pills rendered inside this same card (and the floor-plan tints). Uses the awaiting-aware
+    // status so an unpriced ticket is visually distinct from a ready-to-pay "Done" one.
     const _kind = _es==='inservice' ? 'service' : _es==='awaiting' ? 'await' : _es==='complete' ? 'done' : 'wait';
     const hv = hoverMarkup({ hk: `s:${sec}:${e.id}`, group: turnsSpotGroup(e) },
       e.groupId ? (e.groupColor || '#e8a230') : splitTags.get(String(e.id)));
     return `<div class="turns-side-card turns-side-${_kind} ${hv.cls}px-3 py-2 cursor-grab transition-all select-none" data-entry-id="${e.id}"${hv.attrs} onclick="showGroupAssignModal('${e.id}')">
-      <div class="flex items-start gap-2 pointer-events-none">${avatar}
+      <div class="flex items-start gap-2 pointer-events-none">
         <div class="min-w-0 flex-grow"><div class="flex items-center gap-1 flex-wrap leading-tight">${groupDot}<span class="font-headline font-semibold text-on-surface text-sm">${escHtml(e.name)}</span>${preferredTechBadgeHtml(e.phone, { fontSize: 10, iconOnly: true })}${groupLbl}<span class="text-[10px] font-body text-on-surface-variant ml-1">${timeStr} · <span data-checkin-ts="${entryStatusSince(e)}">${formatElapsed(entryStatusSince(e))}</span></span></div>${serviceContent}${cardNotePreview(e.phone, e.txnNote)}</div></div></div>`;
   }
 }

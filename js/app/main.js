@@ -161,6 +161,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.54', items: [
+    { icon: 'view_agenda', t: 'Waiting list — a cleaner look', d: 'The waiting list no longer shows a small coloured circle with the guest\u2019s initial next to their name. The card already shows the guest\u2019s status by its own colour and the pills on each service, so the extra bubble wasn\u2019t adding anything — the list just reads a little cleaner now. Nothing else about the card changed.' },
+  ] },
   { v: 'v6.53', items: [
     { icon: 'dashboard_customize', t: 'Floor Plan preview — the Layout Studio is easier to arrange', d: 'More control while you set up the new Floor Plan (still an opt-in preview, off until we turn it on for the salon). In “Edit layout” you can now rename a category and give a brand-new category its own name, rename each chair from a list in the panel, and resize a zone to match any other zone — tap “Match width” or “Match height”, then tap the zone you want it to match. Drag a chair onto an empty spot to move it (now with a little grip handle so it’s easy to spot), change a zone’s category to convert its chairs to that type, and delete a category you no longer need. In the preview’s floor view the zone title bars are gone for a cleaner look — each chair still shows its own code and colour.' },
   ] },

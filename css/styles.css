@@ -1585,9 +1585,16 @@
   .fps-danger:hover { background: rgba(220,38,38,.1); }
   .fps-hint, .fps-tip { font-size: 10px; line-height: 1.5; color: var(--md-on-surface-variant, #6b6054); }
   .fps-tip { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--surface-container, #efe9e0); }
+  /* Always-visible guardrail note under the Studio toolbar: category/station names here are the salon's
+     SHARED config.stations/station_categories, so a Save renames them everywhere, even with v2 off. */
+  .fps-note { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; line-height: 1.4; font-weight: 600;
+    color: #92500e; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.28); border-radius: 9px; padding: 6px 10px; }
+  .fps-note .material-symbols-outlined { color: #b45309; flex-shrink: 0; margin-top: 1px; }
   /* #b45309 amber-brown collapses against the translucent amber tint on a dark surface — lighten it. */
   html[data-appearance="dark"] .fps-warn,
   html[data-appearance="dark"] .fps-shared { color: #fbbf24; background: rgba(245,158,11,.2); }
+  html[data-appearance="dark"] .fps-note { color: #fbbf24; background: rgba(245,158,11,.16); border-color: rgba(245,158,11,.34); }
+  html[data-appearance="dark"] .fps-note .material-symbols-outlined { color: #fbbf24; }
 
   /* ── Reports: comparison delta badges ─────────────────────────────────── */
   .rpt-delta { display:inline-flex; align-items:center; gap:3px; margin-top:4px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; line-height:1; }

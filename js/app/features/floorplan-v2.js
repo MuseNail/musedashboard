@@ -356,6 +356,7 @@ function renderFloorStudio(host) {
         <button type="button" class="fps-btn fps-save" onclick="closeFloorStudio(true)">Save layout</button>
       </span>
     </div>
+    <div class="fps-note"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:15px">groups</span><span>Category and chair names are the salon\u2019s real names \u2014 saving renames them on the Queue, Settings and Assign screens too, on every device (even ones with this preview off).</span></div>
     <div class="fpv2-wrap fps-wrap">
       <div class="fpv2-roster" id="fpv2-roster"></div>
       <div class="fpv2-floor fps-floor" id="fps-floor"></div>
@@ -474,7 +475,7 @@ function renderStudioInspector(el) {
       <div class="fps-pair">${_stepField('Rows', Math.max(1, c.rows || 1), 'floorStudioRows')}${_stepField('Columns', Math.max(1, c.cols || 1), 'floorStudioCols')}</div>
     </div>
     <div class="fps-sec">
-      <div class="fps-seclbl">Chairs in this container · rename</div>
+      <div class="fps-seclbl">Chairs in this container · rename<span class="fps-shared" title="These names show across the salon's normal screens, on every device">shared</span></div>
       <div class="fps-stnlist">${stnRows}</div>
     </div>
     <div class="fps-sec">
@@ -490,7 +491,7 @@ function renderStudioInspector(el) {
       <div class="fps-pair">${_stepField('Horizontal', Math.max(0, g.h || 0), 'floorStudioGapH', 0)}${_stepField('Vertical', Math.max(0, g.v || 0), 'floorStudioGapV', 0)}</div>
     </div>
     <div class="fps-sec">
-      <div class="fps-seclbl">Categories · name, colour, techs</div>
+      <div class="fps-seclbl">Categories · name, colour, techs<span class="fps-shared" title="These names show across the salon's normal screens, on every device">shared</span></div>
       ${bulk}
     </div>
     <div class="fps-sec">
