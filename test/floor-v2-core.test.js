@@ -10,7 +10,7 @@ import {
   categoryTileSizes,
   hostStation, collectFloorV2,
   buildDefaultContainers, everyStationPlaced, reconcileContainers, newContainer, pickSeatTarget,
-  musePresetContainers,
+  musePresetContainers, matchDimension,
 } from '../js/app/features/floor-v2-core.js';
 
 // ── Flag resolver (default OFF — mirrors ap_parity's persist-both shape) ─────────
@@ -397,4 +397,96 @@ test('musePreset: an unmatched category is appended, not dropped', () => {
 test('musePreset: returns null when pedi/mani roles are absent (caller falls back)', () => {
   assert.equal(musePresetContainers([{ id: 'w1', type: 'X', label: 'W1' }], [{ id: 'X', label: 'Wax' }]), null);
   assert.equal(musePresetContainers([], []), null);
+});
+
+// ── matchDimension (Studio "match width/height of another container") ─────────
+// Pure: adjusts ONE divider so the selected container's width (axis 'w') or height
+// (axis 'h') equals the target's. Returns { tree, changed, saturated, reason }.
+const sizeOf = (tree, id, axis, region = { x: 0, y: 0, w: 1000, h: 600 }) => {
+  const r = layoutRects(tree, region)[id];
+  return axis === 'w' ? r.w : r.h;
+};
+// Gemini preset shape: Left(1) | [ center = h-split wait/mani/wax ] | Right(1).
+const geminiTree = () => ({
+  dir: 'v', ratio: 1 / 7, a: { leaf: 'L' },
+  b: { dir: 'v', ratio: 5 / 6,
+    a: { dir: 'h', ratio: 1 / 5, a: { leaf: 'W' }, b: { dir: 'h', ratio: 3 / 4, a: { leaf: 'M' }, b: { leaf: 'X' } } },
+    b: { leaf: 'R' } } });
+
+test('matchDimension A: target outside the adjusted node — sel scales, target untouched', () => {
+  // root v 0.2: a=T(200w), b = v 0.5 { S1 | S2 } (each 400w). Match S1 width to T.
+  const tree = { dir: 'v', ratio: 0.2, a: { leaf: 'T' }, b: { dir: 'v', ratio: 0.5, a: { leaf: 'S1' }, b: { leaf: 'S2' } } };
+  const tBefore = sizeOf(tree, 'T', 'w');
+  const res = matchDimension(tree, 'S1', 'T', 'w');
+  assert.equal(res.changed, true);
+  assert.equal(res.reason, 'ok');
+  assert.equal(res.saturated, false);
+  assert.ok(Math.abs(sizeOf(res.tree, 'S1', 'w') - sizeOf(res.tree, 'T', 'w')) < 0.01, 'S1 width == T width');
+  assert.ok(Math.abs(sizeOf(res.tree, 'T', 'w') - tBefore) < 0.01, 'T width unchanged (case A)');
+});
+
+test('matchDimension B: coupled (Gemini Left↔Manicure) — rendered widths actually end equal', () => {
+  const tree = geminiTree();
+  assert.ok(sizeOf(tree, 'L', 'w') < sizeOf(tree, 'M', 'w'), 'precondition: L narrower than M');
+  const res = matchDimension(tree, 'L', 'M', 'w');
+  assert.equal(res.changed, true);
+  assert.equal(res.reason, 'ok');
+  const lw = sizeOf(res.tree, 'L', 'w'), mw = sizeOf(res.tree, 'M', 'w');
+  assert.ok(Math.abs(lw - mw) < 0.01, `L(${lw}) should equal M(${mw}) — the coupled closed form`);
+  // the old naive formula set root.ratio=5/7≈0.714; the correct one is 5/11≈0.4545
+  assert.ok(Math.abs(res.tree.ratio - 5 / 11) < 1e-6, 'root ratio solves to 5/11, not 5/7');
+});
+
+test('matchDimension C: impossible — share the axis column with no divider to trade', () => {
+  // root h 0.5: a=A (full width), b = v { B | C }. A has no vertical divider → can't match width.
+  const tree = { dir: 'h', ratio: 0.5, a: { leaf: 'A' }, b: { dir: 'v', ratio: 0.5, a: { leaf: 'B' }, b: { leaf: 'C' } } };
+  const res = matchDimension(tree, 'A', 'B', 'w');
+  assert.equal(res.changed, false);
+  assert.equal(res.reason, 'impossible');
+  assert.deepEqual(res.tree, tree, 'tree unchanged on impossible');
+});
+
+test('matchDimension: missing id → reason missing, NOT a 0.5 fallback', () => {
+  const tree = { dir: 'v', ratio: 0.3, a: { leaf: 'A' }, b: { leaf: 'B' } };
+  const res = matchDimension(tree, 'A', 'NOPE', 'w');
+  assert.equal(res.changed, false);
+  assert.equal(res.reason, 'missing');
+  assert.equal(res.tree.ratio, 0.3, 'ratio NOT snapped to 0.5');
+  const res2 = matchDimension(tree, 'GONE', 'B', 'w');
+  assert.equal(res2.reason, 'missing');
+  assert.equal(res2.tree.ratio, 0.3);
+});
+
+test('matchDimension: sel === target → noop, tree unchanged', () => {
+  const tree = { dir: 'v', ratio: 0.3, a: { leaf: 'A' }, b: { leaf: 'B' } };
+  const res = matchDimension(tree, 'A', 'A', 'w');
+  assert.equal(res.changed, false);
+  assert.equal(res.reason, 'noop');
+  assert.deepEqual(res.tree, tree);
+});
+
+test('matchDimension: saturates at the clamp and flags it', () => {
+  // root v 0.5: a=T(500w), b = v 0.5 { S1(250) | S2 }. Match S1→T would need share 1.0 → clamp 0.95.
+  const tree = { dir: 'v', ratio: 0.5, a: { leaf: 'T' }, b: { dir: 'v', ratio: 0.5, a: { leaf: 'S1' }, b: { leaf: 'S2' } } };
+  const res = matchDimension(tree, 'S1', 'T', 'w');
+  assert.equal(res.changed, true);
+  assert.equal(res.saturated, true);
+  // clamped, so NOT exactly equal to the target
+  assert.ok(sizeOf(res.tree, 'S1', 'w') < sizeOf(res.tree, 'T', 'w'), 'clamped below target');
+});
+
+test('matchDimension: height axis works the same way', () => {
+  // root h 0.2: a=T(120h over 600), b = h 0.5 { S1 | S2 }. Match S1 height to T.
+  const tree = { dir: 'h', ratio: 0.2, a: { leaf: 'T' }, b: { dir: 'h', ratio: 0.5, a: { leaf: 'S1' }, b: { leaf: 'S2' } } };
+  const res = matchDimension(tree, 'S1', 'T', 'h');
+  assert.equal(res.changed, true);
+  assert.ok(Math.abs(sizeOf(res.tree, 'S1', 'h') - sizeOf(res.tree, 'T', 'h')) < 0.01, 'S1 height == T height');
+});
+
+test('matchDimension: result is scale-invariant (equal under two regions)', () => {
+  const tree = geminiTree();
+  const res = matchDimension(tree, 'L', 'M', 'w');
+  const eqUnder = region => Math.abs(sizeOf(res.tree, 'L', 'w', region) - sizeOf(res.tree, 'M', 'w', region)) < 0.01;
+  assert.ok(eqUnder({ x: 0, y: 0, w: 1000, h: 600 }), 'equal at 1000×600');
+  assert.ok(eqUnder({ x: 0, y: 0, w: 333, h: 777 }), 'equal at 333×777');
 });

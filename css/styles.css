@@ -1437,15 +1437,10 @@
   .fpv2-floor { flex: 1 1 auto; min-width: 0; position: relative; overflow: hidden;
     border: 1px solid var(--surface-container-high, #e0e5e7); border-radius: 16px;
     background: var(--surface-container, #f3efe8); box-shadow: inset 0 1px 3px rgba(0,0,0,.04); }
-  /* A sub-container card inside the master frame, with a header strip (name + chair count). */
+  /* A sub-container card inside the master frame (no header on the live floor — banks read by chair code + colour). */
   .fpv2-container { position: absolute; box-sizing: border-box; border-radius: 13px; overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--fpv2-accent, #1a5c7a) 16%, var(--surface-container-high, #e0e5e7));
     background: color-mix(in srgb, var(--fpv2-accent, #1a5c7a) 4%, var(--surface-container-lowest, #fff)); }
-  .fpv2-cont-h { position: absolute; top: 0; left: 0; right: 0; height: 20px; display: flex; align-items: center; gap: 4px;
-    padding: 0 7px; font-size: 10px; font-weight: 800; letter-spacing: .01em; text-transform: uppercase; pointer-events: none; }
-  .fpv2-cont-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    color: color-mix(in srgb, var(--fpv2-accent, #1a5c7a) 70%, var(--on-surface, #1c1917)); }
-  .fpv2-cont-n { flex: 0 0 auto; font-weight: 800; color: var(--on-surface-variant); opacity: .85; }
   .fpv2-chair { position: absolute; box-sizing: border-box; border-radius: 12px; overflow: hidden; }
   /* Empty chair — liquid glass. */
   .fpv2-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
@@ -1492,6 +1487,10 @@
   .fps-link { background: none; border: 0; color: var(--primary, #1a5252); text-decoration: underline; cursor: pointer; font-size: 11px; font-weight: 700; padding: 0; }
   .fps-is-placing .fps-floor { cursor: copy; }
   .fps-is-placing .fps-cont { outline: 2px dashed rgba(26,82,82,.35); }
+  /* Match-size pick: candidate containers are tappable targets. */
+  .fps-is-matching .fps-floor { cursor: crosshair; }
+  .fps-is-matching .fps-cont { outline: 2px dashed color-mix(in srgb, var(--primary, #1a5252) 50%, transparent); outline-offset: -2px; }
+  .fps-is-matching .fps-cont.fps-sel { outline-style: solid; }
 
   /* Editor floor: absolute containers + CSS-grid cells + draggable dividers. */
   .fps-floor { position: relative; }
@@ -1517,6 +1516,11 @@
   .fps-cell-add.fps-drop-hot { background: color-mix(in srgb, var(--fps-accent, #1a5252) 22%, var(--surface-container-lowest, #fff)) !important;
     outline: 2px solid var(--fps-accent, #1a5252) !important; outline-offset: -2px; }
   .fps-cid { font-size: 11px; font-weight: 800; color: color-mix(in srgb, var(--fps-accent, #1a5252) 55%, var(--on-surface, #1b1b1b)); line-height: 1; }
+  /* Drag-handle cue so "drag a chair to move it" is discoverable (esp. on touch, no hover). Non-interactive
+     so it never steals the drag or the remove-× (top-right) hit area — it sits bottom-left. */
+  .fps-grip { position: absolute; left: 2px; bottom: 2px; font-size: 13px; line-height: 1; pointer-events: none;
+    color: color-mix(in srgb, var(--fps-accent, #1a5252) 45%, transparent); opacity: .5; }
+  @media (hover: none) { .fps-grip { opacity: .8; font-size: 15px; } }
   .fps-occ { font-size: 9px; font-weight: 700; color: var(--md-on-surface, #1b1b1b); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fps-cell-cat { font-size: 8px; font-weight: 600; opacity: .6; }
   .fps-cell-x { position: absolute; top: 1px; right: 1px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;
@@ -1561,9 +1565,19 @@
   .fps-chip.on { border-color: var(--primary, #1a5252); background: color-mix(in srgb, var(--primary, #1a5252) 16%, var(--surface-container-lowest, #fff)); }
   .fps-catrow { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
   .fps-catrow input[type=color] { width: 28px; height: 28px; padding: 0; border: 1px solid var(--surface-container-high, #e2ddd4); border-radius: 7px; background: none; cursor: pointer; flex-shrink: 0; }
-  .fps-catname { flex: 1; font-size: 11px; font-weight: 600; color: var(--md-on-surface, #1b1b1b); }
+  .fps-catname-inp { flex: 1; min-width: 0; font-size: 11px; font-weight: 600; padding: 4px 6px; border-radius: 6px;
+    border: 1px solid var(--surface-container-high, #e2ddd4); background: var(--surface-container-lowest, #fff); color: var(--md-on-surface, #1b1b1b); }
+  .fps-catdel { flex: 0 0 auto; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+    border: 0; border-radius: 6px; background: transparent; color: var(--md-on-surface-variant, #6b6054); cursor: pointer; }
+  .fps-catdel:hover { background: rgba(220,38,38,.12); color: #b91c1c; }
   .fps-cap { font-size: 10px; color: var(--md-on-surface-variant, #6b6054); display: inline-flex; align-items: center; gap: 3px; }
   .fps-cap input { width: 38px; font-size: 11px; text-align: center; padding: 3px; border-radius: 6px; border: 1px solid var(--surface-container-high, #e2ddd4); background: var(--surface-container-lowest, #fff); }
+  /* Chairs-in-this-container rename list. */
+  .fps-stnlist { display: flex; flex-direction: column; gap: 5px; }
+  .fps-stnrow { display: flex; align-items: center; gap: 7px; }
+  .fps-stn-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; }
+  .fps-stn-inp { flex: 1; min-width: 0; font-size: 12px; padding: 5px 8px; border-radius: 8px;
+    border: 1px solid var(--surface-container-high, #e2ddd4); background: var(--surface-container-lowest, #fff); color: var(--md-on-surface, #1b1b1b); }
   .fps-row2 { display: flex; gap: 8px; }
   .fps-mini { flex: 1; font-size: 11px; font-weight: 700; padding: 7px; border-radius: 8px; cursor: pointer;
     background: var(--surface-container, #f3efe8); border: 1px solid var(--surface-container-high, #e2ddd4); color: var(--md-on-surface, #1b1b1b); }

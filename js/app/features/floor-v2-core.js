@@ -97,6 +97,59 @@ export function resizeDivider(node, path, ratio) {
 }
 export function equalizeNode(node, path) { return resizeDivider(node, path, 0.5); }
 
+// Path of 'a'/'b' steps down to a leaf id (null if absent). Local twin of the studio helper.
+function _pathToLeafId(node, id, path = []) {
+  if (!node) return null;
+  if (isLeaf(node)) return node.leaf === id ? path : null;
+  return _pathToLeafId(node.a, id, path.concat('a')) || _pathToLeafId(node.b, id, path.concat('b'));
+}
+function _applyMatchRatio(tree, path, rawRatio) {
+  const clamped = clampRatio(rawRatio);
+  return { tree: resizeDivider(tree, path, clamped), changed: true, saturated: Math.abs(clamped - rawRatio) > 1e-9, reason: 'ok' };
+}
+// Adjust ONE divider so `selId`'s width (axis 'w') or height (axis 'h') equals `targetId`'s.
+// Width is set only by 'v' ancestors, height only by 'h'. Three regimes:
+//   A — a matching-axis divider in sel's own branch (below the LCA) scales sel alone → simple ratio.
+//   B — sel & target sit on opposite sides of their shared (LCA) matching-axis divider, so moving it
+//       trades size between them → closed form newSelShare = tMul/(1+tMul).
+//   C — they share the axis-column with no divider to trade → impossible.
+// Returns { tree, changed, saturated, reason:'ok'|'impossible'|'noop'|'missing' }. Never fails open.
+export function matchDimension(tree, selId, targetId, axis) {
+  const unchanged = reason => ({ tree, changed: false, saturated: false, reason });
+  if (selId === targetId) return unchanged('noop');
+  const axisDir = axis === 'w' ? 'v' : 'h';
+  const rects = layoutRects(tree, { x: 0, y: 0, w: 1000, h: 1000 });   // scale-invariant: only ratios matter
+  const selR = rects[selId], tgtR = rects[targetId];
+  if (!selR || !tgtR) return unchanged('missing');
+  const sz = r => (axis === 'w' ? r.w : r.h);
+  const selSize = sz(selR), tgtSize = sz(tgtR);
+  if (!(selSize > 0) || !(tgtSize > 0)) return unchanged('missing');
+  const selPath = _pathToLeafId(tree, selId), tgtPath = _pathToLeafId(tree, targetId);
+  if (!selPath || !tgtPath) return unchanged('missing');
+  let lca = 0;
+  while (lca < selPath.length && lca < tgtPath.length && selPath[lca] === tgtPath[lca]) lca++;
+  // Case A — deepest matching-axis node in sel's own branch (strictly below the LCA).
+  for (let i = selPath.length - 1; i > lca; i--) {
+    const node = nodeAtPath(tree, selPath.slice(0, i));
+    if (node && node.dir === axisDir) {
+      const side = selPath[i], r = clampRatio(node.ratio);
+      const oldShare = side === 'a' ? r : 1 - r;
+      const newShare = oldShare * (tgtSize / selSize);
+      return _applyMatchRatio(tree, selPath.slice(0, i), side === 'a' ? newShare : 1 - newShare);
+    }
+  }
+  // Case B — shared matching-axis divider at the LCA (sel & target on opposite sides).
+  const lcaNode = nodeAtPath(tree, selPath.slice(0, lca));
+  if (lcaNode && lcaNode.dir === axisDir) {
+    const side = selPath[lca], r = clampRatio(lcaNode.ratio);
+    const selShare = side === 'a' ? r : 1 - r;
+    const tMul = (tgtSize * selShare) / ((1 - selShare) * selSize);   // target's fixed size ÷ its side's allocation
+    const newSelShare = tMul / (1 + tMul);
+    return _applyMatchRatio(tree, selPath.slice(0, lca), side === 'a' ? newSelShare : 1 - newSelShare);
+  }
+  return unchanged('impossible');   // Case C — no divider on this axis trades size between them
+}
+
 // ── Container / cell model ──────────────────────────────────────────────────
 export function cellCount(c) { return Math.max(1, (c.rows || 1)) * Math.max(1, (c.cols || 1)); }
 // Row-major cells of length rows*cols (pads with null / truncates extras).
