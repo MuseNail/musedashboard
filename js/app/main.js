@@ -162,6 +162,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.57', items: [
+    { icon: 'view_week', t: 'Floor Plan — wider technician column', d: 'The technician rotation column on the left of the Floor Plan is now wider, so the technician cards are easier to read at a glance.' },
+  ] },
   { v: 'v6.56', items: [
     { icon: 'timer', t: 'Technician cards show a live service timer', d: 'Each technician\u2019s card on the Turns board and the Floor Plan roster now shows how long they\u2019ve been on their current service versus their usual time for it (green when on pace, red when running long) — the same timer the customer cards already show.' },
     { icon: 'dashboard_customize', t: 'Floor Plan toolbar matches the Turns toolbar', d: 'The buttons along the top of the Floor Plan now sit in the same places as the Turns tab: Display, a \u2022\u2022\u2022 menu, Technicians, and Quick Sale. \u201CEdit layout\u201D moved into the \u2022\u2022\u2022 menu. Check in a walk-in by tapping an empty chair, or with the \u201C+ Check In\u201D button up top.' },

@@ -1423,8 +1423,8 @@
   #floorplan-v2 { margin-top: 6px; }
   .fpv2-wrap { display: flex; align-items: stretch; gap: 10px; overflow: hidden; }
   /* Left tech panel — a bordered container mirroring the right Waiting/In-Service/Done sidebar. */
-  .fpv2-roster { flex: 0 0 184px; display: flex; flex-direction: column; overflow: hidden;
-    --turns-techcol-w: 150px; border: 1px solid var(--surface-container-high, #e0e5e7); border-radius: 16px;
+  .fpv2-roster { flex: 0 0 322px; display: flex; flex-direction: column; overflow: hidden;   /* v6.57: tech column ×1.75 (184→322, cell 150→263) */
+    --turns-techcol-w: 263px; border: 1px solid var(--surface-container-high, #e0e5e7); border-radius: 16px;
     background: var(--surface-container, #f3efe8); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
   .fpv2-roster-h { display: flex; align-items: baseline; gap: 6px; padding: 9px 12px 2px; }
   .fpv2-roster-title { font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--on-surface-variant); }
