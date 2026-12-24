@@ -913,7 +913,7 @@ export function renderReportsV2(d) {
   host.innerHTML = `
     <div class="rptv2-kpis">${kpis}</div>
     <div class="rptv2-cols">
-      <div class="rptv2-col">${perfCard}${tendersCard}${drawerCard}${aiCard}</div>
+      <div class="rptv2-col">${perfCard}${tendersCard}${drawerCard}</div><!-- ${aiCard ? '' : ''} Ask-About-Your-Data card hidden for now (owner, v6.60) -->
       <div class="rptv2-col">${staffCard}</div>
       <div class="rptv2-col">${svcCard}${gcCard}${rfCard}</div>
     </div>`;
