@@ -162,6 +162,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.61', items: [
+    { icon: 'payments', t: 'Payroll preview — easier to read', d: 'In the off-by-default Payroll dashboard preview, each technician row now shows both the short name and the full (legal) name on one line, the type is a bit larger, and the table is tighter so there\u2019s less empty space.' },
+  ] },
   { v: 'v6.60', items: [
     { icon: 'dashboard', t: 'Reports preview — small tweak', d: 'In the off-by-default Reports dashboard preview, the \u201CAsk about your data\u201D box is hidden for now while we keep refining the layout.' },
   ] },

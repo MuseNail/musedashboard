@@ -1729,7 +1729,7 @@
   .rptv2-gc-v.pos { color:#2a7a4f; } .rptv2-gc-v.neg { color:#c53030; } .rptv2-gc-v.muted { color:var(--on-surface-variant,#52606d); }
 
   /* Payroll v2 (same reports_v2 flag): 2-col (tech table | FD+split+clocked), inline-editable cells */
-  .rptv2-cols-pay { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
+  .rptv2-cols-pay { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); }
   @media (max-width:1000px) { .rptv2-cols-pay { grid-template-columns:1fr; } }
   .rptv2-scroll-tall { max-height:560px; }
   .rptv2-hint { font-size:11px; color:var(--on-surface-variant,#52606d); margin-bottom:8px; }
@@ -1743,6 +1743,22 @@
   .rptv2-split-legend span { display:flex; align-items:center; gap:7px; }
   .rptv2-split-legend i { width:11px; height:11px; border-radius:3px; flex-shrink:0; }
   #panel-payroll.payroll-v2on #clocked-in-now { display:none !important; }   /* v2 shows clocked-in in the right column, not the toolbar */
+
+  /* ── Payroll v2: larger type, tighter rows, short + full (legal) name (v6.61) ─
+     Scoped to #payroll-v2 so the shared Reports v2 tables keep their own sizing. */
+  #payroll-v2 .rptv2-stable { font-size:14px; }
+  #payroll-v2 .rptv2-stable th { font-size:11px; padding-bottom:6px; }
+  #payroll-v2 .rptv2-stable td { padding:6px 8px; }
+  #payroll-v2 .rptv2-sname { font-size:15px; line-height:1.15; }
+  #payroll-v2 .rptv2-ssub { font-size:12px; margin-top:1px; }
+  #payroll-v2 .rptv2-av { width:34px; height:34px; }
+  #payroll-v2 .rptv2-av-ini { font-size:13px; }
+  #payroll-v2 .rptv2-card { padding:12px 14px; }
+  #payroll-v2 .rptv2-hint { margin-bottom:6px; }
+  /* The full/legal name rides the same line as the short name, filling the gap
+     between the name and the number columns instead of adding a row. */
+  .rptv2-slegal { font-weight:400; font-size:.86em; color:var(--on-surface-variant,#52606d); }
+  .rptv2-slegal::before { content:'·'; margin:0 6px; opacity:.5; }
 
   /* ── Reports: comparison menu ─────────────────────────────────────────── */
   .cmp-opt { display:block; width:100%; text-align:left; padding:11px 16px; font-size:14px; font-weight:600; color:var(--md-on-surface,#1c1b1f); background:transparent; border:none; cursor:pointer; }

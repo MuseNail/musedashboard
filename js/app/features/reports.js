@@ -2082,8 +2082,10 @@ function payrollV2Html({ T, fdRows, TOT, fdSum, locked, lockBar, fdEdit }) {
   const daysWorked = c => Object.values(c.daily || {}).filter(d => (d.billed || 0) > 0).length;
   const techRows = T.map(x => {
     const t = x.tech, pct = t.commission, dw = daysWorked(x.c);
+    const legal = t.legalName || '', short = t.name || legal || '';
+    const showLegal = legal && legal.toLowerCase() !== short.toLowerCase();   // show the full/legal name too, when it differs from the short name (matches the v1 crosstab)
     return `<tr class="rptv2-srow">
-      <td class="rptv2-sc-tech">${_v2avatar(t)}<div class="min-w-0"><div class="rptv2-sname">${escHtml(t.name || '')}</div><div class="rptv2-ssub">${pct != null ? pct + '% comm · ' : ''}${dw} day${dw !== 1 ? 's' : ''} worked</div></div></td>
+      <td class="rptv2-sc-tech">${_v2avatar(t)}<div class="min-w-0"><div class="rptv2-sname">${escHtml(short)}${showLegal ? `<span class="rptv2-slegal">${escHtml(legal)}</span>` : ''}</div><div class="rptv2-ssub">${pct != null ? pct + '% comm · ' : ''}${dw} day${dw !== 1 ? 's' : ''} worked</div></div></td>
       <td class="num">${m(x.c.billed)}</td>${edc(t.id, 'check', x.cChk, x.adj)}${edc(t.id, 'cash', x.cCash, x.adj)}<td class="num rptv2-paytot">${m(x.cTotal)}</td></tr>`;
   }).join('');
   const techTable = T.length === 0 ? '<p class="rptv2-empty">No technicians configured.</p>'
