@@ -3,7 +3,7 @@
 //   record.save (complete/historical/refund), record.delete (soft delete).
 import { getState } from '../store.js';
 import { dispatch } from '../sync.js';
-import { showToast, localDateStr, todayStr, partyLetterMap, ticketTotal, lineCharge, compedAmount, newEntryId, dateBtnLabel, xlsxBlob, money } from '../utils.js';
+import { showToast, localDateStr, todayStr, partyLetterMap, ticketTotal, lineCharge, compedAmount, newEntryId, dateBtnLabel, xlsxBlob, money, escHtml } from '../utils.js';
 import { canDo, getActiveUser } from '../session.js';
 import { classifyTurn } from './turns.js';
 import { isPaidStatus } from './status.js';
@@ -752,7 +752,172 @@ export function runReport() {
   renderDeltas({ totalIncome, grossIncome, guestCount, avgTicket, shopKeeps: totalIncome - totalComm, commission: totalComm, svcTotal, itemsTotal, feesTotal, discountTotal, compedTotal, gcSold: gcSoldValue, gcRedeemed, tipsTotal, cardMix, cashMix, giftMix, zelleMix, otherMix });
   renderPerformance(filtered, from, to);
   updateDateButtons();
-  window._currentReportData = { filtered, from, to, totalIncome, guestCount, avgTicket, staffMap, svcMap, gcSoldValue, gcSoldDiscount, gcRedeemed, gcOutstanding, tipsTotal, cardMix, cashMix, giftMix, zelleMix, otherMix };
+  const _cmp = (reportRange.compare && reportRange.compare !== 'none') ? getCompareDates() : null;
+  const prevMetrics = _cmp ? computeMetrics(_cmp.from, _cmp.to) : null;
+  window._currentReportData = { filtered, from, to,
+    totalIncome, grossIncome, guestCount, avgTicket, svcTotal, itemsTotal, feesTotal, discountTotal, compedTotal, tipsTotal,
+    totalComm, shopKeeps: totalIncome - totalComm,
+    staffMap, staffEntries, svcMap, feeMap, itemMap,
+    gcSoldValue, gcSoldDiscount, gcRedeemed, gcOutstanding, gcSoldCount: gcSold.length,
+    cardMix, cashMix, giftMix, zelleMix, otherMix, cardCnt, cashCnt, giftCnt, zelleCnt, otherCnt,
+    refundsTotal, prevMetrics };
+  // Reports v2 dashboard (flag-gated) — same numbers, new 3-column glass layout.
+  const _v2 = reportsV2Active();
+  document.getElementById('reports-v1')?.classList.toggle('hidden', _v2);
+  const _v2el = document.getElementById('reports-v2');
+  if (_v2el) { _v2el.classList.toggle('hidden', !_v2); if (_v2) renderReportsV2(window._currentReportData); }
+}
+
+// ── Reports v2 dashboard (flag-gated layout overhaul, v6.58) ─────────────────
+// Pure PRESENTATION of the exact numbers runReport already computed (passed in via the
+// window._currentReportData stash) — a compact 3-column glass dashboard. No financial
+// logic lives here; it reuses the same drill-downs, drawer, perf chart and AI as v1.
+// Flag: config.reports_v2 (salon default OFF) + ?reportsv2=1|0 sticky (muse_reportsv2).
+export function reportsV2Active() {
+  try {
+    const m = /[?&]reportsv2=([01])(?=&|$)/.exec(location.search);
+    if (m) { localStorage.setItem('muse_reportsv2', m[1]); return m[1] === '1'; }
+    const dev = localStorage.getItem('muse_reportsv2');
+    if (dev === '1') return true;
+    if (dev === '0') return false;
+    return cfg().reports_v2 === true;
+  } catch { return false; }
+}
+
+const _v2delta = (d, cur, key) => {
+  const prev = d.prevMetrics ? d.prevMetrics[key] : null;
+  if (prev == null || prev === 0) return '';
+  const pct = (cur - prev) / Math.abs(prev) * 100, up = cur >= prev;
+  return ` <span class="rptv2-dlt ${up ? 'up' : 'down'}">${up ? '▲' : '▼'}${Math.abs(pct).toFixed(0)}%</span>`;
+};
+const _v2kpi = (label, value, delta, sub, accent, onclick, dual) =>
+  `<div class="rptv2-kpi${accent ? ' rptv2-kpi-' + accent : ''}${dual ? ' rptv2-kpi-dual' : ''}${onclick ? ' rptv2-click' : ''}"${onclick ? ` onclick="${onclick}"` : ''}>
+    <div class="rptv2-kpi-v">${value}${delta || ''}</div>
+    ${sub ? `<div class="rptv2-kpi-sub">${sub}</div>` : ''}
+    <div class="rptv2-kpi-l">${label}</div></div>`;
+const _v2card = (title, meta, body, extraClass = '') =>
+  `<div class="rptv2-card ${extraClass}"><div class="rptv2-card-h"><span class="rptv2-card-t">${title}</span>${meta ? `<span class="rptv2-card-m">${meta}</span>` : ''}</div>${body}</div>`;
+const _v2avatar = t => t?.photo
+  ? `<img src="${escHtml(t.photo)}" class="rptv2-av" alt="">`
+  : `<span class="rptv2-av rptv2-av-ini">${escHtml((t?.name || '?').charAt(0).toUpperCase())}</span>`;
+
+export function renderReportsV2(d) {
+  const host = document.getElementById('reports-v2'); if (!host || !d) return;
+  const m = money;
+
+  // KPI strip
+  const kpis = [
+    _v2kpi('Total Collected', m(d.grossIncome), _v2delta(d, d.grossIncome, 'grossIncome'), '', 'primary'),
+    _v2kpi('Guests Served', String(d.guestCount), _v2delta(d, d.guestCount, 'guestCount'), `Avg ${m(d.avgTicket)}${_v2delta(d, d.avgTicket, 'avgTicket')}`),
+    _v2kpi('Services', m(d.svcTotal), _v2delta(d, d.svcTotal, 'svcTotal'), '', ''),
+    _v2kpi('Shop Keeps', m(d.shopKeeps), _v2delta(d, d.shopKeeps, 'shopKeeps'), '', 'teal'),
+    _v2kpi('Commission Owed', m(d.totalComm), _v2delta(d, d.totalComm, 'commission'), '', 'amber'),
+    _v2kpi('Total Tips', m(d.tipsTotal), _v2delta(d, d.tipsTotal, 'tipsTotal'), '', 'primary', 'drillDownTips()'),
+    _v2kpi('Retail / Fees', `${m(d.itemsTotal)} · ${m(d.feesTotal)}`, '', 'Items · Fees', '', '', true),
+    _v2kpi('Disc / Comp', `${m(d.discountTotal)} · ${m(d.compedTotal)}`, '', 'Discounts · Comped', 'red', '', true),
+  ].join('');
+
+  // Performance chart card (controls mirror v1; #rptv2-perf is a shared .rpt-perf-out target)
+  const perfCard = _v2card('Performance', '', `
+    <div class="rptv2-perf-ctrls">
+      <span id="perfv2-gran" class="inline-flex bg-surface-container rounded-lg p-0.5 flex-shrink-0">
+        ${['hour', 'day', 'week', 'month', 'year'].map(g => `<button onclick="setPerfGran('${g}')" data-g="${g}" class="px-2.5 py-1 rounded-md text-xs font-body font-semibold transition-colors">${g[0].toUpperCase() + g.slice(1)}</button>`).join('')}
+      </span>
+      <select id="perfv2-metric" onchange="setPerfMetric(this.value)" class="border border-surface-container-high bg-transparent rounded-lg px-2 py-1.5 text-xs font-body font-semibold text-on-surface focus:outline-none focus:border-primary"></select>
+      <span id="perfv2-unit" class="inline-flex bg-surface-container rounded-lg p-0.5 flex-shrink-0">
+        <button onclick="setPerfUnit('amount')" data-u="amount" class="px-3 py-1 rounded-md text-sm font-body font-bold transition-colors">$</button>
+        <button onclick="setPerfUnit('count')" data-u="count" class="px-3 py-1 rounded-md text-sm font-body font-bold transition-colors">#</button>
+      </span>
+    </div>
+    <div id="rptv2-perf" class="rpt-perf-out"></div>`);
+
+  // Payment Tenders — one card, a bar per tender
+  const tenders = [
+    ['Cash', d.cashMix, d.cashCnt, 'cash', 'cashMix', '#2a7a4f'],
+    ['Zelle', d.zelleMix, d.zelleCnt, 'zelle', 'zelleMix', '#7c4dff'],
+    ['Card (incl. tips)', d.cardMix, d.cardCnt, 'card', 'cardMix', '#1a5c7a'],
+    ['Gift Card', d.giftMix, d.giftCnt, 'gift', 'giftMix', '#d4860a'],
+    ['Other / Untracked', d.otherMix, d.otherCnt, 'other', 'otherMix', '#8a9298'],
+  ];
+  const maxMix = Math.max(1, ...tenders.map(t => t[1]));
+  const totalTix = tenders.reduce((s, t) => s + (t[2] || 0), 0);
+  const tenderBody = tenders.map(([label, amt, cnt, key, dKey, col]) => `<div class="rptv2-tender rptv2-click" onclick="drillDownPay('${key}')">
+      <div class="rptv2-tender-l">${label}</div>
+      <div class="rptv2-tender-mid"><div class="rptv2-tender-bar"><div style="width:${Math.round(amt / maxMix * 100)}%;background:${col}"></div></div><div class="rptv2-tender-tix">${cnt ? cnt + ' tkt' : '—'}</div></div>
+      <div class="rptv2-tender-r">${m(amt)}${_v2delta(d, amt, dKey)}</div></div>`).join('');
+  const tendersCard = _v2card('Payment Tenders', `${totalTix} ticket${totalTix !== 1 ? 's' : ''}`, tenderBody);
+
+  // Drawer (reuses the exact v1 drawer view) + Ask-AI (shared .ai-* classes so the one visible input is read)
+  const drawerCard = _v2card('Cash Drawer', '', `<div class="rptv2-drawer">${drawerReportHtml({ collapse: true })}</div>`);
+  const aiCard = _v2card('Ask About Your Data', '', `
+    <div class="flex gap-2">
+      <input type="text" placeholder="e.g. When am I busiest?" onkeydown="if(event.key==='Enter')aiAsk()" class="ai-q-input flex-1 bg-surface-container border border-surface-container-high rounded-lg px-3 py-2 text-sm font-body text-on-surface focus:outline-none focus:border-primary">
+      <button onclick="aiAsk()" class="btn-primary">Ask</button>
+    </div>
+    <div class="flex items-center gap-3 mt-2">
+      <button onclick="aiCopyForBridge()" class="flex items-center gap-1 text-xs font-body font-semibold text-primary hover:underline"><span class="material-symbols-outlined" style="font-size:14px">content_copy</span> Copy for AI</button>
+      <button onclick="aiOpenClaude()" class="flex items-center gap-1 text-xs font-body text-on-surface-variant hover:text-on-surface"><span class="material-symbols-outlined" style="font-size:14px">open_in_new</span> Open claude.ai</button>
+    </div>
+    <div class="ai-answer-out hidden mt-3 text-sm font-body text-on-surface whitespace-pre-wrap bg-surface-container rounded-lg p-3 leading-relaxed"></div>`);
+
+  // Staff breakdown — a real table (Tech · Billed · Comm · Keeps · Totals)
+  let billedSum = 0, keepsSum = 0;
+  const staffRows = d.staffEntries.map(([techId, data]) => {
+    const t = staffById(techId), name = t?.name || 'Unknown', pct = t?.commission;
+    const comm = pct != null ? data.income * pct / 100 : null;
+    const keeps = comm != null ? data.income - comm : data.income;
+    billedSum += data.income; keepsSum += keeps;
+    const turns = data.fullTurns + data.halfTurns;
+    return `<tr class="rptv2-srow rptv2-click" onclick="drillDownStaff('${techId}')">
+      <td class="rptv2-sc-tech">${_v2avatar(t)}<div class="min-w-0"><div class="rptv2-sname">${escHtml(name)}</div><div class="rptv2-ssub">${data.count} svc · ${turns}t${data.bonusTurns > 0 ? ' +' + data.bonusTurns + 'b' : ''}${pct != null ? ' · ' + pct + '%' : ''}</div></div></td>
+      <td class="num">${m(data.income)}</td>
+      <td class="num rptv2-comm">${comm != null ? m(comm) : '—'}</td>
+      <td class="num">${m(keeps)}</td></tr>`;
+  }).join('');
+  const staffTable = d.staffEntries.length === 0
+    ? '<p class="rptv2-empty">No assigned services in this period.</p>'
+    : `<table class="rptv2-stable"><thead><tr><th>Tech</th><th class="num">Billed</th><th class="num">Comm</th><th class="num">Keeps</th></tr></thead>
+       <tbody>${staffRows}</tbody>
+       <tfoot><tr><td>Totals (${d.staffEntries.length})</td><td class="num">${m(billedSum)}</td><td class="num rptv2-comm">${m(d.totalComm)}</td><td class="num">${m(keepsSum)}</td></tr></tfoot></table>`;
+  const staffCard = _v2card('Staff Breakdown', `Commission owed ${m(d.totalComm)}`, staffTable);
+
+  // Services breakdown — abbr badge · name · count · mini-bar · $
+  const svcEntries = Object.entries(d.svcMap).sort((a, b) => b[1].income - a[1].income);
+  const svcMax = Math.max(1, ...svcEntries.map(e => e[1].income));
+  const svcDone = svcEntries.reduce((s, e) => s + e[1].count, 0);
+  const svcBody = svcEntries.length === 0 ? '<p class="rptv2-empty">No services in this period.</p>'
+    : svcEntries.map(([sid, data]) => { const s = svc(sid); return `<div class="rptv2-brow rptv2-click" onclick="drillDownService('${sid}')">
+      <span class="rptv2-badge">${escHtml(s?.abbr || '?')}</span>
+      <div class="rptv2-brow-main"><div class="rptv2-brow-top"><span class="rptv2-brow-name">${escHtml(s?.label || sid)}</span><span class="rptv2-brow-amt">${m(data.income)}</span></div>
+        <div class="rptv2-brow-bar"><div style="width:${Math.round(data.income / svcMax * 100)}%"></div></div></div>
+      <span class="rptv2-brow-x">${data.count}×</span></div>`; }).join('');
+  const svcCard = _v2card('Services Breakdown', `${svcDone} done`, `<div class="rptv2-scroll">${svcBody}</div>`);
+
+  // Gift cards — compact stat list
+  const gcRow = (label, value, meta, cls, onclick) => `<div class="rptv2-gcrow${onclick ? ' rptv2-click' : ''}"${onclick ? ` onclick="${onclick}"` : ''}><div><div class="rptv2-gc-l">${label}</div>${meta ? `<div class="rptv2-gc-m">${meta}</div>` : ''}</div><div class="rptv2-gc-v ${cls || ''}">${value}</div></div>`;
+  const gcBody = gcRow('Sold', m(d.gcSoldValue), `${d.gcSoldCount} card${d.gcSoldCount !== 1 ? 's' : ''}`, 'pos', "drillDownGiftcards('sold')")
+    + (d.gcSoldDiscount > 0 ? gcRow('Promo discounts', m(-d.gcSoldDiscount), '', 'neg') : '')
+    + gcRow('Redeemed', m(d.gcRedeemed), 'Used this period', '', "drillDownGiftcards('redeemed')")
+    + gcRow('Outstanding balance', m(d.gcOutstanding), 'All unredeemed', 'muted');
+  const gcCard = _v2card('Gift Cards', `${d.gcSoldCount} sold`, gcBody);
+
+  // Retail & Fees — merged into one card
+  const itemEntries = Object.entries(d.itemMap).sort((a, b) => b[1].revenue - a[1].revenue);
+  const feeEntries = Object.entries(d.feeMap).sort((a, b) => b[1].total - a[1].total);
+  const rfBody = (itemEntries.length === 0 && feeEntries.length === 0)
+    ? '<p class="rptv2-empty">No retail or fees in this period.</p>'
+    : itemEntries.map(([id, data]) => { const it = cfg().items.find(i => i.id === id); return `<div class="rptv2-rfrow"><span class="rptv2-badge rptv2-badge-item">${escHtml(it?.abbr || '?')}</span><div class="rptv2-brow-main"><div class="rptv2-brow-top"><span class="rptv2-brow-name">${escHtml(it?.label || id)}</span><span class="rptv2-brow-amt">${m(data.revenue)}</span></div><div class="rptv2-gc-m">${data.qty} sold</div></div></div>`; }).join('')
+      + feeEntries.map(([id, data]) => { const fee = cfg().fees.find(f => f.id === id); return `<div class="rptv2-rfrow rptv2-click" onclick="drillDownFee('${id}')"><span class="rptv2-badge rptv2-badge-fee"><span class="material-symbols-outlined" style="font-size:14px">receipt</span></span><div class="rptv2-brow-main"><div class="rptv2-brow-top"><span class="rptv2-brow-name">${escHtml(fee?.label || id)}</span><span class="rptv2-brow-amt">${m(data.total)}</span></div><div class="rptv2-gc-m">${data.count}× charged</div></div></div>`; }).join('');
+  const rfCard = _v2card('Retail &amp; Fees', '', `<div class="rptv2-scroll">${rfBody}</div>`);
+
+  host.innerHTML = `
+    <div class="rptv2-kpis">${kpis}</div>
+    <div class="rptv2-cols">
+      <div class="rptv2-col">${perfCard}${tendersCard}${drawerCard}${aiCard}</div>
+      <div class="rptv2-col">${staffCard}</div>
+      <div class="rptv2-col">${svcCard}${gcCard}${rfCard}</div>
+    </div>`;
+  renderPerformance(d.filtered, d.from, d.to);   // fill the now-present #rptv2-perf (+ v1), sync both control sets
 }
 
 // ── AI analytics: aggregate builder + ask/bridge ──────────────────────────
@@ -783,9 +948,12 @@ function buildAnalyticsSummary() {
   if (Object.keys(byDay).length > 1) L.push(`Revenue by day: ${Object.entries(byDay).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([k, v]) => `${k} $${v.toFixed(0)}`).join(', ')}`);
   return L.join('\n');
 }
+// The Ask-AI input/answer exist in BOTH the v1 and v2 layouts (class-tagged) — read/write the visible one.
+const _aiInput = () => [...document.querySelectorAll('.ai-q-input')].find(i => i.offsetParent !== null) || document.getElementById('ai-q');
+const _aiOut = () => { const inp = _aiInput(); const scope = inp?.closest('#reports-v2, #reports-v1') || document; return scope.querySelector('.ai-answer-out') || document.getElementById('ai-answer'); };
 export async function aiAsk() {
-  const q = document.getElementById('ai-q')?.value?.trim();
-  const out = document.getElementById('ai-answer');
+  const q = _aiInput()?.value?.trim();
+  const out = _aiOut();
   if (!q) { showToast('Type a question first.'); return; }
   if (out) { out.classList.remove('hidden'); out.textContent = 'Thinking…'; }
   try {
@@ -798,7 +966,7 @@ export async function aiAsk() {
   } catch (e) { if (out) out.textContent = 'Could not reach the AI service.'; }
 }
 export function aiCopyForBridge() {
-  const q = document.getElementById('ai-q')?.value?.trim() || '(type your question here)';
+  const q = _aiInput()?.value?.trim() || '(type your question here)';
   const text = `Here is my salon's data for ${rangeLabel()}.\n\n${buildAnalyticsSummary()}\n\nQuestion: ${q}`;
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => showToast('Copied — paste into your Claude/ChatGPT tab'), () => showToast('Copy failed'));
   else showToast('Clipboard not available');
@@ -893,14 +1061,15 @@ function _perfAxis(from, to, gran) {
   return { order, label, keyOf: d => String(d.getFullYear()) };
 }
 function _syncPerfControls(metric, unit) {
-  document.querySelectorAll('#perf-gran button').forEach(b => { const on = b.dataset.g === perfGran; b.style.background = on ? 'var(--surface-container-lowest,#fff)' : 'transparent'; b.style.boxShadow = on ? '0 1px 3px rgba(0,0,0,.12)' : 'none'; b.style.color = on ? 'var(--on-surface)' : 'var(--on-surface-variant)'; });
-  const sel = document.getElementById('perf-metric');
-  if (sel) { if (sel.options.length !== PERF_METRICS.length) sel.innerHTML = PERF_METRICS.map(m => `<option value="${m.key}">${m.label}</option>`).join(''); sel.value = perfMetric; }
+  // Both the v1 (#perf-*) and v2 (#perfv2-*) chart controls stay in sync — only one layout is visible.
+  document.querySelectorAll('#perf-gran button, #perfv2-gran button').forEach(b => { const on = b.dataset.g === perfGran; b.style.background = on ? 'var(--surface-container-lowest,#fff)' : 'transparent'; b.style.boxShadow = on ? '0 1px 3px rgba(0,0,0,.12)' : 'none'; b.style.color = on ? 'var(--on-surface)' : 'var(--on-surface-variant)'; });
+  document.querySelectorAll('#perf-metric, #perfv2-metric').forEach(sel => { if (sel.options.length !== PERF_METRICS.length) sel.innerHTML = PERF_METRICS.map(m => `<option value="${m.key}">${m.label}</option>`).join(''); sel.value = perfMetric; });
   const dual = metric.units === '$#';
-  document.querySelectorAll('#perf-unit button').forEach(b => { const on = b.dataset.u === unit; b.disabled = !dual; b.style.opacity = dual ? '1' : '.4'; b.style.background = on ? 'var(--primary)' : 'transparent'; b.style.color = on ? '#fff' : 'var(--on-surface-variant)'; });
+  document.querySelectorAll('#perf-unit button, #perfv2-unit button').forEach(b => { const on = b.dataset.u === unit; b.disabled = !dual; b.style.opacity = dual ? '1' : '.4'; b.style.background = on ? 'var(--primary)' : 'transparent'; b.style.color = on ? '#fff' : 'var(--on-surface-variant)'; });
 }
 function renderPerformance(filtered, from, to) {
-  const wrap = document.getElementById('rpt-perf'); if (!wrap) return;
+  const outs = [...document.querySelectorAll('.rpt-perf-out')]; if (!outs.length) return;
+  const writeOut = html => outs.forEach(w => w.innerHTML = html);
   if (!from || !to) { const d = getReportDates(); if (d) { from = d.from; to = d.to; } }
   if (!from || !to) return;
   const metric = _perfMetric(), unit = _perfEffUnit(metric);
@@ -927,7 +1096,7 @@ function renderPerformance(filtered, from, to) {
     if (active.length) { const mn = Math.min(...active), mx = Math.max(...active); keys = []; for (let h = mn; h <= mx; h++) keys.push(String(h)); }
   }
   const vals = keys.map(k => acc[k].v);
-  if (!vals.some(v => v > 0)) { wrap.innerHTML = '<p class="text-sm font-body text-on-surface-variant py-2">No data in this period yet.</p>'; return; }
+  if (!vals.some(v => v > 0)) { writeOut('<p class="text-sm font-body text-on-surface-variant py-2">No data in this period yet.</p>'); return; }
   const maxV = Math.max(...vals, 1);
   const fmtFull = v => unit === 'count' ? String(Math.round(v)) : '$' + v.toFixed(2);
   const yLab = v => unit === 'count' ? String(Math.round(v)) : (v >= 1000 ? '$' + (v / 1000).toFixed(1) + 'k' : '$' + Math.round(v));
@@ -946,8 +1115,8 @@ function renderPerformance(filtered, from, to) {
     insights = card(`Best ${gNoun}`, axis.label[best.k]) + card('Total', fmtFull(total)) + card(`Avg / ${gNoun}`, fmtFull(withData.length ? total / withData.length : 0));
   }
   const yTitle = `${metric.label} ${unit === 'count' ? '(#)' : '($)'} — by ${gNoun}`;
-  wrap.innerHTML = `<div class="text-xs font-body text-on-surface-variant mb-2">${yTitle}</div><div class="perf-plot">${yAxis}<div class="perf-chart" style="overflow-x:auto">${bars}</div></div>
-    <div class="grid grid-cols-3 gap-2 mt-4">${insights}</div>`;
+  writeOut(`<div class="text-xs font-body text-on-surface-variant mb-2">${yTitle}</div><div class="perf-plot">${yAxis}<div class="perf-chart" style="overflow-x:auto">${bars}</div></div>
+    <div class="grid grid-cols-3 gap-2 mt-4">${insights}</div>`);
 }
 
 // ── Drill-downs (popup modal + CSV/PDF export) ────

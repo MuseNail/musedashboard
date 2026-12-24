@@ -162,6 +162,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.58', items: [
+    { icon: 'dashboard', t: 'New Reports dashboard (preview)', d: 'A redesigned Reports tab is being tested behind the scenes: the same numbers in a compact single-screen dashboard \u2014 a row of key figures on top, then the revenue chart, payment tenders and drawer on the left, the staff breakdown in the middle, and services, gift cards and retail/fees on the right. It is off by default while we try it out.' },
+  ] },
   { v: 'v6.57', items: [
     { icon: 'view_week', t: 'Floor Plan — wider technician column', d: 'The technician rotation column on the left of the Floor Plan is now wider, so the technician cards are easier to read at a glance.' },
   ] },
