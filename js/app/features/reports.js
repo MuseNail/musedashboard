@@ -2047,6 +2047,68 @@ export function renderPayrollPage() {
     const _clbl = document.getElementById('payroll-compare-label');
     if (_clbl) _clbl.textContent = cmp ? 'Comparing: Last' : 'Compare: Off';
   }
+  // Payroll v2 dashboard (same reports_v2 flag) — reuses the computed T / _fdRows / TOT.
+  const _pv2on = reportsV2Active();
+  document.getElementById('payroll-cards')?.classList.toggle('hidden', _pv2on);
+  const _pv2 = document.getElementById('payroll-v2');
+  if (_pv2) { _pv2.classList.toggle('hidden', !_pv2on); if (_pv2on) { _pv2.innerHTML = payrollV2Html({ T, fdRows: _fdRows, TOT, fdSum: _fdT, locked: _locked, lockBar: _lockBar, fdEdit: _fdEdit }); window.renderClockedInNow?.(); } }
+  document.getElementById('panel-payroll')?.classList.toggle('payroll-v2on', _pv2on);   // CSS hides the toolbar clocked-in copy; v2 shows it in the right column
+  document.getElementById('payroll-view-tech')?.closest('.subnav-seg')?.classList.toggle('hidden', _pv2on);   // v2 shows both tables, so the Tech|Front-Desk toggle is redundant
+}
+
+// ── Payroll v2 dashboard (same reports_v2 flag) ──────────────────────────────
+// PURE presentation of the rows renderPayrollPage already computed (T / _fdRows / TOT) —
+// a KPI strip + Technicians table + Front Desk table + Payout Split + Clocked-in. Check/Cash
+// cells reuse the SAME `payrollEditCell` (data-tech/data-field) so overrides still work; the
+// shared toolbar (period nav, compare, Lock, PDF/Staff PDF/Excel) drives both v1 and v2. v6.59.
+function payrollV2Html({ T, fdRows, TOT, fdSum, locked, lockBar, fdEdit }) {
+  const m = money;
+  const techTotal = TOT.total, techCash = TOT.cash, techChk = TOT.chk, techBilled = TOT.billed, techDed = TOT.ded;
+  const fdPay = fdSum('chk') + fdSum('cash'), fdCash = fdSum('cash'), fdChk = fdSum('chk'), fdHours = fdSum('hours');
+  const totalPayroll = techTotal + fdPay, cashNeeded = techCash + fdCash, checksTotal = techChk + fdChk;
+  const dedCount = T.filter(x => x.cDed > 0).length;
+  const cashPct = totalPayroll > 0 ? Math.round(cashNeeded / totalPayroll * 100) : 0, chkPct = 100 - cashPct;
+
+  const kpi = (label, value, sub, accent) => `<div class="rptv2-kpi${accent ? ' rptv2-kpi-' + accent : ''}"><div class="rptv2-kpi-v">${value}</div>${sub ? `<div class="rptv2-kpi-sub">${sub}</div>` : ''}<div class="rptv2-kpi-l">${label}</div></div>`;
+  const kpis = [
+    kpi('Total Payroll', m(totalPayroll), `Tech ${m(techTotal)} · Desk ${m(fdPay)}`, 'primary'),
+    kpi('Cash Needed', m(cashNeeded), `${cashPct}% of total payout`, 'teal'),
+    kpi('Checks Total', m(checksTotal), `Tech ${m(techChk)} · Desk ${m(fdChk)}`),
+    kpi('Deductions', techDed ? m(-techDed) : m(0), `${dedCount} adjustment${dedCount !== 1 ? 's' : ''}`, techDed ? 'red' : ''),
+    kpi('Service Billed', m(techBilled), `${T.length} techs · ${fdHours.toFixed(1)} desk hrs`),
+  ].join('');
+
+  const edc = (id, field, val, adj, neg) => `<td class="num rptv2-payedit" data-tech="${id}" data-field="${field}" data-val="${val || 0}"${locked ? ' data-locked="1"' : ''} oncontextmenu="payrollEditCell(event)" ondblclick="payrollEditCell(event)" title="Right-click to override">${val ? (neg ? '-' : '') + m(val) : '—'}${adj && adj[field] != null ? '<span class="rptv2-ov"> *</span>' : ''}</td>`;
+  const daysWorked = c => Object.values(c.daily || {}).filter(d => (d.billed || 0) > 0).length;
+  const techRows = T.map(x => {
+    const t = x.tech, pct = t.commission, dw = daysWorked(x.c);
+    return `<tr class="rptv2-srow">
+      <td class="rptv2-sc-tech">${_v2avatar(t)}<div class="min-w-0"><div class="rptv2-sname">${escHtml(t.name || '')}</div><div class="rptv2-ssub">${pct != null ? pct + '% comm · ' : ''}${dw} day${dw !== 1 ? 's' : ''} worked</div></div></td>
+      <td class="num">${m(x.c.billed)}</td>${edc(t.id, 'check', x.cChk, x.adj)}${edc(t.id, 'cash', x.cCash, x.adj)}<td class="num rptv2-paytot">${m(x.cTotal)}</td></tr>`;
+  }).join('');
+  const techTable = T.length === 0 ? '<p class="rptv2-empty">No technicians configured.</p>'
+    : `<table class="rptv2-stable"><thead><tr><th>Technician</th><th class="num">Billed</th><th class="num">Check</th><th class="num">Cash</th><th class="num">Total Paid</th></tr></thead>
+       <tbody>${techRows}</tbody>
+       <tfoot><tr><td>Totals (${T.length})</td><td class="num">${m(techBilled)}</td><td class="num">${m(techChk)}</td><td class="num">${m(techCash)}</td><td class="num">${m(techTotal)}</td></tr></tfoot></table>`;
+  const techCard = _v2card('Technicians', `${T.length} staff · commission ${m(TOT.comm)}`, `<div class="rptv2-hint">Right-click / double-click a Check or Cash cell to override.</div><div class="rptv2-scroll rptv2-scroll-tall">${techTable}</div>`);
+
+  const fdRowsHtml = fdRows.length ? fdRows.map(r => `<tr class="rptv2-srow">
+      <td class="rptv2-sc-tech"${fdEdit ? ` onclick="openTimecard('${r.u.id}')" style="cursor:pointer" title="Tap to adjust clock times"` : ''}><div class="min-w-0"><div class="rptv2-sname">${escHtml(r.u.name || '')}${r.open ? ' <span title="Clocked in" style="color:#2a7a4f">●</span>' : ''}${r.flagged ? ` <span title="${r.flagged} punch(es) need review" style="color:#c0392b">⚠${r.flagged}</span>` : ''}</div></div></td>
+      <td class="num">${r.hours.toFixed(2)}</td><td class="num">${m(r.rate)}</td>${edc(r.u.id, 'check', r.chk, r.adj)}${edc(r.u.id, 'cash', r.cash, r.adj)}<td class="num rptv2-paytot">${m(r.pay)}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="rptv2-empty">No front-desk staff yet.</td></tr>';
+  const fdCard = _v2card('Front Desk — Hourly', `${fdRows.length} staff · ${fdHours.toFixed(2)}h`, `<div class="rptv2-scroll"><table class="rptv2-stable"><thead><tr><th>Staff</th><th class="num">Hours</th><th class="num">Rate</th><th class="num">Check</th><th class="num">Cash</th><th class="num">Pay</th></tr></thead>
+      <tbody>${fdRowsHtml}</tbody>${fdRows.length ? `<tfoot><tr><td>Totals (${fdRows.length})</td><td class="num">${fdSum('hours').toFixed(2)}</td><td class="num"></td><td class="num">${m(fdChk)}</td><td class="num">${m(fdCash)}</td><td class="num">${m(fdPay)}</td></tr></tfoot>` : ''}</table></div>`);
+
+  const splitCard = _v2card('Payout Split', m(totalPayroll) + ' total', `
+    <div class="rptv2-split-bar"><div style="width:${cashPct}%;background:#2a7a4f"></div><div style="width:${chkPct}%;background:#1a5c7a"></div></div>
+    <div class="rptv2-split-legend"><span><i style="background:#2a7a4f"></i>Cash envelopes ${m(cashNeeded)} (${cashPct}%)</span><span><i style="background:#1a5c7a"></i>Checks ${m(checksTotal)} (${chkPct}%)</span></div>`);
+
+  return `${lockBar || ''}
+    <div class="rptv2-kpis">${kpis}</div>
+    <div class="rptv2-cols rptv2-cols-pay">
+      <div class="rptv2-col">${techCard}</div>
+      <div class="rptv2-col">${fdCard}${splitCard}<div id="payroll-v2-clocked"></div></div>
+    </div>`;
 }
 
 // ── Front-desk timecard editor (admin/manager) ───────────────────────────────

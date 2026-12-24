@@ -272,9 +272,20 @@ export function fdWorkedTodayMs(userId) {
   return ms;
 }
 export function renderClockedInNow() {
-  const el = document.getElementById('clocked-in-now'); if (!el) return;
-  if (!canDo('viewClockedIn')) { el.innerHTML = ''; el.classList.add('hidden'); return; }
-  el.classList.remove('hidden');
+  // Fill BOTH the v1 toolbar slot and the v2 payroll-dashboard slot (one is hidden at a time),
+  // so a clock-out or the once-a-minute tick keeps whichever is visible fresh.
+  const html = clockedInNowHtml();
+  ['clocked-in-now', 'payroll-v2-clocked'].forEach(id => {
+    const el = document.getElementById(id); if (!el) return;
+    if (!html) { el.innerHTML = ''; el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.innerHTML = html;
+  });
+}
+// The "Clocked in now" card body — shared by the v1 payroll toolbar slot (renderClockedInNow)
+// and the Reports/Payroll v2 right column. Returns '' when the user can't view it.
+export function clockedInNowHtml() {
+  if (!canDo('viewClockedIn')) return '';
   // A manager/admin can clock anyone out from here (any device) — closes a forgotten/leftover
   // shift without logging in as that person. Clock-OUT isn't station-locked (only clock-IN is).
   const canOut = ['admin', 'manager'].includes(getActiveUser()?.role);
@@ -303,7 +314,7 @@ export function renderClockedInNow() {
         ${action}</div>`;
       }).join('')
     : `<div class="py-2 text-sm font-body text-on-surface-variant">Nobody is clocked in right now.</div>`;
-  el.innerHTML = `<div class="mb-4 bg-surface-container-lowest rounded-xl border border-surface-container-high p-4">
+  return `<div class="mb-4 bg-surface-container-lowest rounded-xl border border-surface-container-high p-4">
     <div class="flex items-center gap-2 mb-1"><span class="material-symbols-outlined" style="font-size:18px;color:#2a7a4f">schedule</span><h3 class="text-sm font-headline font-bold text-on-surface uppercase tracking-widest">Clocked in now</h3><span class="text-[10px] font-body text-on-surface-variant border border-surface-container-high rounded px-1.5 py-0.5">live</span></div>
     ${rows}</div>`;
 }

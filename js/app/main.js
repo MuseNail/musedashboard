@@ -162,6 +162,9 @@ function goTo(screenId, param) {
 // differs from the loaded APP_VERSION. Brand-new devices are recorded silently (no popup). Plain-
 // English; add an entry (newest first) each release. To re-read it: window.showWhatsNew().
 const WHATS_NEW = [
+  { v: 'v6.59', items: [
+    { icon: 'payments', t: 'New Payroll dashboard (preview)', d: 'The redesigned Reports preview now includes Payroll: a row of key figures (total payroll, cash needed, checks, deductions, service billed), a clean one-row-per-technician table (billed, check, cash, total paid), the front-desk hourly table, a cash-vs-checks payout split, and who\u2019s clocked in. Right-click or double-click a Check or Cash cell to override, same as before. It\u2019s part of the same off-by-default Reports preview.' },
+  ] },
   { v: 'v6.58', items: [
     { icon: 'dashboard', t: 'New Reports dashboard (preview)', d: 'A redesigned Reports tab is being tested behind the scenes: the same numbers in a compact single-screen dashboard \u2014 a row of key figures on top, then the revenue chart, payment tenders and drawer on the left, the staff breakdown in the middle, and services, gift cards and retail/fees on the right. It is off by default while we try it out.' },
   ] },

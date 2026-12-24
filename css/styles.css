@@ -1728,6 +1728,22 @@
   .rptv2-gc-v { font-size:14px; font-weight:700; color:var(--on-surface,#1c1917); white-space:nowrap; }
   .rptv2-gc-v.pos { color:#2a7a4f; } .rptv2-gc-v.neg { color:#c53030; } .rptv2-gc-v.muted { color:var(--on-surface-variant,#52606d); }
 
+  /* Payroll v2 (same reports_v2 flag): 2-col (tech table | FD+split+clocked), inline-editable cells */
+  .rptv2-cols-pay { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
+  @media (max-width:1000px) { .rptv2-cols-pay { grid-template-columns:1fr; } }
+  .rptv2-scroll-tall { max-height:560px; }
+  .rptv2-hint { font-size:11px; color:var(--on-surface-variant,#52606d); margin-bottom:8px; }
+  .rptv2-payedit { cursor:context-menu; }
+  .rptv2-payedit:hover { background:rgba(26,82,82,.07); }
+  .rptv2-ov { color:#c77700; font-weight:700; }
+  .rptv2-paytot { font-weight:800; }
+  .rptv2-split-bar { display:flex; height:14px; border-radius:7px; overflow:hidden; background:var(--surface-container-high,#e0e5e7); margin-bottom:10px; }
+  .rptv2-split-bar > div { height:100%; }
+  .rptv2-split-legend { display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--on-surface,#1c1917); }
+  .rptv2-split-legend span { display:flex; align-items:center; gap:7px; }
+  .rptv2-split-legend i { width:11px; height:11px; border-radius:3px; flex-shrink:0; }
+  #panel-payroll.payroll-v2on #clocked-in-now { display:none !important; }   /* v2 shows clocked-in in the right column, not the toolbar */
+
   /* ── Reports: comparison menu ─────────────────────────────────────────── */
   .cmp-opt { display:block; width:100%; text-align:left; padding:11px 16px; font-size:14px; font-weight:600; color:var(--md-on-surface,#1c1b1f); background:transparent; border:none; cursor:pointer; }
   .cmp-opt:hover { background:var(--md-surface-container,#f1f1f4); }
